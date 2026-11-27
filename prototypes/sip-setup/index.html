@@ -1843,6 +1843,13 @@
 
     .stat-item .stat-info .value.text {
       font-size: 15px;
+      line-height: 1.25;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
     }
 
     .stat-item .stat-info .label {
@@ -1893,6 +1900,17 @@
 
     .section-title .section-action:first-of-type {
       margin-left: auto;
+    }
+
+    /* Кнопка с подписью: значок и короткое слово */
+    .section-title .section-action.labeled {
+      width: auto;
+      gap: 4px;
+      padding: 0 10px 0 8px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
     }
 
     .section-title .section-action:hover {
@@ -3240,7 +3258,7 @@
     /* Столбцов много, а правая часть узкая: подписи и текст переносятся,
        числа, коды и имена — нет */
     .data-table { white-space: normal; }
-    .data-table td.num, .data-table td.mono, .data-table .cell-name, .data-table .pill { white-space: nowrap; }
+    .data-table td.num, .data-table td.mono, .data-table .pill { white-space: nowrap; }
     .data-table td { padding: 8px 10px; }
     .data-table td.mono { background: transparent; border-radius: 0; color: var(--one-fg-muted); }
     .data-table th .th-sort { padding: 9px 10px; }
@@ -3262,6 +3280,32 @@
     .data-table th[aria-sort="ascending"] .material-symbols-outlined,
     .data-table th[aria-sort="descending"] .material-symbols-outlined { opacity: 1; color: var(--one-fg); }
     .data-table td .crumb-link { white-space: nowrap; }
+    /* Подписи столбцов переносятся, числа узкие; длинный путь «дом ›
+       подъезд › этаж» переносится по словам */
+    .data-table th .th-sort { white-space: normal; line-height: 1.25; }
+    .data-table td.num { width: 1%; }
+    .data-table td.path { min-width: 150px; overflow-wrap: anywhere; }
+    /* Числовые столбцы — с узкими полями, чтобы таблица помещалась на 1440 px без прокрутки */
+    .data-table td.num { padding-left: 6px; padding-right: 6px; }
+    .data-table th .th-sort.num { padding-left: 6px; padding-right: 6px; }
+    .data-table td.path { min-width: 110px; }
+    /* Имена и адреса переносятся по словам, длинный email — где угодно: иначе широкие таблицы уходят вправо */
+    .data-table .cell-name { white-space: normal; min-width: 110px; }
+    /* Стрелка у несортированного столбца и так не видна — не занимает места */
+    .data-table th[aria-sort="none"] .th-sort .material-symbols-outlined { display: none; }
+    .data-table .cell-name .material-symbols-outlined { flex: none; }
+    .data-table td.muted, .data-table td.wrap { overflow-wrap: anywhere; }
+    .data-table td.mono.wrap { white-space: normal; }
+    /* Таблица парка влезает в 1440 px без прокрутки вбок: текст в местах,
+       зонах и объектах переносится, статусы — нет */
+    .fleet-table:not(.data-table) th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+    .fleet-table td.f-wrap { white-space: normal; overflow-wrap: break-word; }
+    #fleetBody .cell-name { white-space: normal; }
+    #fleetBody td .sub { white-space: normal; }
+    #fleetBody td .sub.mono { white-space: nowrap; }
+    #fleetBody td.f-write { white-space: nowrap; }
+    #fleetBody td.f-link .status { white-space: normal; align-items: baseline; }
+    .fleet-table:not(.data-table) th, #fleetBody td { padding-left: 8px; padding-right: 8px; }
     .table-tools {
       display: flex;
       flex-wrap: wrap;
@@ -3270,6 +3314,7 @@
       margin-bottom: 10px;
     }
     .table-tools .fleet-filter { flex-wrap: wrap; }
+    .table-tools-note { font-size: 12px; color: var(--one-fg-muted); }
     /* Импорт и экспорт у таблицы — справа от фильтров */
     .table-io { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
     .table-io-row { margin: 10px 0; }
@@ -3333,7 +3378,12 @@
     .imp-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
     .imp-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--sip-region); border-radius: var(--one-radius-container); }
     .imp-table { margin: 0; }
-    .imp-table td:last-child { min-width: 240px; }
+    /* «Что будет» не обрезается: у неё минимальная ширина и перенос,
+       остальные колонки сжимаются и переносят длинные значения */
+    .imp-table { table-layout: auto; }
+    .imp-table td { overflow-wrap: anywhere; }
+    .imp-table td.imp-what { min-width: 220px; white-space: normal; overflow-wrap: break-word; }
+    .imp-table td.imp-what .pill { white-space: nowrap; }
     .imp-table tr[data-status="error"] td { background: var(--one-danger-bg); }
     .imp-note { font-size: 12px; color: var(--one-fg-muted); margin-top: 2px; }
     .imp-note.imp-err { font-size: 12px; color: var(--one-danger-text); }
@@ -3391,8 +3441,8 @@
       <select class="scope-select" id="scopeSelect"></select>
     </div>
 
-    <!-- Сервер — поле объекта (карточка объекта, выбор из списка серверов
-         установки), realm — часть SIP URI в карточках панели и устройства.
+    <!-- Сервер — поле объекта (в карточке объекта только для чтения, меняет
+         его операция «Сменить сервер…»), realm — часть SIP URI в карточках панели и устройства.
          Общих полей установки в шапке нет -->
     <div class="top-bar-spacer"></div>
 
@@ -4930,6 +4980,16 @@
       return { people: people, devices: devices, noDevice: noDevice };
     }
 
+    // Куда уйдёт вызов, одним словом: empty — жильцов (действующих
+    // членств) нет, это не тревога; nowhere — жильцы есть, а включённых
+    // устройств ни одного; ok — вызов уйдёт. Одно правило для таблицы
+    // помещений, строки в карточке и списков
+    function callState(premiseId) {
+      const t = callTargets(premiseId);
+      if (t.devices.length) return 'ok';
+      return t.noDevice.length ? 'nowhere' : 'empty';
+    }
+
     // Люди с действующим членством хотя бы в одном из помещений
     function activePeopleIn(premises) {
       const ids = new Set();
@@ -5138,7 +5198,7 @@
           if (st === 'blocked' || st === 'expired' || !termsOverlap(draft, other)) continue;
           const shared = panels.find(p => covers(other, p));
           if (shared) {
-            return { error: 'Код ' + v + ' уже действует у «' + holderText(other) + '» на панели «' + shared.name +
+            return { error: 'Код ' + v + ' уже действует у «' + holderText(other) + '» на панели «' + panelLabel(shared) +
               '»: панель не отличит, чей это код. Выберите другой код', field: 'value', warnings: warnings };
           }
         }
@@ -5171,7 +5231,7 @@
       for (let i = 0; i < panels.length; i++) {
         const other = state.concierges.find(c => c.id !== exceptId && covers(c, panels[i]));
         if (other) {
-          return { error: 'Панель «' + panels[i].name + '» уже вызывает пост «' + other.name + '»: у панели может быть только ' +
+          return { error: 'Панель «' + panelLabel(panels[i]) + '» уже вызывает пост «' + other.name + '»: у панели может быть только ' +
             'один пост консьержа. Сузьте, какие панели вызывают тот или этот пост', field: 'scope', warnings: [] };
         }
       }
@@ -5179,7 +5239,7 @@
         for (let i = 0; i < panels.length; i++) {
           const hit = callees(panels[i]).find(x => String(x.meta.callCode || '').trim() === draft.callCode);
           if (hit) {
-            return { error: 'Код ' + draft.callCode + ' уже у «' + hit.name + '» на панели «' + panels[i].name +
+            return { error: 'Код ' + draft.callCode + ' уже у «' + hit.name + '» на панели «' + panelLabel(panels[i]) +
               '»: набрав его, панель не поймёт, кого вызывать — консьержа или помещение', field: 'code', warnings: [] };
           }
         }
@@ -6115,6 +6175,17 @@
         return z.type === 'object' || isAncestor(z, containerId);
       });
     }
+
+    // Панель в окнах и итогах: рядом объект и место (дом или территория).
+    // «Въезд на территорию» есть в двух объектах — без этого в окне
+    // объединения и в итогах массовых действий их не различить
+    function panelLabel(p) {
+      const o = objectOf(p.id);
+      const h = houseOf(p.id);
+      return p.name + ' · ' + [o ? o.name : '', h ? houseShort(h) : ''].filter(Boolean).join(', ');
+    }
+    // Место панели внутри объекта — для подписей в списках одного объекта
+    const panelPlaceText = (p) => parentOf(p.id).type === 'object' ? 'территория' : locationText(p.id);
 
     function zoneTitle(z) {
       if (!z) return 'никого по правилу';
@@ -7179,10 +7250,23 @@
       });
     }
 
+    // Кнопка в заголовке раздела — значок и короткая видимая подпись:
+    // значок без подписи («скрепка», «дом с плюсом») не читается. Полное
+    // объяснение — в подсказке и для читалки
+    const SECTION_ACTION_LABELS = {
+      'add-addr': 'Добавить', 'add-country': 'Страна', 'add-house': 'Добавить', 'add-house-wizard': 'Новый дом',
+      'add-entrance': 'Добавить', 'add-floor': 'Этаж', 'add-premise': 'Помещение', 'add-panel': 'Добавить',
+      'bind-panels': 'Панели…', 'bind-flats': 'Помещения…'
+    };
+    function sectionActionHtml(a) {
+      const label = a.label || SECTION_ACTION_LABELS[a.action] || 'Добавить';
+      return '<button type="button" class="section-action labeled" data-action="' + a.action + '" title="' + escapeHtml(a.title) + '" aria-label="' +
+        escapeHtml(label === a.title ? label : label + ': ' + a.title) + '">' +
+        '<span aria-hidden="true" class="material-symbols-outlined">' + a.icon + '</span><span class="sa-label" aria-hidden="true">' + escapeHtml(label) + '</span></button>';
+    }
+
     function listSectionHtml(cfg) {
-      const actions = (cfg.actions || []).map(a =>
-        '<button type="button" class="section-action" data-action="' + a.action + '" title="' + escapeHtml(a.title) + '" aria-label="' + escapeHtml(a.title) + '">' +
-          '<span aria-hidden="true" class="material-symbols-outlined">' + a.icon + '</span></button>').join('');
+      const actions = (cfg.actions || []).map(sectionActionHtml).join('');
       return '<div class="detail-section"' + (cfg.id ? ' id="' + cfg.id + '"' : '') + '>' +
         '<div class="section-title">' +
           '<span aria-hidden="true" class="material-symbols-outlined">' + cfg.icon + '</span>' + escapeHtml(cfg.title) +
@@ -7232,11 +7316,17 @@
     }
 
     // ===== КАРТОЧКА =====
+    // Текст в плитке переносится в две строки, дальше — многоточие; полный
+    // текст — в подсказке значения, а в разметке он целиком, его читает
+    // читалка экрана
     function statHtml(icon, value, label, title, isText) {
+      // Слова в плитке — всегда текст, даже если вызов не сказал
+      isText = isText || (typeof value === 'string' && !/^[\d\s.,−-]*$/.test(value));
       return '<div class="stat-item" title="' + escapeHtml(title || '') + '">' +
         '<span aria-hidden="true" class="material-symbols-outlined">' + icon + '</span>' +
         '<div class="stat-info">' +
-          '<span class="value' + (isText ? ' text' : '') + '">' + escapeHtml(String(value)) + '</span>' +
+          '<span class="value' + (isText ? ' text' : '') + '"' + (isText ? ' title="' + escapeHtml(String(value)) + '"' : '') + '>' +
+            escapeHtml(String(value)) + '</span>' +
           '<span class="label">' + escapeHtml(label) + '</span>' +
         '</div></div>';
     }
@@ -7268,7 +7358,8 @@
         (opts.min !== undefined ? ' min="' + opts.min + '"' : '') +
         (opts.max !== undefined ? ' max="' + opts.max + '"' : '') +
         (opts.maxlength ? ' maxlength="' + opts.maxlength + '"' : '') +
-        ' value="' + escapeHtml(value == null ? '' : value) + '"' +
+        ' value="' + escapeHtml(opts.date ? fmtDate(value || '') : (value == null ? '' : value)) + '"' +
+        (opts.date ? DATE_ATTRS : '') +
         (opts.placeholder ? ' placeholder="' + escapeHtml(opts.placeholder) + '"' : '') +
         (opts.disabled ? ' disabled' : '') + ' /></div>';
     }
@@ -7300,9 +7391,7 @@
     function sectionHtml(icon, title, body, actions, id) {
       return '<div class="detail-section"' + (id ? ' id="' + id + '"' : '') + '><div class="section-title">' +
         '<span aria-hidden="true" class="material-symbols-outlined">' + icon + '</span>' + escapeHtml(title) +
-        (actions || []).map(a =>
-          '<button type="button" class="section-action" data-action="' + a.action + '" title="' + escapeHtml(a.title) + '" aria-label="' + escapeHtml(a.title) + '">' +
-            '<span aria-hidden="true" class="material-symbols-outlined">' + a.icon + '</span></button>').join('') +
+        (actions || []).map(sectionActionHtml).join('') +
         '</div>' + body + '</div>';
     }
 
@@ -7587,6 +7676,7 @@
     // Сколько устройств зазвонит: это и есть ответ «дозвонятся ли сюда»
     function premiseRow(n, extraHtml) {
       const devs = callTargets(n.id).devices.length;
+      const cs = callState(n.id);
       return '<div class="list-item" data-goto="' + n.id + '">' +
         '<span aria-hidden="true" class="material-symbols-outlined">' + nodeIcon(n) + '</span>' +
         '<div class="grow"><div class="name">' + escapeHtml(n.name) + '</div>' +
@@ -7594,7 +7684,9 @@
         (n.meta.callCode ? '<span class="mono" title="Код вызова на панели">' + escapeHtml(n.meta.callCode) + '</span>' : '') +
         (devs
           ? '<span class="meta" title="Включённые устройства людей с действующим членством">' + devicesText(devs) + '</span>'
-          : '<span class="pill warn" title="Нет действующих членов с включёнными устройствами">вызов никуда</span>') +
+          : (cs === 'empty'
+            ? '<span class="meta" title="Действующих членств нет">жильцов нет</span>'
+            : '<span class="pill warn" title="Жильцы есть, но ни одного включённого устройства">вызов никуда</span>')) +
         (extraHtml || '') +
         '</div>';
     }
@@ -7686,18 +7778,19 @@
     // «где конфликт кодов») деревом не решаются: нужна сортировка по столбцам.
     const fleet = { query: '', status: 'all', key: 'name', dir: 'asc' };
 
+    // «Связь» и «Запись в панель» — сразу за названием: ради них в таблицу
+    // и приходят. Одиннадцать колонок в правую часть на 1440 px не влезали —
+    // таблица уезжала вбок. Теперь пары в одной ячейке, второе — строкой
+    // ниже: тип и уровень — под названием, место — под объектом, сколько
+    // вызывает — под зоной, адрес — под SIP-номером. Сортировка — по
+    // первому значению ячейки
     const FLEET_COLS = [
-      { key: 'name', label: 'Панель' },
-      { key: 'object', label: 'Объект' },
-      { key: 'place', label: 'Место установки' },
-      { key: 'level', label: 'Уровень' },
-      { key: 'type', label: 'Тип' },
-      { key: 'zone', label: 'Зона' },
-      { key: 'sip', label: 'SIP' },
-      { key: 'ip', label: 'Адрес' },
-      { key: 'calls', label: 'Вызывает' },
+      { key: 'name', label: 'Панель', title: 'Под названием — тип и уровень' },
       { key: 'link', label: 'Связь' },
-      { key: 'write', label: 'Запись в панель' }
+      { key: 'write', label: 'Запись в панель' },
+      { key: 'object', label: 'Объект и место' },
+      { key: 'calls', label: 'Зона · вызывает', title: 'Сортировка — по числу вызываемых помещений' },
+      { key: 'sip', label: 'SIP и адрес' }
     ];
 
     // «Онлайн» — SIP-регистрация есть и облако на связи с панелью; «Офлайн»
@@ -7771,21 +7864,17 @@
 
       body.innerHTML = rows.map(r =>
         '<tr data-goto="' + r.id + '" tabindex="0" title="Открыть карточку панели">' +
-          '<td><div class="cell-check">' + rowCheckHtml('fleet', r.id, r.name + ', ' + r.object) +
-            '<span class="cell-name"><span aria-hidden="true" class="material-symbols-outlined">doorbell</span>' +
-            escapeHtml(r.name) + '</span></div></td>' +
-          '<td>' + escapeHtml(r.object) + '</td>' +
-          '<td class="muted">' + escapeHtml(r.place) + '</td>' +
-          '<td>' + escapeHtml(fmtLevel(r.level)) + '</td>' +
-          '<td class="muted">' + escapeHtml(r.type) + '</td>' +
-          '<td class="muted">' + escapeHtml(r.zone) + '</td>' +
-          '<td class="mono">' + escapeHtml(r.sip || '—') + '</td>' +
-          '<td class="mono">' + escapeHtml(r.ip || '—') + '</td>' +
-          '<td' + (r.calls ? '' : ' class="muted"') + '>' + r.calls +
-            (r.clashes ? ' <span class="pill warn" title="Одинаковые коды вызова среди вызываемых">конфликт</span>' : '') + '</td>' +
-          '<td>' + statusHtml(r.link) + '</td>' +
-          '<td><span class="pill ' + WRITE_PILL[r.write] + '" title="' + escapeHtml(r.writeText) + '">' +
+          '<td class="f-wrap"><div class="cell-check">' + rowCheckHtml('fleet', r.id, r.name + ', ' + r.object) +
+            '<div><span class="cell-name"><span aria-hidden="true" class="material-symbols-outlined">doorbell</span>' +
+            escapeHtml(r.name) + '</span><div class="sub" data-f="type">' + escapeHtml(r.type + ' · уровень ' + fmtLevel(r.level)) + '</div></div></div></td>' +
+          '<td class="f-link">' + statusHtml(r.link) + '</td>' +
+          '<td class="f-write"><span class="pill ' + WRITE_PILL[r.write] + '" title="' + escapeHtml(r.writeText) + '">' +
             WRITE_SHORT[r.write] + '</span></td>' +
+          '<td class="f-wrap"><div class="f-main">' + escapeHtml(r.object) + '</div><div class="sub" data-f="place">' + escapeHtml(r.place) + '</div></td>' +
+          '<td class="f-wrap"><div class="f-main muted">' + escapeHtml(r.zone) + '</div><div class="sub" data-f="calls">' +
+            (r.calls ? 'вызывает ' + countText(r.calls, 'premise') : 'никого не вызывает') +
+            (r.clashes ? ' <span class="pill warn" title="Одинаковые коды вызова среди вызываемых">конфликт</span>' : '') + '</div></td>' +
+          '<td><div class="f-main mono">' + escapeHtml(r.sip || '—') + '</div><div class="sub mono" data-f="ip">' + escapeHtml(r.ip || 'адрес не задан') + '</div></td>' +
         '</tr>').join('');
 
       const empty = document.getElementById('fleetEmpty');
@@ -7863,7 +7952,7 @@
           bulkBarHtml('fleet') +
           '<div class="fleet-wrap">' +
             '<table class="fleet-table"><thead><tr>' +
-              FLEET_COLS.map((c, i) => '<th scope="col" data-sort="' + c.key + '" aria-sort="none" title="Сортировать по столбцу">' +
+              FLEET_COLS.map((c, i) => '<th scope="col" data-sort="' + c.key + '" aria-sort="none" title="' + escapeHtml((c.title ? c.title + '. ' : '') + 'Сортировать по столбцу') + '">' +
                 (i === 0 ? bulkAllHtml('fleet') + ' ' : '') +
                 escapeHtml(c.label) + ' <span aria-hidden="true" class="material-symbols-outlined">arrow_upward</span></th>').join('') +
             '</tr></thead><tbody id="fleetBody"></tbody></table>' +
@@ -7917,6 +8006,7 @@
           type: t.label, living: !!t.living, code: String(p.meta.callCode || ''),
           members: membersOfPremise(p.id).filter(isActiveMember).length,
           devices: callTargets(p.id).devices.length,
+          call: callState(p.id),
           callers: callersOf(p.id).length,
           keys: state.accessKeys.filter(k => keyForPremise(k, p.id)).length
         };
@@ -7964,6 +8054,12 @@
         crumbs: () => '<span class="crumb-current">Объекты</span>',
         placeholder: 'Поиск: название, страна, город, сервер…',
         rowTitle: 'Выбрать объект и открыть его карточку',
+        // Объект без домов не заводится: «Новый объект» — тот же мастер
+        // «Новый дом» с выбранным «Новый объект»
+        tools: () => '<button type="button" class="readout-btn" data-action="new-object" id="newObjectBtn" ' +
+          'title="Мастер «Новый дом» с новым объектом: объект появляется вместе с первым домом">' +
+          '<span aria-hidden="true" class="material-symbols-outlined">add_business</span>Новый объект</button>' +
+          '<span class="table-tools-note" id="newObjectNote">объект появляется вместе с первым домом</span>',
         rows: objectRows,
         text: (r) => [r.name, r.place, r.server].join(' '),
         cols: [
@@ -7974,7 +8070,7 @@
           { key: 'premises', label: 'Помещений', num: true },
           { key: 'panels', label: 'Панелей', num: true },
           { key: 'people', label: 'Жильцов', num: true, title: 'Люди с членством в помещениях объекта' },
-          { key: 'server', label: 'SIP-сервер', cls: 'mono' },
+          { key: 'server', label: 'SIP-сервер', cls: 'mono wrap' },
           { key: 'offline', label: 'Не на связи', num: true, html: (r) => numCell(r.offline, true),
             title: 'Панели без SIP-регистрации или связи облака; заблокированные не входят' },
           { key: 'write', label: 'Требуют записи', num: true, html: (r) => numCell(r.write, true),
@@ -8006,12 +8102,13 @@
         text: (r) => [r.name, r.place, r.object, r.type, r.code ? 'код ' + r.code : ''].join(' '),
         cols: [
           { key: 'name', label: 'Помещение', html: (r) => nameCell(r.living ? 'home' : 'meeting_room', r.name) },
-          { key: 'place', label: 'Дом › подъезд › этаж', cls: 'muted' },
+          { key: 'place', label: 'Дом › подъезд › этаж', cls: 'muted path' },
           { key: 'type', label: 'Тип', html: (r) => escapeHtml(r.type) + (r.living ? '' : ' ' + pillHtml('mute', 'нежилое')) },
           { key: 'code', label: 'Код вызова', cls: 'mono', html: (r) => r.code ? escapeHtml(r.code) : pillHtml('warn', 'нет') },
           { key: 'members', label: 'Членов', num: true, title: 'Люди с действующим членством' },
           { key: 'devices', label: 'Устройств', num: true, title: 'На сколько устройств уйдёт вызов',
-            html: (r) => r.devices ? String(r.devices) : pillHtml('warn', '0', 'Вызов никуда не уйдёт') },
+            html: (r) => r.devices ? String(r.devices) : (r.call === 'nowhere' ? pillHtml('warn', '0', 'Вызов никуда не уйдёт: жильцы есть, включённых устройств нет')
+              : '<span class="muted" title="Жильцов пока нет">0</span>') },
           { key: 'callers', label: 'Панелей вызывают', num: true,
             html: (r) => r.callers ? String(r.callers) : pillHtml('warn', '0', 'Ни одна панель не вызывает помещение') },
           { key: 'keys', label: 'Ключей и кодов', num: true, html: (r) => numCell(r.keys) }
@@ -8019,8 +8116,10 @@
         filters: [
           { mode: 'all', label: 'Все' },
           { mode: 'nocode', label: 'Без кода вызова', test: (r) => !r.code, title: 'С панели такое помещение не набрать' },
-          { mode: 'nowhere', label: 'Вызов никуда не уйдёт', test: (r) => !r.devices,
-            title: 'Нет людей с действующим членством и включённым устройством' },
+          { mode: 'empty', label: 'Без жильцов', test: (r) => r.call === 'empty',
+            title: 'Действующих членств нет — например, новый дом, куда ещё не пригласили жильцов' },
+          { mode: 'nowhere', label: 'Вызов никуда не уйдёт', test: (r) => r.call === 'nowhere',
+            title: 'Жильцы с действующим членством есть, но ни одного включённого устройства' },
           { mode: 'nocaller', label: 'Никакая панель не вызывает', test: (r) => !r.callers },
           { mode: 'nonliving', label: 'Нежилые', test: (r) => !r.living, title: 'Офисы, машиноместа, кладовые и другие нежилые типы' }
         ],
@@ -8028,7 +8127,8 @@
           statHtml('home', rows.length, 'Помещений', 'Помещения выбранного объекта или всех объектов') +
           statHtml('cottage', rows.filter(r => r.living).length, 'Жилых', 'Помещения жилых типов') +
           statHtml('dialpad', rows.filter(r => !r.code).length, 'Без кода вызова', 'С панели такое помещение не набрать') +
-          statHtml('phone_disabled', rows.filter(r => !r.devices).length, 'Вызов никуда', 'Нет действующих членов с включёнными устройствами') +
+          statHtml('person_off', rows.filter(r => r.call === 'empty').length, 'Без жильцов', 'Действующих членств нет') +
+          statHtml('phone_disabled', rows.filter(r => r.call === 'nowhere').length, 'Вызов никуда', 'Жильцы есть, но ни одного включённого устройства') +
           statHtml('link_off', rows.filter(r => !r.callers).length, 'Не вызывает никто', 'Ни одна панель не вызывает помещение')
       },
       residents: {
@@ -8118,7 +8218,7 @@
               (f.title ? ' title="' + escapeHtml(f.title) + '"' : '') + '>' + escapeHtml(f.label) +
               ' <span class="tf-count"></span></button>').join('') +
             '</div>' + (CSV_SPECS[name] ? tableIoHtml(name) : '') + '</div>'
-          : '') +
+          : (T.tools ? '<div class="table-tools">' + T.tools() + '</div>' : '')) +
         (T.bulk ? bulkBarHtml(name) : '') +
         '<div class="fleet-wrap"><table class="fleet-table data-table" id="dataTable" data-table="' + name + '">' +
           '<caption class="sr-only">' + escapeHtml(T.title) + '</caption><thead><tr>' +
@@ -8394,7 +8494,7 @@
             '<span aria-hidden="true" class="material-symbols-outlined">add</span>Добавить сервер</button>' +
         '</div>' +
         noteHtml('info', 'Сервер — поле объекта: панели и помещения одного объекта живут на одном сервере. ' +
-          'Новый объект получает сервер по умолчанию, сменить его можно в карточке объекта.'));
+          'Новый объект получает сервер по умолчанию; сервер объекта меняет администратор облака операцией «Сменить сервер…» в карточке объекта.'));
     }
 
     // Справочники: профили стран и типы по профилю. Базовые типы задаёт
@@ -8561,7 +8661,7 @@
       const objs = serverObjects(addr);
       if (objs.length) {
         showToast('На сервере ' + addr + ' ' + countText(objs.length, 'object') +
-          ' — удалить нельзя. Сначала перенесите объекты на другой сервер в их карточках');
+          ' — удалить нельзя. Сначала перенесите объекты на другой сервер: «Сменить сервер…» в карточке объекта (администратор облака)');
         return;
       }
       if (state.servers.length === 1) { showToast('Это единственный сервер установки — удалить нельзя'); return; }
@@ -8638,8 +8738,8 @@
         }) +
         listSectionHtml({
           key: 'ahouses', icon: 'home_work', title: 'Дома', placeholder: 'Поиск домов...',
-          actions: [{ action: 'add-house-wizard', icon: 'domain_add', title: 'Новый дом — мастер: подъезды, этажи, квартиры, коды и панели разом' },
-            { action: 'add-house', icon: 'add', title: 'Добавить дом' }]
+          actions: [{ action: 'add-house-wizard', icon: 'domain_add', label: 'Мастер дома', title: 'Новый дом — мастер: подъезды, этажи, квартиры, коды и панели разом' },
+            { action: 'add-house', icon: 'add', label: 'Дом', title: 'Добавить дом — один, без подъездов и квартир' }]
         });
     }
 
@@ -8720,7 +8820,7 @@
           '<div class="form-grid">' +
             fieldHtml('Застройщик / заказчик', 'customer', m.customer, { placeholder: 'с кем заключён договор' }) +
             fieldHtml('Номер договора', 'contract', m.contract, { placeholder: 'напр. Д-2026/114' }) +
-            fieldHtml('Дата договора', 'contractDate', m.contractDate, { type: 'date' }) +
+            fieldHtml('Дата договора', 'contractDate', m.contractDate, { date: true, mono: true }) +
             fieldHtml('Управляющая компания', 'company', m.company, { placeholder: 'напр. УК «Отрадное-Сервис»' }) +
             fieldHtml('Примечание к договору', 'contractNote', m.contractNote, { wide: true, placeholder: 'необязательно' }) +
           '</div>' +
@@ -8947,10 +9047,16 @@
       const lost = t.noDevice.length
         ? ' Не получат: ' + t.noDevice.map(personName).join(', ') + ' — нет включённых устройств.'
         : '';
+      // Без жильцов — не тревога: новый дом весь такой, пока не пригласили
+      if (callState(n.id) === 'empty') {
+        return '<div class="note-row call-line" id="callLine" data-call="empty"><span aria-hidden="true" class="material-symbols-outlined">person_off</span><div>' +
+          'Жильцов пока нет: вызов с панели уйдёт на устройства, когда в помещение пригласят жильцов и они войдут в приложение.' +
+          (living ? '' : ' Для нежилого помещения это обычно.') + '</div></div>';
+      }
       if (!t.devices.length) {
-        return '<div class="card-alert call-line" id="callLine"><span aria-hidden="true" class="material-symbols-outlined">warning</span><div>' +
-          'Вызов никуда не уйдёт: нет людей с действующим членством и включённым устройством.' +
-          (living ? '' : ' Для нежилого помещения это бывает нормой.') + escapeHtml(lost) + '</div></div>';
+        return '<div class="card-alert call-line" id="callLine" data-call="nowhere"><span aria-hidden="true" class="material-symbols-outlined">warning</span><div>' +
+          'Вызов никуда не уйдёт: жильцы с действующим членством есть, но ни одного включённого устройства.' +
+          escapeHtml(lost) + '</div></div>';
       }
       return '<div class="note-row call-line" id="callLine"><span aria-hidden="true" class="material-symbols-outlined">call</span><div>' +
         'Вызов уйдёт на <b>' + devicesText(t.devices.length) + '</b> ' + t.people.length + ' ' +
@@ -9161,7 +9267,10 @@
           readoutHtml('Шаблон RTSP', model ? '<span class="mono">' + escapeHtml(model.rtsp) + '</span>' : subHtml('—'), { wide: true }) +
         '</div>' +
         noteHtml('menu_book', 'Модель выбирается из <a class="crumb-link" data-set="models">справочника моделей</a>: ' +
-          'от неё зависят поток камеры, число реле и способы открытия.'),
+          'от неё зависят поток камеры, число реле и способы открытия.') +
+        '<div class="settings-actions"><button class="readout-btn" type="button" data-action="replace-panel" id="replacePanelBtn" ' +
+          'title="Панель сломалась или её меняют на другую модель: место, зона, ключи и SIP-номер остаются">' +
+          '<span aria-hidden="true" class="material-symbols-outlined">swap_horiz</span>Заменить панель…</button></div>',
         null, 'psModel');
     }
 
@@ -10275,10 +10384,52 @@
         '</select></div>';
     }
 
-    // Дата ГГГГ-ММ-ДД; пустое поле — без границы
+    // ===== ДАТЫ =====
+    // Поле даты — текст «ДД.ММ.ГГГГ» с маской, а не type="date": тот
+    // показывает формат браузера (в англоязычном — mm/dd/yyyy), и админ не
+    // знает, где день, а где месяц. Хранится по-прежнему ГГГГ-ММ-ДД. Одни
+    // правила для окон членства, ключа, продления, договора и импорта:
+    // принимается «ДД.ММ.ГГГГ» и «ГГГГ-ММ-ДД» (так даты пишет выгрузка и
+    // Excel), несуществующая дата — ошибка. Пусто — без границы
+    const DATE_HINT = 'ДД.ММ.ГГГГ';
+    const DATE_ATTRS = ' inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" data-date="1" placeholder="' + DATE_HINT + '"';
+
+    function parseDateInput(text) {
+      const t = String(text == null ? '' : text).trim();
+      if (!t) return { iso: '', error: '' };
+      const ru = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+      if (!ru && !iso) return { iso: '', error: 'Дата — в виде ' + DATE_HINT + ', например 31.05.2027' };
+      const y = Number(ru ? ru[3] : iso[1]);
+      const mo = Number(ru ? ru[2] : iso[2]);
+      const d = Number(ru ? ru[1] : iso[3]);
+      const days = mo >= 1 && mo <= 12 ? new Date(Date.UTC(y, mo, 0)).getUTCDate() : 0;
+      if (!days || d < 1 || d > days || y < 1900 || y > 2199) return { iso: '', error: 'Такой даты нет: ' + t };
+      return { iso: y + '-' + pad2(mo) + '-' + pad2(d), error: '' };
+    }
+
+    // Маска: цифры раскладываются как ДД.ММ.ГГГГ, точки ставятся сами.
+    // Вставленную дату ГГГГ-ММ-ДД маска не трогает — её примет разбор
+    function maskDate(value) {
+      const v = String(value || '');
+      if (/^\s*\d{4}-/.test(v)) return v;
+      const dg = v.replace(/\D/g, '').slice(0, 8);
+      return dg.slice(0, 2) + (dg.length > 2 ? '.' + dg.slice(2, 4) : '') + (dg.length > 4 ? '.' + dg.slice(4) : '');
+    }
+
     function modalDate(id, label, value) {
       return '<div class="modal-field"><label for="' + id + '">' + escapeHtml(label) + '</label>' +
-        '<input type="date" class="modal-name-input" id="' + id + '" value="' + escapeHtml(value || '') + '" /></div>';
+        '<input type="text" class="modal-name-input mono" id="' + id + '" value="' + escapeHtml(fmtDate(value || '')) + '"' + DATE_ATTRS + ' /></div>';
+    }
+
+    // Дата из поля окна: { iso } или ошибка под полем (как у полей карточки)
+    function readDateField(id) {
+      const el = document.getElementById(id);
+      const r = parseDateInput(el ? el.value : '');
+      if (el) {
+        if (r.error) { showFieldError(el, r.error); el.focus(); } else clearFieldError(el);
+      }
+      return r;
     }
 
     function openCreateCountryModal() {
@@ -10348,30 +10499,78 @@
       document.getElementById('mOk').addEventListener('click', confirm);
     }
 
+    const SERVER_CHANGE_TEXT = 'сервер объекта меняет администратор облака операцией «Сменить сервер…» в карточке объекта';
+
+    // Объекты, чьи дома уже стоят под элементом адреса, — больше домов
+    // первым. По ним окно и мастер «Новый дом» выбирают объект по умолчанию
+    function objectsUnderAddr(addrId) {
+      const n = findNode(addrId);
+      if (!n) return [];
+      const cnt = new Map();
+      subtreeIds(n).map(findNode).forEach(h => {
+        if (h && h.type === 'house' && h.meta.objectId && !isPending(h.id)) cnt.set(h.meta.objectId, (cnt.get(h.meta.objectId) || 0) + 1);
+      });
+      return Array.from(cnt).map(x => ({ object: findNode(x[0]), houses: x[1] })).filter(x => x.object)
+        .sort((a, b) => b.houses - a.houses || a.object.name.localeCompare(b.object.name, 'ru'));
+    }
+    const defaultObjectFor = (addrId) => { const l = objectsUnderAddr(addrId); return l.length ? l[0].object.id : ''; };
+
+    // Поле «Объект обслуживания» окна и мастера: под элементом адреса уже
+    // есть дома какого-то объекта — по умолчанию он (новый дом на той же
+    // улице почти всегда в том же ЖК), иначе — новый объект. У нового
+    // объекта — необязательное название: пусто — по дому
+    function objectChoiceHtml(prefix, parentId, objs, value, objectName) {
+      const under = objectsUnderAddr(parentId);
+      const parent = findNode(parentId);
+      const street = parent && parent.type === 'addr' && parent.meta.kind === 'street';
+      const options = [{ value: '', label: 'Новый объект — с этого дома' }]
+        .concat(objs.map(o => ({ value: o.id, label: 'Добавить в «' + o.name + '» · ' + o.meta.server })));
+      return modalSelect(prefix + 'Object', 'Объект обслуживания', options, value) +
+        (under.length > 1
+          ? '<div class="modal-hint" id="' + prefix + 'ObjectsHere" style="margin:-4px 0 12px">' + (street ? 'На этой улице' : 'Здесь') +
+            ' есть дома объектов: ' + escapeHtml(under.map(x => '«' + x.object.name + '» — ' + countText(x.houses, 'house')).join(', ')) +
+            '. По умолчанию — объект, у которого здесь больше домов.</div>'
+          : (under.length && value === under[0].object.id
+            ? '<div class="modal-hint" id="' + prefix + 'ObjectsHere" style="margin:-4px 0 12px">' + (street ? 'На этой улице' : 'Здесь') +
+              ' уже ' + escapeHtml(countText(under[0].houses, 'house')) + ' объекта «' + escapeHtml(under[0].object.name) + '» — новый дом добавится к нему. ' +
+              'Отдельный объект — «Новый объект».</div>' : '')) +
+        (value ? '' : modalInput(prefix + 'ObjectName', 'Название объекта — необязательно', objectName || '',
+          'пусто — по дому, напр. «' + (parent && parent.type === 'addr' ? parent.name + ', ' : '') + 'дом 9»', ' maxlength="80"'));
+    }
+
     // Дом всегда принадлежит ровно одному объекту. Новый объект, равный дому,
-    // — выбор по умолчанию: для одиночного дома пользователь про объект не думает
+    // — выбор по умолчанию, если под элементом адреса домов других объектов
+    // нет: для одиночного дома пользователь про объект не думает
     function openCreateHouseModal(parentId) {
       const parent = findNode(parentId);
       if (!parent) return;
       const P = profileOf(parentId);
       const country = countryOf(parentId);
       const objs = state.objects.filter(o => (countryOf(o.id) || {}).id === (country || {}).id);
-      const objOptions = [{ value: '', label: 'Новый объект — только этот дом' }]
-        .concat(objs.map(o => ({ value: o.id, label: 'Добавить в «' + o.name + '» · ' + o.meta.server })));
 
       openModal(TYPES.house.newLabel + ' в «' + parent.name + '»',
         P.houseParts.map(p => modalInput('hp-' + p.key, p.label + (p.required ? '' : ' (необязательно)'), '', '',
           ' data-part="' + p.key + '" maxlength="20"')).join('') +
         modalInput('mRef', P.registryId, '', 'пусто — нет в реестре (новостройка), сопоставить позже') +
-        modalSelect('mObject', 'Объект обслуживания', objOptions, '') +
+        '<div id="mObjectBox">' + objectChoiceHtml('m', parentId, objs, defaultObjectFor(parentId), '') + '</div>' +
         '<div class="modal-hint">Имя дома складывается из полей. Договор и сервер Kamailio живут на объекте: ' +
-          'новый объект получит сервер по умолчанию (' + escapeHtml(state.servers[0]) + '), сменить его можно в карточке объекта.</div>' +
+          'новый объект получит сервер по умолчанию (' + escapeHtml(state.servers[0]) + '); ' + SERVER_CHANGE_TEXT + '.</div>' +
         '<div class="modal-error" id="mErr"></div>',
         ghostBtn('Отмена') + primaryBtn('mOk', 'Создать'),
         'modal-fixed');
 
       const first = document.getElementById('hp-' + P.houseParts[0].key);
       first.focus();
+      // «Новый объект» — с полем названия, существующий — без него
+      const objBox = document.getElementById('mObjectBox');
+      objBox.addEventListener('change', function(e) {
+        if (e.target.id !== 'mObject') return;
+        const nm = document.getElementById('mObjectName');
+        objBox.innerHTML = objectChoiceHtml('m', parentId, objs, e.target.value, nm ? nm.value : '');
+        enhanceSelects(objBox);
+        const again = document.getElementById('mObject');
+        (again.__combo ? again.__combo.trigger : again).focus();
+      });
       document.getElementById('mOk').addEventListener('click', function() {
         const meta = {};
         P.houseParts.forEach(p => { meta[p.key] = document.getElementById('hp-' + p.key).value.trim(); });
@@ -10382,11 +10581,14 @@
         if (err) { showModalError('mErr', err, first); return; }
         meta.ref = document.getElementById('mRef').value.trim();
         const objectId = document.getElementById('mObject').value;
+        const nameEl = document.getElementById('mObjectName');
+        const objectName = nameEl ? nameEl.value.trim() : '';
+        if (objectName.length > 80) { showModalError('mErr', 'Название объекта — не длиннее 80 знаков', nameEl); return; }
         closeModal();
 
         let obj = objectId ? findNode(objectId) : null;
         const shortName = (parent.type === 'addr' ? parent.name + ', ' : '') + name;
-        if (!obj) obj = mkObject(shortName, state.servers[0], contractOf(), true);
+        if (!obj) obj = mkObject(objectName || shortName, state.servers[0], contractOf(), !objectName);
         meta.objectId = obj.id;
         const node = mk(name, 'house', meta);
         (parent.children = parent.children || []).push(node);
@@ -10570,7 +10772,7 @@
     // смысла не имеет. Пустые даты — без границы
     function termError(from, until, isNew) {
       const re = /^\d{4}-\d{2}-\d{2}$/;
-      if ((from && !re.test(from)) || (until && !re.test(until))) return 'Дата — в виде ГГГГ-ММ-ДД';
+      if ((from && !re.test(from)) || (until && !re.test(until))) return 'Дата — в виде ' + DATE_HINT;
       if (from && until && until < from) return 'Дата окончания раньше даты начала';
       if (isNew && until && until < DEMO_TODAY) return 'Срок уже истёк: дата окончания раньше сегодняшней (' + fmtDate(DEMO_TODAY) + ')';
       return '';
@@ -10823,12 +11025,40 @@
     // записи нет. Повторное членство того же человека в том же помещении
     // запрещено — роль и срок меняются в его строке. Правка: тот же человек,
     // новые роль и срок
-    function openMemberModal(premiseId, memberId) {
-      const premise = findNode(premiseId);
-      if (!premise) return;
+    // Помещение для приглашения из вкладки «Жильцы»: поиск по номеру, коду
+    // и дому в границах объекта в шапке (без объекта — по всем)
+    function premiseSearchText(p) {
+      const o = objectOf(p.id);
+      return [p.name, p.meta.number, p.meta.callCode ? 'код ' + p.meta.callCode : '', locationText(p.id), o ? o.name : ''].join(' ');
+    }
+    function findPremisesFor(query, limit) {
+      const words = normName(query).split(' ').filter(Boolean);
+      if (!words.length) return { list: [], total: 0 };
+      const all = collectScope('premise').filter(p => !isPending(p.id));
+      const hit = all.filter(p => { const t = normName(premiseSearchText(p)); return words.every(w => t.indexOf(w) !== -1); });
+      // Точное совпадение номера или кода — первым: «45» — квартира 45, а не 145
+      const exact = (p) => words.some(w => normName(p.meta.number) === w || normName(p.meta.callCode) === w) ? 0 : 1;
+      hit.sort((a, b) => exact(a) - exact(b) || premiseSearchText(a).localeCompare(premiseSearchText(b), 'ru', { numeric: true }));
+      return { list: hit.slice(0, limit || 8), total: hit.length };
+    }
+
+    // opts.pick — окно из вкладки «Жильцы»: помещение выбирают в окне.
+    // Остальное — как приглашение из карточки помещения, те же проверки
+    function openMemberModal(premiseId, memberId, opts) {
+      opts = opts || {};
+      let premise = premiseId ? findNode(premiseId) : null;
+      if (!premise && !opts.pick) return;
       const m = memberId ? state.members.find(x => x.id === memberId) : null;
       const who = m ? findPerson(m.personId) : null;
-      openModal(m ? 'Членство в «' + premise.name + '»' : 'Пригласить в «' + premise.name + '»',
+      const scoped = scopedObject();
+      openModal(m ? 'Членство в «' + premise.name + '»' : (premise ? 'Пригласить в «' + premise.name + '»' : 'Пригласить жильца'),
+        (premise ? '' :
+          '<div class="modal-field"><label for="iPremiseSearch">Помещение — поиск по номеру, коду и дому' +
+            (scoped ? ' в объекте «' + escapeHtml(scoped.name) + '»' : ' во всех объектах') + '</label>' +
+            '<input type="text" class="modal-name-input" id="iPremiseSearch" placeholder="напр. 45, код 7045 или дом 7Б 45" autocomplete="off" ' +
+              'aria-controls="iPremiseList" /></div>' +
+          '<div class="modal-list" id="iPremiseList" role="listbox" aria-label="Найденные помещения"></div>' +
+          '<div class="modal-hint" id="iPremiseChosen" role="status" style="margin:6px 0 12px">Помещение не выбрано</div>') +
         (m
           ? '<div class="modal-field"><label>Человек</label><div class="modal-hint" style="margin:0">' +
             escapeHtml(personName(who) + (who && who.name ? ' · ' + who.email : '')) + '</div></div>'
@@ -10849,10 +11079,37 @@
       const email = document.getElementById('iEmail');
       const name = document.getElementById('iName');
       const known = document.getElementById('iKnown');
+      // Выбор помещения в окне: найденные — кнопками, выбранное — строкой
+      const pSearch = document.getElementById('iPremiseSearch');
+      if (pSearch) {
+        const pList = document.getElementById('iPremiseList');
+        const chosen = document.getElementById('iPremiseChosen');
+        const syncPremises = () => {
+          const found = findPremisesFor(pSearch.value, 8);
+          pList.innerHTML = found.list.map(p => '<button type="button" role="option" aria-selected="' + String(!!premise && p.id === premise.id) +
+            '" class="modal-option' + (premise && p.id === premise.id ? ' is-checked' : '') + '" data-pick-premise="' + p.id + '">' +
+            '<span aria-hidden="true" class="material-symbols-outlined opt-icon">' + nodeIcon(p) + '</span>' +
+            '<span class="opt-name">' + escapeHtml(p.name) + (p.meta.callCode ? ' · код ' + escapeHtml(p.meta.callCode) : '') + '</span>' +
+            '<span class="opt-sub">' + escapeHtml(locationText(p.id) + (scoped ? '' : ' · ' + ((objectOf(p.id) || {}).name || ''))) + '</span></button>').join('') +
+            (found.total > found.list.length ? '<div class="modal-hint" style="margin:0">и ещё ' + (found.total - found.list.length) + ' — уточните запрос</div>' : '') +
+            (pSearch.value.trim() && !found.total ? '<div class="modal-empty">Помещений не нашли' + (scoped ? ' в объекте «' + escapeHtml(scoped.name) + '»' : '') + '</div>' : '');
+        };
+        pSearch.addEventListener('input', function() { clearFieldError(pSearch); syncPremises(); });
+        pList.addEventListener('click', function(e) {
+          const b = e.target.closest('[data-pick-premise]');
+          if (!b) return;
+          premise = findNode(b.dataset.pickPremise);
+          chosen.textContent = 'Выбрано: ' + premise.name + ' — ' + locationText(premise.id) + ((objectOf(premise.id) || {}).name ? ' · ' + objectOf(premise.id).name : '');
+          clearFieldError(pSearch);
+          syncPremises();
+          syncKnown();
+          email.focus();
+        });
+      }
       // Email уже в базе — в окне сразу видно, что это тот же человек
       function syncKnown() {
         const p = findPersonByEmail(email.value);
-        const here = p && membersOfPerson(p.id).some(x => x.premiseId === premise.id);
+        const here = p && premise && membersOfPerson(p.id).some(x => x.premiseId === premise.id);
         known.textContent = !p ? ''
           : here ? '«' + personName(p) + '» уже член этого помещения — повторно не добавить.'
           : 'Этот человек уже есть: «' + personName(p) + '», ' + countText(membersOfPerson(p.id).length, 'premise') +
@@ -10863,14 +11120,18 @@
         name.dataset.known = p ? '1' : '';
       }
       if (email) {
-        email.focus();
+        (pSearch || email).focus();
         email.addEventListener('input', syncKnown);
       }
 
       document.getElementById('iOk').addEventListener('click', function() {
         const role = document.getElementById('iRole').value;
-        const from = document.getElementById('iFrom').value.trim();
-        const until = document.getElementById('iUntil').value.trim();
+        const fromD = readDateField('iFrom');
+        if (fromD.error) return;
+        const untilD = readDateField('iUntil');
+        if (untilD.error) return;
+        const from = fromD.iso;
+        const until = untilD.iso;
 
         if (m) {
           const termErr = termError(from, until, false);
@@ -10883,6 +11144,7 @@
           return;
         }
 
+        if (!premise) { showFieldError(pSearch, 'Выберите помещение: найдите его по номеру, коду или дому и нажмите на строку'); pSearch.focus(); return; }
         const draft = { email: email.value, name: name.value, premiseId: premise.id, role: role, from: from, until: until };
         const check = inviteCheck(draft);
         if (check.error) {
@@ -10932,22 +11194,65 @@
       return { person: person, member: member };
     }
 
+    // Ключи и коды человека по помещению членства: выданные по этому
+    // помещению или без помещения, если других действующих членств в
+    // объекте у него не останется. Уже заблокированные не нужны
+    function memberKeys(members) {
+      const gone = new Set(members.map(m => m.id));
+      const out = [];
+      members.forEach(m => {
+        const obj = objectOf(m.premiseId);
+        const staysInObject = membersOfPerson(m.personId).some(x => !gone.has(x.id) && isActiveMember(x) &&
+          (objectOf(x.premiseId) || {}).id === (obj || {}).id);
+        state.accessKeys.forEach(k => {
+          if (k.blocked || !k.holder || k.holder.type !== 'person' || k.holder.personId !== m.personId || out.indexOf(k) !== -1) return;
+          if (k.holder.premiseId ? k.holder.premiseId === m.premiseId : (!staysInObject && obj && k.objectId === obj.id)) out.push(k);
+        });
+      });
+      return out;
+    }
+
+    // Флажок «Заблокировать эти ключи и коды» — включён по умолчанию:
+    // съехавший жилец не должен открывать дверь брелоком. Ключей нет —
+    // флажка нет
+    function memberKeysHtml(keys) {
+      if (!keys.length) return '<div class="modal-hint" id="unmemberKeys" style="margin:10px 0 0">Ключей и кодов по ' +
+        'этому помещению у человека нет.</div>';
+      return '<div class="modal-field" style="margin:10px 0 0"><label>Ключи и коды по этому помещению</label>' +
+          '<ul class="wz-list" id="unmemberKeys">' + keys.slice(0, 6).map(k => '<li>' + escapeHtml(keyTitle(k) + ' — ' + holderText(k) +
+            ' · ' + KEY_STATE_TEXT[keyState(k)]) + '</li>').join('') + (keys.length > 6 ? '<li>и ещё ' + (keys.length - 6) + '</li>' : '') + '</ul></div>' +
+        '<div class="modal-field modal-check"><input type="checkbox" id="blockMemberKeys" checked />' +
+          '<label for="blockMemberKeys">Заблокировать эти ключи и коды (' + keys.length + ')</label></div>' +
+        '<div class="modal-hint" style="margin:0">Иначе они продолжат открывать дверь. Из панелей их удалят при следующей записи.</div>';
+    }
+
+    function blockMemberKeys(keys, flags) {
+      if (!flags || !flags.blockMemberKeys) return 0;
+      let n = 0;
+      keys.forEach(k => { if (setKeyBlocked(k, true)) n++; });
+      return n;
+    }
+
     function deleteMember(memberId) {
       const m = state.members.find(x => x.id === memberId);
       if (!m) return;
       const p = findPerson(m.personId);
       const f = findNode(m.premiseId);
       const last = membersOfPerson(m.personId).length === 1;
+      const keys = memberKeys([m]);
       openConfirm('Удалить членство?',
         '«' + personName(p) + '» больше не будет членом «' + (f ? f.name : '—') + '»: вызовы из этого помещения перестанут ' +
           'приходить на его устройства. Другие помещения и устройства человека не меняются.' +
           (last ? ' Других помещений у него нет — запись человека и устройства останутся, но звонить на них будет неоткуда.' : ''),
         'Удалить', true,
-        function() {
+        function(flags) {
           removeMembers([memberId]);
+          const blocked = blockMemberKeys(keys, flags);
+          if (blocked) saveState();
           afterPeopleChange();
-          showToast('Членство удалено: «' + personName(p) + '» в «' + (f ? f.name : '—') + '»');
-        });
+          showToast('Членство удалено: «' + personName(p) + '» в «' + (f ? f.name : '—') + '»' +
+            (blocked ? ' · заблокировано ' + accessCountText(blocked) + ' — запишите панели' : (keys.length ? ' · ключи и коды не заблокированы' : '')));
+        }, memberKeysHtml(keys));
     }
 
     // Удаление членств — одно для карточки и массового действия. Человек и
@@ -11018,8 +11323,7 @@
         (x.scope === 'panels'
           ? (all.length > 8 ? pickerSearchHtml(prefix + 'PanelSearch', 'Поиск панели: название, дом, подъезд') : '') +
             '<div class="modal-list" id="' + prefix + 'PanelList" style="margin:-4px 0 12px">' +
-            all.map(p => optionHtml(p.id, (x.panelIds || []).indexOf(p.id) !== -1, 'doorbell', p.name,
-              parentOf(p.id).type === 'object' ? 'территория' : locationText(p.id))).join('') + '</div>'
+            all.map(p => optionHtml(p.id, (x.panelIds || []).indexOf(p.id) !== -1, 'doorbell', p.name, panelPlaceText(p))).join('') + '</div>'
           : '');
     }
 
@@ -11125,8 +11429,10 @@
         d.kind = kindOf();
         d.value = normKeyValue(d.kind, document.getElementById('kValue').value);
         d.label = document.getElementById('kLabel').value.trim();
-        d.from = document.getElementById('kFrom').value.trim();
-        d.until = document.getElementById('kUntil').value.trim();
+        // Неразобранная дата остаётся как есть: keyCheck скажет про формат
+        const dateOf = (id) => { const v = document.getElementById(id).value; const r = parseDateInput(v); return r.error ? v.trim() : r.iso; };
+        d.from = dateOf('kFrom');
+        d.until = dateOf('kUntil');
         if (holderType() === 'service') {
           const svc = document.getElementById('kService');
           d.holder = { type: 'service', label: svc ? svc.value.trim() : '' };
@@ -11246,6 +11552,7 @@
       document.getElementById('kValue').focus();
 
       document.getElementById('kOk').addEventListener('click', function() {
+        if (readDateField('kFrom').error || readDateField('kUntil').error) return;
         const draft = readDraft();
         const res = keyCheck(draft, k ? k.id : null);
         if (res.error) {
@@ -11253,7 +11560,6 @@
           showModalError('kErr', res.error, field ? document.getElementById(field) : null);
           return;
         }
-        closeModal();
         const fields = { objectId: draft.objectId, kind: draft.kind, value: draft.value, label: draft.label, holder: draft.holder,
           scope: draft.scope, houseId: draft.houseId, panelIds: draft.scope === 'panels' ? draft.panelIds.slice() : [],
           from: draft.from, until: draft.until };
@@ -11263,11 +11569,11 @@
           key = Object.assign({ id: nid('ak'), blocked: false, blockedAt: '' }, fields);
           state.accessKeys.push(key);
         }
-        const waiting = scopePanels(key).filter(p => keyOnPanel(key, p).kind !== 'ok').length;
         if (!k && !preset) { saveState(); openAccessItem('key', key.id); } else afterAccessChange();
-        showToast(KEY_KINDS[key.kind].label + (k ? ' сохранён' : ' выдан «' + holderText(key) + '»') +
-          (waiting ? ' · ждёт записи в ' + countText(waiting, 'panel') : '') +
-          (res.warnings.length ? ' · совпадает с кодом вызова помещения' : ''));
+        // Окно не закрывается молча: в панели ключ попадёт только после
+        // записи — итог предлагает записать сразу
+        offerWrite(KEY_KINDS[key.kind].label + (k ? ' сохранён' : ' выдан «' + holderText(key) + '»') +
+          (res.warnings.length ? ' · совпадает с кодом вызова помещения' : ''), keyPanelsAll(key));
       });
     }
 
@@ -11382,6 +11688,7 @@
       });
       document.getElementById('cName').focus();
 
+      const beforePanels = c ? scopePanels(c) : [];
       document.getElementById('cOk').addEventListener('click', function() {
         Object.assign(d, {
           name: document.getElementById('cName').value.trim(), host: host.value.trim(),
@@ -11394,7 +11701,6 @@
           return;
         }
         if (!c && !peekSip('device')) { showModalError('cErr', 'Свободных SIP-номеров нет: диапазон ' + sipRangeText('device') + ' исчерпан'); return; }
-        closeModal();
         const fields = { objectId: d.objectId, name: d.name, host: d.host, callCode: d.callCode, button: d.button,
           scope: d.scope, houseId: d.houseId, panelIds: d.scope === 'panels' ? d.panelIds.slice() : [] };
         let post = c;
@@ -11404,8 +11710,10 @@
           state.concierges.push(post);
         }
         if (!c) { saveState(); openAccessItem('post', post.id); } else afterAccessChange();
-        showToast('Пост «' + post.name + '» ' + (c ? 'сохранён' : 'создан · SIP-номер ' + post.sipNumber) +
-          (post.host ? '' : ' · прямой адрес не задан') + ' · запишите панели');
+        // Панели, которые вызывали пост до правки, тоже ждут записи
+        const touched = scopePanels(post).concat(c ? beforePanels.filter(p => findNode(p.id)) : []);
+        offerWrite('Пост «' + post.name + '» ' + (c ? 'сохранён' : 'создан · SIP-номер ' + post.sipNumber) +
+          (post.host ? '' : ' · прямой адрес не задан'), touched);
       });
     }
 
@@ -11423,6 +11731,33 @@
           afterAccessChange();
           showToast('Пост «' + c.name + '» удалён · SIP-учётка ' + c.sipNumber + ' удалена на сервере');
         });
+    }
+
+    // Итог окна ключа или поста: в панели они попадут только после записи,
+    // поэтому сразу — «Записать в N панелей сейчас» или «Позже». Нечего
+    // записывать — окно закрывается с тостом, как раньше
+    function offerWrite(text, panels) {
+      const seen = new Set();
+      const todo = panels.filter(p => p && !seen.has(p.id) && seen.add(p.id) && needsWrite(p));
+      if (!todo.length) { closeModal(); showToast(text + ' · в панелях уже всё записано'); return; }
+      const n = todo.length;
+      modalTitle.textContent = 'Нужно записать в панели';
+      modalBody.innerHTML = '<div class="wz-done" id="writeOffer" role="status">' + escapeHtml(text) + '.</div>' +
+        '<div class="modal-hint" id="writeOfferText">Сам он в панели не попадёт: облако пишет ключи, коды и консьержа, когда панели записывают. ' +
+          'Ждут записи — ' + escapeHtml(countText(n, 'panel')) + ': ' + escapeHtml(namesText(todo.map(panelLabel), 4)) + '. ' +
+          'Пока не записано, при обрыве связи панель работает по-старому.</div>';
+      modalFooter.innerHTML = '<button type="button" class="modal-btn modal-btn-ghost" id="writeLater">Позже</button>' +
+        primaryBtn('writeNowBtn', 'Записать в ' + n + ' ' + pluralRu(n, 'панель', 'панели', 'панелей') + ' сейчас');
+      document.getElementById('writeLater').addEventListener('click', function() {
+        closeModal();
+        showToast(text + ' · ждёт записи в ' + countText(n, 'panel') + ' — «Записать во все панели» в карточке');
+      });
+      document.getElementById('writeNowBtn').addEventListener('click', function() {
+        if (denyManage()) return;
+        closeModal();
+        writePanels(todo.map(p => p.id));
+      });
+      document.getElementById('writeNowBtn').focus();
     }
 
     // «Записать во все панели» из карточки ключа или поста — та же запись,
@@ -11483,7 +11818,7 @@
         pickerToolbarHtml('bindPick') +
         '<div class="modal-list" id="bindPickList">' +
         panels.map(p => optionHtml(p.id, callsPremise(p, premiseId), 'doorbell', p.name,
-          (inZone(p, premiseId) ? 'в зоне' : 'вне зоны') + ' · ' + zoneLabel(p) + ' · ' + (p.meta.sipNumber || '—'),
+          panelPlaceText(p) + ' · ' + (inZone(p, premiseId) ? 'в зоне' : 'вне зоны') + ' · ' + zoneLabel(p) + ' · ' + (p.meta.sipNumber || '—'),
           'вызывает · ' + (inZone(p, premiseId) ? 'по зоне' : 'добавлено'))).join('') +
         '</div>' +
         '<div class="modal-error" id="bindErr"></div>',
@@ -11691,9 +12026,9 @@
       const zonePanels = panelsOf(a).map(p => [p, growA]).concat(panelsOf(b).map(p => [p, growB]))
         .filter(x => { const z = zoneNode(x[0]); return z && z.type === 'object'; });
       zonePanels.forEach(x => {
-        notes.push('Зона «весь объект» панели «' + x[0].name + '» расширится на ' + countText(x[1].length, 'premise') + '.');
+        notes.push('Зона «весь объект» панели «' + panelLabel(x[0]) + '» расширится на ' + countText(x[1].length, 'premise') + '.');
         const clashes = codeClashes(callees(x[0], x[1]));
-        if (clashes.length) blockers.push('Панель «' + x[0].name + '» получит одинаковые коды вызова: ' + clashText(clashes) + '.');
+        if (clashes.length) blockers.push('Панель «' + panelLabel(x[0]) + '» получит одинаковые коды вызова: ' + clashText(clashes) + '.');
       });
       if (!zonePanels.length) notes.push('Панелей с зоной «весь объект» нет — кого вызывают панели, не изменится.');
       // Ключи и посты консьержа переходят в объединённый объект. Пост «все
@@ -11720,7 +12055,7 @@
         if (!live(x) || !live(y) || !termsOverlap(x, y)) return;
         const py = new Set(after(y).map(p => p.id));
         const shared = after(x).find(p => py.has(p.id));
-        if (shared) keyClash.push('код доступа у «' + holderText(x) + '» и «' + holderText(y) + '» совпадёт на панели «' + shared.name + '»');
+        if (shared) keyClash.push('код доступа у «' + holderText(x) + '» и «' + holderText(y) + '» совпадёт на панели «' + panelLabel(shared) + '»');
       }));
       if (keyClash.length) {
         blockers.push('Конфликт ключей и кодов доступа: ' + keyClash.slice(0, 3).join('; ') + (keyClash.length > 3 ? ' и ещё ' + (keyClash.length - 3) : '') +
@@ -12216,6 +12551,12 @@
       const single = nodes[0];
       const typed = bulkDel || plan.houses > 0 || plan.orphans.length > 0 || single.type === 'country';
       const word = bulkDel ? DELETE_WORD : single.name;
+      // Дом подтверждают и коротким именем («дом 7Б»), и полным, как в
+      // заголовке окна («Юрловский проезд, дом 7Б»): регистр, лишние пробелы
+      // и «ё/е» не важны
+      const words = bulkDel ? [DELETE_WORD] : (single.type === 'house' && houseShort(single) !== single.name ? [single.name, houseShort(single)] : [word]);
+      const prompt = bulkDel ? 'слово «' + DELETE_WORD + '»'
+        : (words.length > 1 ? 'название дома: «' + words[0] + '» или полностью «' + words[1] + '»' : 'название «' + word + '»');
       const title = bulkDel
         ? 'Удалить ' + nodes.length + ' ' + pluralRu(nodes.length, 'узел', 'узла', 'узлов') + '?'
         : 'Удалить ' + (single.type === 'house' ? 'дом ' : TYPES[single.type].acc + ' ') + '«' + (single.type === 'house' ? houseShort(single) : single.name) + '»?';
@@ -12235,7 +12576,7 @@
         (plan.contracts.length ? '<div class="card-alert" id="delContracts"><span aria-hidden="true" class="material-symbols-outlined">description</span><div>' +
           'Объекты с договорами: ' + escapeHtml(plan.contracts.map(c => '«' + c.object.name + '» (договор ' + c.object.meta.contract + ')' +
             (c.closed ? ' — закроется' : ' — уйдёт ' + countText(c.houses, 'house'))).join('; ')) + '.</div></div>' : '') +
-        (typed ? modalInput('delConfirm', 'Чтобы подтвердить, введите ' + (bulkDel ? 'слово «' + DELETE_WORD + '»' : 'название «' + word + '»'), '', word,
+        (typed ? modalInput('delConfirm', 'Чтобы подтвердить, введите ' + prompt, '', word,
           ' autocomplete="off" spellcheck="false" aria-describedby="delHint"') : '') +
         '<div class="modal-hint" id="delHint">После подтверждения будет ' + Math.round((bulkDel ? DELETE_BULK_DELAY_MS : DELETE_DELAY_MS) / 1000) +
           ' с, чтобы отменить удаление кнопкой «Отменить»: до этого на сервер ничего не уйдёт. Потом удаление не вернуть.</div>',
@@ -12244,7 +12585,7 @@
       const ok = document.getElementById('delOk');
       const input = document.getElementById('delConfirm');
       if (input) {
-        input.addEventListener('input', function() { ok.disabled = normName(this.value) !== normName(word); });
+        input.addEventListener('input', function() { const v = normName(this.value); ok.disabled = !words.some(w => normName(w) === v); });
         input.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !ok.disabled) ok.click(); });
       }
       ok.addEventListener('click', function() {
@@ -12468,10 +12809,15 @@
         rebuild = true;
       }
 
-      // Договор — справочные строки; дата — ГГГГ-ММ-ДД или пусто
+      // Договор — справочные строки; дата — по общим правилам полей даты,
+      // хранится ГГГГ-ММ-ДД или пусто
       if (n.type === 'object' && CONTRACT_KEYS.indexOf(key) !== -1) {
         value = String(value == null ? '' : value).trim();
-        if (key === 'contractDate' && value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return { error: 'Дата договора — в формате ДД.ММ.ГГГГ' };
+        if (key === 'contractDate') {
+          const dt = parseDateInput(value);
+          if (dt.error) return { error: 'Дата договора: ' + dt.error.charAt(0).toLowerCase() + dt.error.slice(1) };
+          value = dt.iso;
+        }
       }
 
       if (n.type === 'object' && key === 'server') {
@@ -12572,15 +12918,97 @@
     }
 
     // Подтверждение действия, которое сразу меняет поведение вызовов
-    function openConfirm(title, text, okLabel, danger, onOk) {
+    // extraHtml — дополнительные поля под текстом (флажки); onOk получает
+    // состояние флажков окна: { id: checked }
+    function openConfirm(title, text, okLabel, danger, onOk, extraHtml) {
       openModal(title,
-        '<div class="modal-hint" id="confirmText" style="margin:0">' + escapeHtml(text) + '</div>',
+        '<div class="modal-hint" id="confirmText" style="margin:0">' + escapeHtml(text) + '</div>' + (extraHtml || ''),
         ghostBtn('Отмена') + '<button type="button" class="modal-btn ' + (danger ? 'modal-btn-danger' : 'modal-btn-primary') +
           '" id="confirmOk">' + escapeHtml(okLabel) + '</button>');
+      if (extraHtml) { const ok = document.getElementById('confirmOk'); (modalBody.querySelector('input') || ok).focus(); }
       document.getElementById('confirmOk').addEventListener('click', function() {
+        const flags = {};
+        modalBody.querySelectorAll('input[type="checkbox"][id]').forEach(i => { flags[i.id] = i.checked; });
         closeModal();
-        onOk();
+        onOk(flags);
       });
+    }
+
+    // Замена панели — сломалась или меняют модель. Остаётся всё, что
+    // относится к месту, а не к устройству: место, уровень, зона, исключения,
+    // SIP-номер, ключи и коды, пост консьержа, блокировка. Новое — модель,
+    // адрес, доступ за NAT и учётка веб-API; настройки устройства (порт,
+    // открытие, камера) — по умолчанию модели. Пароль SIP перевыпускается:
+    // старая панель с прежним паролем больше не зарегистрируется. Облако в
+    // новую панель ещё ничего не писало — «нужно записать: новая панель»,
+    // связь «не проверялась». В другой объект панель не переносится
+    function openReplacePanelModal(id) {
+      const n = findNode(id);
+      if (!n || n.type !== 'panel') return;
+      if (denyManage()) return;
+      const m = n.meta;
+      const vendor = VENDORS.indexOf(m.vendor) !== -1 ? m.vendor : VENDORS[0];
+      openModal('Заменить панель «' + n.name + '»',
+        '<div class="modal-hint" style="margin:0 0 12px">Остаются: место (' + escapeHtml(mountLabel(n)) + '), уровень, зона «' + escapeHtml(zoneLabel(n)) +
+          '», исключения, SIP-номер ' + escapeHtml(m.sipNumber || '—') + ', ключи и коды, пост консьержа.</div>' +
+        modalSelect('rVendor', 'Производитель новой панели', VENDORS.map(v => ({ value: v, label: v })), vendor) +
+        '<div id="rModelBox"></div>' +
+        modalInput('rHost', 'Адрес новой панели — IP или имя', '', 'напр. 10.0.0.9', ' autocomplete="off" spellcheck="false"') +
+        modalSelect('rAccess', 'Доступ облака к панели за NAT', ACCESS_MODES, m.access || ACCESS_MODES[0].value) +
+        '<div class="wz-grid">' + modalInput('rLogin', 'Логин веб-API — необязательно', '', 'admin', ' autocomplete="off"') +
+          modalInput('rPassword', 'Пароль веб-API — необязательно', '', '', ' autocomplete="new-password"') + '</div>' +
+        '<div class="card-alert" id="rPwdNote" style="margin:0 0 10px"><span aria-hidden="true" class="material-symbols-outlined">key</span><div>' +
+          'Пароль SIP-учётки сервер выдаст новый: старая панель с прежним паролем больше не сможет зарегистрироваться — если её ' +
+          'не сняли, звонить с неё будет нельзя. Новая панель заработает, когда облако запишет в неё настройки.</div></div>' +
+        '<div class="modal-hint" id="rAfter">После замены: «нужно записать: новая панель», связь — «не проверялась». ' +
+          'Настройки устройства — порт, способ открытия, DTMF-код и реле, камера — заново по умолчанию модели.</div>' +
+        '<div class="modal-hint" id="rNoMove">В другой объект панель не переносится: удалите её и создайте там.</div>' +
+        '<div class="modal-error" id="rErr"></div>',
+        ghostBtn('Отмена') + primaryBtn('rOk', 'Заменить'),
+        'modal-fixed');
+      const vendorSel = document.getElementById('rVendor');
+      const syncModels = () => {
+        const list = modelsOf(vendorSel.value);
+        const cur = list.some(x => x.id === m.modelId) ? m.modelId : list[0].id;
+        document.getElementById('rModelBox').innerHTML = modalSelect('rModel', 'Модель — из справочника', list.map(x => ({ value: x.id, label: x.label })), cur);
+        enhanceSelects(document.getElementById('rModelBox'));
+      };
+      vendorSel.addEventListener('change', syncModels);
+      syncModels();
+      const host = document.getElementById('rHost');
+      host.focus();
+      document.getElementById('rOk').addEventListener('click', function() {
+        if (denyManage()) return;
+        const h = host.value.trim();
+        if (h && !HOST_RE.test(h)) {
+          showModalError('rErr', 'Адрес панели — IP или имя, например 10.0.0.9 или panel-1.local: без http://, порта и пути', host);
+          return;
+        }
+        const model = findModel(document.getElementById('rModel').value);
+        if (!model) { showModalError('rErr', 'Выберите модель панели из справочника'); return; }
+        const o = { vendor: vendorSel.value, modelId: model.id, host: h, access: document.getElementById('rAccess').value,
+          apiLogin: document.getElementById('rLogin').value.trim(), apiPassword: document.getElementById('rPassword').value };
+        closeModal();
+        replacePanel(n, o);
+        afterPanelAction();
+        showToast('Панель «' + n.name + '» заменена: ' + model.vendor + ' ' + model.label + ' · пароль SIP перевыпущен · нужно записать: новая панель');
+      });
+    }
+
+    // Сама замена: id узла тот же — исключения, ключи и пост на месте
+    function replacePanel(n, o) {
+      const m = n.meta;
+      const keep = { sipNumber: m.sipNumber, ptype: m.ptype, level: m.level, zoneId: m.zoneId, blocked: m.blocked, transport: m.transport,
+        routesAt: m.routesAt, routesSig: m.routesSig };
+      const defs = panelDefaults(o.vendor, o.modelId);
+      Object.keys(m).forEach(k => { if (!(k in defs) && !(k in keep)) delete m[k]; });
+      Object.assign(m, defs, keep, {
+        password: rndPwd(10), host: o.host || '', access: o.access || 'direct',
+        apiLogin: o.apiLogin || '', apiPassword: o.apiPassword || '',
+        written: null, writtenAt: '', writeNote: 'новая панель', writeError: null,
+        demo: { reachable: true, login: o.apiLogin || null, password: o.apiPassword || null, sip: null }
+      });
+      return n;
     }
 
     // Перевыпуск пароля панели: сервер выдаёт новый, старый перестаёт
@@ -12719,7 +13147,7 @@
           if (!n) return;
           const res = writeNow(n);
           if (res === 'ok') done++;
-          else { fails.push('«' + n.name + '» — ' + CONTACT_FAIL[res]); skipped.push({ name: n.name, reason: CONTACT_FAIL[res] }); }
+          else { fails.push('«' + panelLabel(n) + '» — ' + CONTACT_FAIL[res]); skipped.push({ name: panelLabel(n), reason: CONTACT_FAIL[res] }); }
         });
         afterPanelAction();
         if (onDone) { onDone(done, skipped); return; }
@@ -12906,6 +13334,7 @@
         add('bind-flats', 'link', 'Выбрать вызываемые помещения');
         add('check-status', 'network_check', 'Проверить связь', 'SIP-регистрация и веб-API');
         add('write-panel', 'upload', 'Записать в панель', 'SIP-учётка, сервер, DTMF');
+        add('replace-panel', 'swap_horiz', 'Заменить панель…', 'новая модель или адрес');
         add('toggle-blocked', n.meta.blocked ? 'lock_open' : 'block',
           (n.meta.blocked ? 'Разблокировать' : 'Заблокировать') + ' панель');
       }
@@ -13464,14 +13893,6 @@
       return r ? r.value : null;
     }
 
-    // Дата: ГГГГ-ММ-ДД или ДД.ММ.ГГГГ (так её сохраняет Excel). Что не
-    // разобралось, остаётся как есть — termError скажет про формат
-    function parseDateText(text) {
-      const t = String(text || '').trim();
-      const ru = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
-      return ru ? ru[3] + '-' + pad2(ru[2]) + '-' + pad2(ru[1]) : t;
-    }
-
     // --- импорт: строка за строкой, по правилам обычных окон ---
     // Каждая строка проверяется против состояния с учётом строк выше и,
     // если ошибок нет, применяется. Предпросмотр — то же самое в dryRun
@@ -13554,8 +13975,12 @@
       const premise = pf.premise;
       const role = findRoleText(r.role);
       if (!role) return err('неизвестная роль «' + r.role + '»: ' + ROLES.map(x => x.label.toLowerCase()).join(', '));
-      const from = parseDateText(r.from);
-      const until = parseDateText(r.until);
+      const fromD = parseDateInput(r.from);
+      if (fromD.error) return err('срок «с»: ' + fromD.error.charAt(0).toLowerCase() + fromD.error.slice(1));
+      const untilD = parseDateInput(r.until);
+      if (untilD.error) return err('срок «по»: ' + untilD.error.charAt(0).toLowerCase() + untilD.error.slice(1));
+      const from = fromD.iso;
+      const until = untilD.iso;
       const key = email + '|' + premise.id;
       if (seen.has(key)) return err('повторное членство: «' + email + '» в «' + premise.name + '» уже в строке ' + seen.get(key));
       seen.set(key, line);
@@ -13609,7 +14034,7 @@
           '<th scope="col">Что будет</th></tr></thead><tbody>' +
           shown.map(x => '<tr data-status="' + x.status + '"><td>' + x.line + '</td>' +
             spec.cols.map(c => '<td>' + escapeHtml(x.values[c.key]) + '</td>').join('') +
-            '<td>' + pillHtml(IMPORT_PILL[x.status], IMPORT_LABEL[x.status]) +
+            '<td class="imp-what">' + pillHtml(IMPORT_PILL[x.status], IMPORT_LABEL[x.status]) +
               (x.status === 'error' || x.status === 'update'
                 ? '<div class="imp-note' + (x.status === 'error' ? ' imp-err' : '') + '">' + escapeHtml(x.text) + '</div>' : '') +
               (x.notes && x.notes.length ? '<div class="imp-note">' + x.notes.map(escapeHtml).join('; ') + '</div>' : '') + '</td></tr>').join('') +
@@ -13786,17 +14211,35 @@
       return out;
     }
 
-    function openHouseWizard(anchorId) {
+    // Новый объект из списка объектов: дом можно поставить в любой элемент
+    // адреса. Первым предлагается улица (или элемент, глубже которого видов
+    // в профиле нет), как у кнопки «Добавить»
+    function wizardAllParents() {
+      const all = collectScope('addr').length ? collectScope('addr') : collectAll('addr');
+      const leaf = (a) => a.meta.kind === 'street' || !allowedKinds(profileOf(a.id).code, a, null).length;
+      return all.slice().sort((a, b) => Number(leaf(b)) - Number(leaf(a)) || pathText(a.id).localeCompare(pathText(b.id), 'ru', { numeric: true }));
+    }
+
+    // opts.newObject — мастер из списка объектов: «Новый объект» выбран,
+    // элемент адреса выбирают в окне. Объекта без домов нет: он появляется
+    // вместе с первым домом
+    function openHouseWizard(anchorId, opts) {
+      opts = opts || {};
       if (denyManage()) return;
-      const anchor = findNode(anchorId);
-      if (!anchor || (anchor.type !== 'addr' && anchor.type !== 'object')) return;
-      const parents = wizardParents(anchor);
-      if (!parents.length) { showToast('Домов у объекта нет — новый дом заводится из элемента адреса'); return; }
+      const anchor = opts.newObject ? null : findNode(anchorId);
+      if (!opts.newObject && (!anchor || (anchor.type !== 'addr' && anchor.type !== 'object'))) return;
+      const parents = opts.newObject ? wizardAllParents() : wizardParents(anchor);
+      if (!parents.length) {
+        showToast(opts.newObject ? 'Сначала заведите элемент адреса: дом стоит в адресе, объект появляется вместе с домом'
+          : 'Домов у объекта нет — новый дом заводится из элемента адреса');
+        return;
+      }
       const P = profileOf(parents[0].id);
       const model = modelsOf(VENDORS[0])[0];
       wz = {
-        step: 0, parentId: parents[0].id, parentIds: parents.map(p => p.id),
-        parts: {}, ref: '', objectId: anchor.type === 'object' ? anchor.id : '',
+        step: 0, parentId: parents[0].id, parentIds: parents.map(p => p.id), fromList: !!opts.newObject,
+        parts: {}, ref: '', objectName: '',
+        objectId: anchor ? (anchor.type === 'object' ? anchor.id : defaultObjectFor(anchor.id)) : '',
         entrances: '4', floorFrom: String(P.entryLevel), floorTo: String(P.entryLevel + 8), entryFloor: String(P.entryLevel),
         perMode: 'same', perFloor: '4', perEntrance: [], noFlat: '',
         startNo: '1', numbering: 'house', codeScheme: 'number', prefix: '',
@@ -13819,6 +14262,7 @@
         P.houseParts.forEach(p => { const v = wzVal('wz-hp-' + p.key); if (v !== undefined) wz.parts[p.key] = v; });
         set('ref', 'wzRef');
         set('objectId', 'wzObject');
+        set('objectName', 'wzObjectName');
       }
       if (wz.step === 1) {
         ['entrances:wzEntrances', 'floorFrom:wzFloorFrom', 'floorTo:wzFloorTo', 'entryFloor:wzEntry', 'perMode:wzPerMode',
@@ -13856,6 +14300,8 @@
       if (nameErr) return fail(0, 'wz-hp-' + P.houseParts[0].key, nameErr);
       const obj = w.objectId ? findNode(w.objectId) : null;
       if (w.objectId && !obj) return fail(0, 'wzObject', 'Объект удалён — выберите другой');
+      const objectName = obj ? '' : String(w.objectName || '').trim();
+      if (objectName.length > 80) return fail(0, 'wzObjectName', 'Название объекта — не длиннее 80 знаков');
 
       const E = wzNum(w.entrances);
       if (!(E >= 1 && E <= WZ_MAX_ENTRANCES)) return fail(1, 'wzEntrances', 'Подъездов — целое число от 1 до ' + WZ_MAX_ENTRANCES);
@@ -13922,7 +14368,7 @@
       const model = findModel(w.modelId);
       if ((w.entrancePanels || w.territory) && (!model || model.vendor !== vendor)) return fail(4, 'wzModel', 'Выберите модель панели из справочника');
       return { cfg: {
-        parentId: parent.id, parts: parts, name: name, ref: String(w.ref || '').trim(), objectId: obj ? obj.id : '',
+        parentId: parent.id, parts: parts, name: name, ref: String(w.ref || '').trim(), objectId: obj ? obj.id : '', objectName: objectName,
         entrances: E, from: from, to: to, entry: entry, per: per, noFlat: noFlat, flats: flats,
         start: start, numbering: numbering, scheme: scheme, prefix: prefix, width: width,
         parking: parking, parkingLevel: wzNum(w.parkingLevel), storage: storage, storageLevel: wzNum(w.storageLevel),
@@ -13973,7 +14419,8 @@
       const parent = findNode(cfg.parentId);
       const shortName = (parent.type === 'addr' ? parent.name + ', ' : '') + cfg.name;
       const newObject = !cfg.objectId;
-      const obj = newObject ? mkObject(shortName, state.servers[0], contractOf(), true) : findNode(cfg.objectId);
+      // Название нового объекта необязательно: пусто — по дому, как в окне
+      const obj = newObject ? mkObject(cfg.objectName || shortName, state.servers[0], contractOf(), !cfg.objectName) : findNode(cfg.objectId);
       const house = addTo(parent, mk(cfg.name, 'house', Object.assign({}, cfg.parts, { ref: cfg.ref, objectId: obj.id })));
       const premiseIds = [];
       const entranceIds = [];
@@ -14124,10 +14571,9 @@
           '<div class="wz-grid">' + P.houseParts.map(p => modalInput('wz-hp-' + p.key, p.label + (p.required ? '' : ' (необязательно)'),
             wz.parts[p.key] || '', '', ' maxlength="20"')).join('') + '</div>' +
           modalInput('wzRef', P.registryId, wz.ref, 'пусто — нет в реестре (новостройка), сопоставить позже') +
-          modalSelect('wzObject', 'Объект обслуживания', [{ value: '', label: 'Новый объект — только этот дом' }]
-            .concat(objs.map(o => ({ value: o.id, label: 'Добавить в «' + o.name + '» · ' + o.meta.server }))), wz.objectId) +
+          objectChoiceHtml('wz', wz.parentId, objs, wz.objectId, wz.objectName) +
           '<div class="modal-hint">Как в окне «Новый дом»: имя дома складывается из полей, новый объект получит сервер по умолчанию (' +
-            escapeHtml(state.servers[0]) + ').</div>';
+            escapeHtml(state.servers[0]) + '); ' + SERVER_CHANGE_TEXT + '.</div>';
       }
       if (step === 1) {
         const E = Math.max(0, Math.min(WZ_MAX_ENTRANCES, wzNum(wz.entrances) || 0));
@@ -14186,7 +14632,7 @@
     function renderWizard() {
       const s = wz.step;
       const last = WZ_STEPS.length - 1;
-      openModal('Новый дом — мастер',
+      openModal(wz.fromList ? 'Новый объект — мастер «Новый дом»' : 'Новый дом — мастер',
         '<ol class="wz-steps" aria-label="Шаги мастера">' + WZ_STEPS.map((t, i) => '<li class="' + (i < s ? 'done' : (i === s ? 'current' : '')) + '"' +
           (i === s ? ' aria-current="step"' : '') + '><span class="wz-num">' + (i < s ? '✓' : i + 1) + '</span>' + escapeHtml(t) + '</li>').join('') + '</ol>' +
         '<h3 class="wz-title" id="wzStepTitle">Шаг ' + (s + 1) + ' из ' + WZ_STEPS.length + '. ' + escapeHtml(WZ_STEPS[s]) + '</h3>' +
@@ -14200,7 +14646,7 @@
       // Переключатели, от которых зависит вид шага, перерисовывают его
       body.addEventListener('change', function(e) {
         const id = e.target.id;
-        if (['wzPerMode', 'wzScheme', 'wzVendor', 'wzParent'].indexOf(id) === -1 &&
+        if (['wzPerMode', 'wzScheme', 'wzVendor', 'wzParent', 'wzObject'].indexOf(id) === -1 &&
           !(id === 'wzEntrances' && wz.perMode === 'each')) return;
         readWizardStep();
         if (id === 'wzVendor') wz.modelId = modelsOf(wz.vendor)[0].id;
@@ -14422,14 +14868,14 @@
       const panels = ids.map(findNode).filter(n => n && n.type === 'panel');
       if (act === 'check') {
         const fails = [];
-        panels.forEach(n => { const res = checkNow(n); if (res !== 'ok') fails.push({ name: n.name, reason: CONTACT_FAIL[res] }); });
+        panels.forEach(n => { const res = checkNow(n); if (res !== 'ok') fails.push({ name: panelLabel(n), reason: CONTACT_FAIL[res] }); });
         afterPanelAction();
         finishBulk('fleet', 'Проверить связь: проверено ' + panels.length + ', связь есть у ' + (panels.length - fails.length) +
           (fails.length ? ', нет у ' + fails.length + ': ' + reasonsText(fails) : ''));
         return;
       }
       if (act === 'write') {
-        const busy = panels.filter(n => panelBusy.has(n.id)).map(n => ({ name: n.name, reason: 'уже записывается' }));
+        const busy = panels.filter(n => panelBusy.has(n.id)).map(n => ({ name: panelLabel(n), reason: 'уже записывается' }));
         const started = writePanels(panels.map(n => n.id), (done, skipped) =>
           finishBulk('fleet', bulkReport('Записать в панели', done, busy.concat(skipped))));
         if (!started) { finishBulk('fleet', bulkReport('Записать в панели', 0, busy)); return; }
@@ -14441,7 +14887,7 @@
         const on = act === 'block';
         const label = on ? 'Заблокировать' : 'Разблокировать';
         const todo = panels.filter(n => !!n.meta.blocked !== on);
-        const skipped = panels.filter(n => !!n.meta.blocked === on).map(n => ({ name: n.name, reason: on ? 'уже заблокирована' : 'не заблокирована' }));
+        const skipped = panels.filter(n => !!n.meta.blocked === on).map(n => ({ name: panelLabel(n), reason: on ? 'уже заблокирована' : 'не заблокирована' }));
         if (!todo.length) { finishBulk('fleet', bulkReport(label, 0, skipped)); return; }
         openConfirm(label + ' ' + countText(todo.length, 'panel') + '?',
           (on ? 'Вызовы с ' + todo.length + ' ' + pluralRu(todo.length, 'панели', 'панелей', 'панелей') +
@@ -14477,7 +14923,7 @@
     // добавится и кто уйдёт. Меняет состояние: для предпросмотра — в dryRun
     function zoneChangeRow(p, target) {
       const before = callees(p);
-      const row = { id: p.id, name: p.name, before: before.length, from: zoneLabel(p) };
+      const row = { id: p.id, name: panelLabel(p), before: before.length, from: zoneLabel(p) };
       if (target === null) return Object.assign(row, { skip: 'зону не выбрать' });
       if (String(p.meta.zoneId || '') === String(target)) return Object.assign(row, { skip: 'зона уже такая', after: row.before });
       const res = metaChange(p, 'zoneId', target);
@@ -14493,7 +14939,7 @@
       const z = BULK_ZONES.find(x => x.value === mode) || BULK_ZONES[0];
       return ids.map(findNode).filter(p => p && p.type === 'panel').map(p => {
         const target = z.pick(p);
-        if (target === null) return { name: p.name, before: callees(p).length, skip: z.none || 'зону не выбрать' };
+        if (target === null) return { name: panelLabel(p), before: callees(p).length, skip: z.none || 'зону не выбрать' };
         return zoneChangeRow(p, target);
       });
     }
@@ -14718,7 +15164,9 @@
       input.focus();
       document.getElementById('beOk').addEventListener('click', function() {
         if (denyManage()) return;
-        const date = input.value.trim();
+        const dt = readDateField('beUntil');
+        if (dt.error) return;
+        const date = dt.iso;
         const te = date ? termError('', date, true) : 'Укажите дату окончания';
         if (te) { showModalError('beErr', te, input); return; }
         closeModal();
@@ -14736,16 +15184,18 @@
       const label = 'Удалить членства';
       if (!ms.length) { finishBulk('residents', bulkReport(label, 0, none)); return; }
       const who = people.length - none.length;
+      const keys = memberKeys(ms);
       openConfirm('Удалить ' + ms.length + ' ' + pluralRu(ms.length, 'членство', 'членства', 'членств') + ' у ' + who + ' ' +
           pluralRu(who, 'человека', 'человек', 'человек') + '?',
         'Членства ' + (o ? 'в помещениях объекта «' + o.name + '»' : 'во всех помещениях') + ' пропадут: вызовы из этих помещений перестанут ' +
           'приходить на устройства этих людей. Записи людей и их устройства останутся — у них могут быть другие помещения.',
         'Удалить', true,
-        function() {
+        function(flags) {
           const done = removeMembers(ms.map(m => m.id));
+          const blocked = blockMemberKeys(keys, flags);
           afterPeopleChange();
-          finishBulk('residents', bulkReport(label, done, none));
-        });
+          finishBulk('residents', bulkReport(label, done, none) + (blocked ? ' · заблокировано ' + accessCountText(blocked) + ' — запишите панели' : ''));
+        }, memberKeysHtml(keys).replace(/по этому помещению/g, 'по этим помещениям').replace('у человека', 'у этих людей'));
     }
 
     function bulkBlockKeys(ids) {
@@ -14790,6 +15240,7 @@
       // Без sip.manage — только то, что ничего не меняет
       if (READ_ACTIONS.indexOf(action) === -1 && denyManage()) return;
       if (action === 'add-country') { openCreateCountryModal(); return; }
+      if (action === 'new-object') { openHouseWizard(null, { newObject: true }); return; }
       const n = findNode(nodeId);
       if (!n) return;
       if (action === 'add-addr') openCreateAddrModal(n.id);
@@ -14809,6 +15260,7 @@
       else if (action === 'check-status') checkStatus(n.id);
       else if (action === 'delete-node') deleteNode(n.id);
       else if (action === 'regen-password') regenPassword(n.id);
+      else if (action === 'replace-panel') openReplacePanelModal(n.id);
       else if (action === 'write-panel') writePanel(n.id);
       else if (action === 'open-door') openDoor(n.id);
       else if (action === 'snapshot') refreshSnapshot(n.id);
@@ -14818,12 +15270,12 @@
     // «Добавить» действует в контексте выбранного узла: выбрана улица —
     // создаётся дом, выбран дом — подъезд, в помещение приглашается жилец.
     // Без выбора в адресах создаётся страна, в оборудовании — панель.
-    // Во вкладке «Жильцы» добавлять некого: человека приглашают в помещение,
-    // а устройство появляется само
+    // Во вкладке «Жильцы» «Добавить» приглашает жильца: помещение выбирают
+    // в окне (поиск в границах объекта). Устройство появляется само
     function addTarget() {
       let n = selectedId ? findNode(selectedId) : null;
       if (lens === 'people') {
-        return { action: '', text: 'Жильца приглашают в помещение: откройте его в дереве адресов, блок «Члены» — «Пригласить»' };
+        return { action: '', text: 'Пригласить жильца — помещение выбирается в окне' };
       }
       if (lens === 'access') {
         return { action: '', text: accessUi.view === 'posts' ? 'Добавить пост консьержа' : 'Выдать RFID-ключ или код доступа' };
@@ -15215,6 +15667,7 @@
       closeCombo();
       if (denyManage()) return;
       if (lens === 'access') { if (accessUi.view === 'posts') openPostModal(); else openKeyModal(); return; }
+      if (lens === 'people') { openMemberModal(null, null, { pick: true }); return; }
       if (lens !== 'equip') { openAddMenu(); return; }
       const t = addTarget();
       if (t.id) runAction(t.action, t.id); else openAddPanelModal(null);
@@ -15664,6 +16117,14 @@
     });
     modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) closeModal(); });
     document.addEventListener('click', e => { if (e.target.closest('[data-modal-cancel]')) closeModal(); });
+    // Маска полей даты — у всех полей сразу: в окнах и в карточке
+    document.addEventListener('input', function(e) {
+      const el = e.target;
+      if (!el || !el.dataset || el.dataset.date !== '1') return;
+      const v = maskDate(el.value);
+      if (v !== el.value) el.value = v;
+      if (el.classList.contains('invalid') && !parseDateInput(v).error && el.closest('#modalBody')) clearFieldError(el);
+    }, true);
     // Tab не уходит из окна: с последнего — на первое, с первого назад — на
     // последнее. Открытый список закрывается — фокус возвращается к его полю
     modalOverlay.addEventListener('keydown', function(e) {
