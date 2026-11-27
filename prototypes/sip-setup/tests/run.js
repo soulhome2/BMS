@@ -141,6 +141,26 @@ const fleetNames = () => Array.from(d.querySelectorAll('#fleetBody tr td:first-c
 const fleetCells = (i) => Array.from(d.querySelectorAll('#fleetBody tr')).map(tr => tr.cells[i].textContent.trim());
 // Карточка панели: строка показания по id и открытие панели из таблицы парка
 const line = (id) => { const el = d.getElementById(id); return el ? el.textContent : ''; };
+// Ошибка правки поля карточки — под полем (шаг 7): текст, пометка и Esc
+const fieldErr = (key) => line('fm-' + key + '-err');
+const invalidField = (key) => { const el = meta(key); return !!el && el.getAttribute('aria-invalid') === 'true' && el.getAttribute('aria-describedby') === 'fm-' + key + '-err'; };
+const press = (el, k, opts) => el && el.dispatchEvent(new w.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, opts || {})));
+const escField = (k) => press(meta(k), 'Escape');
+// Окно удаления (шаг 7): ввести название или «удалить», если просят, и подтвердить
+// Смена сервера объекта (шаг 7): окно с предпросмотром и вводом названия
+const changeServer = (server, name) => {
+  click(d.getElementById('opsServerBtn'), 'Сменить сервер…');
+  const sel = d.getElementById('svTarget');
+  if (!sel) { fail('нет окна смены сервера'); return; }
+  change(sel, server);
+  type(d.getElementById('svConfirm'), name);
+  click(d.getElementById('svOk'), 'Перенести');
+};
+const confirmDelete = (word) => {
+  const input = d.getElementById('delConfirm');
+  if (input) type(input, word);
+  click(d.getElementById('delOk'), 'Удалить');
+};
 const openFleet = () => {
   click(d.querySelector('.tree-tab[data-tab="equip"]'), 'lens equip');
   click(d.querySelector('#treeContainer .tree-view-row'), 'таблица');
@@ -205,9 +225,9 @@ async function migrationCheck() {
   assert(!mErrors.length, 'снимок v12 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
   assert(!d2.querySelector('#treeContainer .tree-node[data-type="account"]') &&
     d2.querySelectorAll('#treeContainer .tree-node[data-type="premise"]').length === 2, 'аккаунтов в дереве нет, помещения на месте');
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v15') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v16') || 'null');
   assert(!!saved && Array.isArray(saved.people) && !JSON.stringify(saved.root).includes('"account"'),
-    'сведённый снимок записан по ключу sip-setup-v15, без аккаунтов');
+    'сведённый снимок записан по ключу sip-setup-v16, без аккаунтов');
   if (!saved) return;
   assert(saved.people.length === 2 && saved.people.map(p => p.email).sort().join(',') === 'owner@mail.ru,second@mail.ru',
     'одинаковый email без учёта регистра и пробелов — один человек: ' + saved.people.map(p => p.email).join(', '));
@@ -260,8 +280,8 @@ async function migrationV13Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v13 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v15') || 'null');
-  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v15');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v16') || 'null');
+  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v16');
   if (!saved) return;
   const p11 = saved.objects[0].children[0].meta;
   const p12 = saved.root[0].children[0].children[0].children[1].meta;
@@ -293,9 +313,9 @@ async function migrationV13Check() {
 async function migrationV14Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v15') || 'null');
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v16') || 'null');
   first.w2.close();
-  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v15 — снимок v14 не собрать'); return; }
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v16 — снимок v14 не собрать'); return; }
   delete v15.accessKeys;
   delete v15.concierges;
   const strip = (n) => {
@@ -311,9 +331,9 @@ async function migrationV14Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v14 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v15') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v16') || 'null');
   assert(!!saved && Array.isArray(saved.accessKeys) && !saved.accessKeys.length && Array.isArray(saved.concierges) && !saved.concierges.length,
-    'снимок v14 записан по ключу sip-setup-v15 — ключей, кодов и постов нет, списки пустые');
+    'снимок v14 записан по ключу sip-setup-v16 — ключей, кодов и постов нет, списки пустые');
   c2(d2.querySelector('.tree-tab[data-tab="equip"]'));
   c2(d2.querySelector('#treeContainer .tree-view-row'));
   c2(d2.querySelector('.fleet-filter-btn[data-mode="write"]'));
@@ -325,13 +345,75 @@ async function migrationV14Check() {
   w2.close();
 }
 
+// Снимок v15: описания узлов (автотекст и ручное), у объектов нет полей
+// договора, роли нет. v16 должен: автотекст убрать, ручное сделать
+// примечанием, поля договора завести пустыми, роль — администратор облака
+async function migrationV15Check() {
+  const first = await openSnapshot('sip-setup-none', {});
+  if (!first) return;
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v16') || 'null');
+  first.w2.close();
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v16 — снимок v15 не собрать'); return; }
+  delete v15.role;
+  const find = (list, test) => {
+    for (const n of list) {
+      if (test(n)) return n;
+      const r = find(n.children || [], test);
+      if (r) return r;
+    }
+    return null;
+  };
+  const ru = find(v15.root, n => n.type === 'country' && n.name === 'Россия');
+  const h7a = find(v15.root, n => n.type === 'house' && n.name === 'дом 7А');
+  const otr = v15.objects.find(o => o.name === 'Отрадное');
+  // Автотекст со «замёрзшими» старыми счётчиками и ручное описание
+  ru.meta.description = 'Россия — профиль RU: 3 элемента адреса, 2 дома, 5 помещений.';
+  h7a.meta.description = 'Ключи от щитовой у консьержа';
+  otr.meta.description = 'Отрадное — объект обслуживания: 2 дома, 245 помещений, 10 панелей.';
+  v15.objects.forEach(o => ['customer', 'contractDate', 'contractNote'].forEach(k => delete o.meta[k]));
+  const opened = await openSnapshot('sip-setup-v15', v15);
+  if (!opened) return;
+  const { w2, d2, mErrors } = opened;
+  const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
+  assert(!mErrors.length, 'снимок v15 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v16') || 'null');
+  const all = [];
+  const walk = (n) => { all.push(n); (n.children || []).forEach(walk); };
+  (saved ? saved.root.concat(saved.objects) : []).forEach(walk);
+  assert(!!saved && !all.some(n => n.meta && 'description' in n.meta), 'снимок v15 записан по ключу sip-setup-v16, описаний не осталось');
+  const sRu = all.find(n => n.type === 'country' && n.name === 'Россия');
+  const s7a = all.find(n => n.type === 'house' && n.name === 'дом 7А');
+  const sOtr = saved.objects.find(o => o.name === 'Отрадное');
+  assert(!sRu.meta.note && !sOtr.meta.note, 'автотекст (и со старыми счётчиками) стал пустым примечанием');
+  assert(s7a.meta.note === 'Ключи от щитовой у консьержа', 'ручное описание стало примечанием: ' + s7a.meta.note);
+  assert(saved.objects.every(o => ['customer', 'contract', 'contractDate', 'company', 'contractNote'].every(k => typeof o.meta[k] === 'string')) &&
+    sOtr.meta.customer === '' && sOtr.meta.contract === 'Д-2026/114', 'поля договора заведены: новых пустых, старые на месте');
+  assert(saved.role === 'cloud' && d2.getElementById('roleBadge').classList.contains('hidden') &&
+    d2.getElementById('settingsBtn').style.display !== 'none', 'роль по умолчанию — администратор облака');
+  const li = Array.from(d2.querySelectorAll('#treeContainer .tree-node[data-type="house"]'))
+    .find(x => x.querySelector(':scope > .node-content > .node-text').textContent === 'дом 7А');
+  c2(li && li.querySelector(':scope > .node-content'));
+  assert(d2.getElementById('cardDesc').value === 'Ключи от щитовой у консьержа', 'в карточке дома — примечание');
+  w2.close();
+
+  // Роль хранится вместе с состоянием
+  saved.role = 'viewer';
+  const again = await openSnapshot('sip-setup-v16', saved);
+  if (!again) return;
+  const b2 = again.d2.getElementById('roleBadge');
+  assert(!b2.classList.contains('hidden') && b2.textContent.includes('Только просмотр') &&
+    again.d2.getElementById('addButton').getAttribute('aria-disabled') === 'true', 'сохранённая роль «Только просмотр» восстанавливается');
+  again.w2.close();
+}
+
 (async function main() {
   const t0 = Date.now();
   const search = d.getElementById('searchInput');
   const scopeSelect = d.getElementById('scopeSelect');
 
   console.log('— стартовое состояние —');
-  assert(nodes() === 1196, 'адресное дерево отрисовано: ' + nodes() + ' узлов (1175 узлов + 21 полка панелей)');
+  assert(nodes() === 1206, 'адресное дерево отрисовано: ' + nodes() +
+    ' узлов (1175 узлов + 5 панелей территории + 21 полка панелей + 4 полки территории + строка таблицы помещений)');
   assert(byType('country') === 2 && byType('addr') === 19, 'две страны и 19 элементов адреса: ' + byType('country') + '/' + byType('addr'));
   assert(byType('object') === 0, 'объекты обслуживания в адресное дерево не входят');
   const tabs = Array.from(d.querySelectorAll('.tree-tab')).map(b => b.textContent.trim().split(/\s+/).pop());
@@ -340,7 +422,7 @@ async function migrationV14Check() {
   assert(byType('house') === 9 && byType('entrance') === 16, 'девять домов и 16 подъездов');
   assert(byType('premise') === 814 && byType('account') === 0, 'помещений 814, дерево кончается помещением — листа «аккаунт» нет: ' +
     byType('premise') + '/' + byType('account'));
-  assert(byType('panel') === 21, 'в адресах 21 панель — панели территории живут на объектах: ' + byType('panel'));
+  assert(byType('panel') === 26, 'в адресах все 26 панелей — и 5 панелей территории на полках объектов: ' + byType('panel'));
   assert(cardType() === 'Страна · профиль RU' && cardTitle() === 'Россия', 'сверху дерева страна — адресный корень: ' + cardType());
   assert(status().includes('7 объектов') && status().includes('814 помещений') && status().includes('26 панелей') &&
     status().includes('804 жильца') && status().includes('805 устройств') && !/аккаунт/i.test(status()),
@@ -423,7 +505,8 @@ async function migrationV14Check() {
   type(search, 'PETROVA');
   assert(visiblePeople().length === 2, 'поиск по email без учёта регистра — обе Петровы: ' + visiblePeople().length);
   click(d.getElementById('searchClear'), 'searchClear');
-  assert(search.placeholder.includes('имя или email'), 'подсказка поиска — по имени и email');
+  assert(d.getElementById('searchHint').textContent.includes('имя или email') && search.placeholder === 'Поиск',
+    'подсказка поиска — по имени и email, видимым текстом под полем');
 
   console.log('— вкладка «Жильцы» учитывает объект —');
   const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
@@ -572,7 +655,10 @@ async function migrationV14Check() {
   assert(cardTitle() === 'дом 14, корп. 2, стр. 3', 'имя дома пересобралось из полей: ' + cardTitle());
   change(meta('stroenie'), '');
   change(meta('num'), '');
-  assert(meta('num').value === '14' && lastToast().textContent.includes('обязательно'), 'номер дома обязателен');
+  assert(meta('num').value === '' && fieldErr('num').includes('обязательно') && invalidField('num') && cardTitle() === 'дом 14, корп. 2',
+    'номер дома обязателен: ошибка под полем, введённое не откатилось, aria-invalid: ' + fieldErr('num'));
+  escField('num');
+  assert(meta('num').value === '14' && !fieldErr('num') && !invalidField('num'), 'Esc вернул сохранённый номер и снял ошибку');
 
   console.log('— этажи: уровень — число, −1 ниже входа —');
   const floorOrder = kidNames(liByName('entrance', 'Подъезд 1', RP), 'floor');
@@ -607,16 +693,36 @@ async function migrationV14Check() {
   openByName('premise', 'Кладовая 7');
   assert(meta('callCode').value === '207', 'у кладовой 7 код 207: цифры номера заняты квартирой 7');
   change(meta('ptype'), 'flat');
-  assert(meta('ptype').value === 'storage' && lastToast().textContent.includes('Квартира 7'),
-    'кладовая 7 не станет второй квартирой 7: ' + lastToast().textContent);
+  assert(fieldErr('ptype').includes('Квартира 7') && invalidField('ptype') && cardTitle() === 'Кладовая 7',
+    'кладовая 7 не станет второй квартирой 7 — ошибка под полем: ' + fieldErr('ptype'));
   openByName('premise', 'Машиноместо 118');
   change(meta('number'), '119');
-  assert(meta('number').value === '118', 'второе машиноместо 119 в доме не заводится');
+  assert(meta('number').value === '119' && fieldErr('number').includes('уже есть') && cardTitle() === 'Машиноместо 118',
+    'второе машиноместо 119 в доме не заводится, введённое остаётся до исправления: ' + fieldErr('number'));
+  change(meta('number'), '118');
+  assert(!fieldErr('number') && !invalidField('number'), 'исправили — ошибка снята');
   change(meta('callCode'), '20');
-  assert(meta('callCode').value === '118' && lastToast().textContent.includes('Квартира 20'),
-    'код 20 занят квартирой 20 на тех же панелях: ' + lastToast().textContent);
+  assert(meta('callCode').value === '20' && fieldErr('callCode').includes('Квартира 20') && invalidField('callCode'),
+    'код 20 занят квартирой 20 на тех же панелях: ' + fieldErr('callCode'));
   change(meta('callCode'), '12a');
-  assert(lastToast().textContent.includes('целое число'), 'код вызова — только цифры');
+  assert(fieldErr('callCode').includes('целое число'), 'код вызова — только цифры');
+  escField('callCode');
+  assert(meta('callCode').value === '118', 'Esc вернул код 118');
+
+  console.log('— шаг 7: одни правила номера и уровней (6.11) —');
+  change(meta('number'), '123456789012345678901');
+  assert(fieldErr('number').includes('не длиннее 20'), 'номер длиннее 20 знаков — ошибка в карточке: ' + fieldErr('number'));
+  assert(meta('number').getAttribute('maxlength') === '20', 'в карточке у поля номера maxlength 20, как в окне');
+  escField('number');
+  change(meta('alsoLevels'), 'абв');
+  assert(fieldErr('alsoLevels').includes('не число'), '«Занимает также уровни» — «абв» не принимается: ' + fieldErr('alsoLevels'));
+  change(meta('alsoLevels'), '42');
+  assert(fieldErr('alsoLevels').includes('нет этажа с уровнем 42'), 'уровня 42 в доме нет: ' + fieldErr('alsoLevels'));
+  change(meta('alsoLevels'), '-1');
+  assert(fieldErr('alsoLevels').includes('этаж самого помещения'), 'свой уровень — не «также»: ' + fieldErr('alsoLevels'));
+  change(meta('alsoLevels'), '2 ,1');
+  assert(!fieldErr('alsoLevels') && meta('alsoLevels').value === '1, 2', 'уровни дома через запятую сохраняются: ' + meta('alsoLevels').value);
+  change(meta('alsoLevels'), '');
   assert(statValue('Вызывают панелей') === '4', 'машиноместо вызывают въезд, калитка, входная группа и дверь подъезда: ' + statValue('Вызывают панелей'));
   assert(sections().includes('добавлено вручную'), 'видно, что дверь подъезда вызывает его по исключению');
 
@@ -662,10 +768,19 @@ async function migrationV14Check() {
   const zoneSel = meta('zoneId');
   const houseZone = Array.from(zoneSel.options).find(o => o.textContent.startsWith('Дом:'));
   change(zoneSel, houseZone.value);
+  assert(modalVisible() && line('zCount').includes('было 35 помещений → станет 44 помещения') &&
+    line('zDiff').includes('добавятся: 9') && line('zDiff').includes('уберутся: никто') && line('zDiff').includes('снято ненужных исключений: 1'),
+    'смена зоны одной панели — предпросмотр «было → станет», кто добавится: ' + line('zCount') + ' / ' + line('zDiff'));
+  assert(statValue('Кого вызывает') === '35', 'пока не подтвердили — зона прежняя');
+  click(d.getElementById('zOk'), 'сменить зону');
   assert(lastToast().textContent.includes('снято ненужных исключений: 1'), 'м/м 118 теперь в зоне — добавление снято: ' + lastToast().textContent);
   assert(listItems('pexc') === 1, 'осталось исключение кв. 14');
   assert(statValue('Кого вызывает') === '44', 'весь дом (45) минус кв. 14: ' + statValue('Кого вызывает'));
   change(meta('zoneId'), meta('zoneId').querySelector('option').value);
+  cancelModal();
+  assert(meta('zoneId').selectedOptions[0].textContent.startsWith('Дом:') && !modalVisible(), 'отказ в предпросмотре оставил прежнюю зону');
+  change(meta('zoneId'), meta('zoneId').querySelector('option').value);
+  click(d.getElementById('zOk'), 'весь объект');
   assert(meta('zoneId').selectedOptions[0].textContent.startsWith('Весь объект'), 'зону можно расширить до объекта');
 
   console.log('— пикеры: отметки — желаемый вызов, исключения выводятся —');
@@ -823,7 +938,7 @@ async function migrationV14Check() {
   click(d.getElementById('mOk'), 'дом 14');
   assert(cardTitle() === 'дом 14' && lastToast().textContent.includes('объект обслуживания создан вместе с ним'),
     'дом создан, объект — вместе с ним: ' + lastToast().textContent);
-  assert(scopeSelect.options.length === 9, 'новый объект в переключателе: ' + scopeSelect.options.length);
+  assert(scopeSelect.options.length === 10, 'новый объект в переключателе: ' + scopeSelect.options.length);
   click(action('add-premise'), 'помещение прямо в дом');
   assert(modalText().includes('создастся сам'), 'сказано, что этаж входа создастся сам');
   pickOption('mType', t => t.startsWith('Жилое помещение'));
@@ -842,9 +957,12 @@ async function migrationV14Check() {
 
   console.log('— объект уходит вместе с последним домом —');
   menu(liByName('house', 'дом 14', inside('улица Садовая')), 'delete-node');
+  assert(modalVisible() && line('delList').includes('уйдёт вместе с последним домом') && d.getElementById('delOk').disabled,
+    'окно удаления: объект уйдёт с домом, «Удалить» ждёт ввода названия: ' + line('delList'));
+  confirmDelete('дом 14');
   assert(lastToast().textContent.includes('уйдёт вместе с последним домом'), 'предупреждение об объекте: ' + lastToast().textContent);
   await sleep(6800);
-  assert(scopeSelect.options.length === 8, 'объект закрыт вместе с домом: ' + scopeSelect.options.length);
+  assert(scopeSelect.options.length === 9, 'объект закрыт вместе с домом: ' + scopeSelect.options.length);
   assert(lastToast().textContent.includes('закрыт'), 'тост говорит, что объект закрыт');
 
   console.log('— объекты обслуживания в линзе «Оборудование» —');
@@ -860,9 +978,12 @@ async function migrationV14Check() {
     'панель территории стоит прямо под объектом');
   openByName('object', 'Раменки-парк');
   assert(cardType() === 'Объект обслуживания', 'карточка объекта');
-  assert(meta('server').value === 'sip1.axxonnet.test', 'сервер Kamailio — поле объекта: ' + meta('server').value);
-  assert(optionTexts(meta('server')).join(',') === 'sip1.axxonnet.test,sip2.axxonnet.test,sip-uk-1.axxoncloud.com',
-    'сервер выбирается из списка серверов установки, sip-test нет: ' + optionTexts(meta('server')).join(', '));
+  assert(!meta('server') && line('objServer') === 'sip1.axxonnet.test' && !!action('change-server'),
+    'сервер Kamailio — поле объекта, только для чтения, рядом «Сменить сервер…»: ' + line('objServer'));
+  click(d.getElementById('opsServerBtn'), 'Сменить сервер…');
+  assert(optionTexts(d.getElementById('svTarget')).join(',') === 'sip2.axxonnet.test,sip-uk-1.axxoncloud.com',
+    'новый сервер — из списка серверов установки, кроме текущего, sip-test нет: ' + optionTexts(d.getElementById('svTarget')).join(', '));
+  cancelModal();
   assert(meta('contract').value === 'Д-2026/231' && meta('company').value === 'УК «Раменки-Сервис»', 'договор и УК — справочные поля объекта');
   assert(!meta('plan') && !meta('status') && !meta('since') && !meta('until') && !meta('limitPremises') && !meta('limitPanels'),
     'нет полей тарифа, подписки, срока и лимитов');
@@ -875,8 +996,8 @@ async function migrationV14Check() {
     'объект не выделяется и отдельно не удаляется');
 
   console.log('— область видимости: объект обслуживания —');
-  assert(scopeSelect.options[1].textContent === 'Москва › Отрадное', 'в подписи объекта — населённый пункт: ' + scopeSelect.options[1].textContent);
-  change(scopeSelect, scopeSelect.options[1].value);
+  assert(scopeSelect.options[2].textContent === 'Москва › Отрадное', 'в подписи объекта — населённый пункт: ' + scopeSelect.options[2].textContent);
+  change(scopeSelect, scopeSelect.options[2].value);
   assert(byType('object') === 1 && byType('house') === 2, 'один объект и два его дома');
   assert(cardType() === 'Объект обслуживания' && cardTitle() === 'Отрадное', 'открылась карточка объекта');
   click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
@@ -910,12 +1031,11 @@ async function migrationV14Check() {
   cancelModal();
 
   openByName('object', 'Отрадное');
-  const splitBtn = Array.from(d.querySelectorAll('[data-list-body="ohouses"] .list-item')).find(x => x.textContent.includes('7Б'))
-    .querySelector('[data-act="split-house"]');
+  const splitBtn = Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes('7Б'));
   click(splitBtn, 'вынести 7Б');
   assert(modalText().includes('потеряет 30 помещений'), 'предпросмотр: въезд теряет 30 помещений 7Б');
   click(d.getElementById('mOk'), 'вынести');
-  assert(scopeSelect.options.length === 9 && lastToast().textContent.includes('отдельный объект'), 'дом 7Б стал отдельным объектом');
+  assert(scopeSelect.options.length === 10 && lastToast().textContent.includes('отдельный объект'), 'дом 7Б стал отдельным объектом');
   openByName('object', 'Отрадное');
   assert(statValue('Домов') === '1', 'в «Отрадном» один дом');
   const gate = Array.from(d.querySelectorAll('[data-list-body="opanels"] .list-item'))[0];
@@ -929,7 +1049,7 @@ async function migrationV14Check() {
     'при слиянии выбирают, чей договор остаётся; тарифа и лимитов нет');
   assert(d.getElementById('mPreview').textContent.includes('расширится на 30 помещений'), 'предпросмотр: зона въезда расширится');
   click(d.getElementById('mOk'), 'объединить');
-  assert(scopeSelect.options.length === 8 && cardTitle() === 'Отрадное', 'объекты объединены обратно');
+  assert(scopeSelect.options.length === 9 && cardTitle() === 'Отрадное', 'объекты объединены обратно');
   assert(statValue('Домов') === '2' && meta('contract').value === 'Д-2026/114', 'договор «Отрадного» сохранился');
   click(Array.from(d.querySelectorAll('[data-list-body="opanels"] .list-item'))[0], 'въезд');
   assert(statValue('Кого вызывает') === '245', 'зона «весь объект» снова накрывает оба дома');
@@ -943,7 +1063,7 @@ async function migrationV14Check() {
   const heads = Array.from(d.querySelectorAll('.fleet-table th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
   assert(heads.slice(-2).join(',') === 'Связь,Запись в панель', 'в таблице колонки связи и записи в панель: ' + heads.join(', '));
   assert(Array.from(d.querySelectorAll('.fleet-filter-btn')).map(b => b.textContent).join(',') ===
-    'Все,Онлайн,Офлайн,Заблокированы,Требуют записи,Конфликт кодов', 'фильтры: прежние плюс «Заблокированы» и «Требуют записи»');
+    'Все,Онлайн,Офлайн,Заблокированы,Требуют записи,Конфликт кодов,Никого не вызывают', 'фильтры: прежние плюс «Заблокированы», «Требуют записи» и «Никого не вызывают»');
   click(d.querySelector('.fleet-filter-btn[data-mode="write"]'), 'filter write');
   assert(fleetNames().sort().join(' | ') === 'Главный въезд (Сити Бэй) | Дверь: Подъезд 1 (7Б) | Калитка подземного въезда | Тамбурная дверь 5-го этажа | дом 7Б — входная группа',
     '«Требуют записи» — пять особых панелей демо, с ключом, который ждёт удаления: ' + fleetNames().join(' | '));
@@ -995,6 +1115,10 @@ async function migrationV14Check() {
   console.log('— удаление панели: фиксация по таймеру —');
   const panelsBefore = byType('panel');
   menu(d.querySelector('#treeContainer .tree-node.active'), 'delete-node');
+  assert(modalVisible() && !d.getElementById('delConfirm') && !d.getElementById('delOk').disabled && line('delList').includes('1 SIP-учётка на сервере'),
+    'панель удаляется простым подтверждением, в составе — её SIP-учётка: ' + line('delList'));
+  assert(byType('panel') === panelsBefore && pending() === 0, 'пока окно открыто, в очереди ничего нет');
+  confirmDelete();
   assert(byType('panel') === panelsBefore && pending() === 1, 'панель на месте, пока идёт отсчёт');
   await sleep(6800);
   assert(byType('panel') === panelsBefore - 1, 'после фиксации панель удалена');
@@ -1007,13 +1131,15 @@ async function migrationV14Check() {
   assert(selCount > 1000, 'отмечать можно адресные узлы: ' + selCount);
   click(liByName('addr', 'Московская область').querySelector(':scope > .node-content > .checkbox-custom'), 'checkbox');
   click(d.getElementById('deleteSelectedBtn'), 'delete selected');
+  assert(line('delList').includes('объект «Ивановские дачи» — уйдёт вместе с последним домом'), 'в окне — объекты, которые закроются: ' + line('delList'));
+  confirmDelete('Московская область');
   assert(lastToast().textContent.includes('3 объекта уйдут вместе с последними домами'),
     'сказано, какие объекты уйдут с домами: ' + lastToast().textContent);
   click(undoToast(), 'cancel bulk');
   assert(pending() === 0 && byType('premise') === 815, 'отмена оставила всё как было');
 
   console.log('— выгрузка SIP-учёток (демо) по серверам —');
-  const panelSubs = byType('panel') + 5;
+  const panelSubs = byType('panel');
   const deviceSubs = Number((/(\d+) устройств/.exec(status()) || [])[1]);
   service('service-export');
   assert(d.getElementById('modalTitle').textContent === 'Выгрузка SIP-учёток (демо)' &&
@@ -1161,7 +1287,9 @@ async function migrationV14Check() {
   assert(line('checkLine').includes('связь есть') && line('checkLine').includes('проверено сегодня в') &&
     lastToast().textContent.includes('Связь с панелью есть · SIP-регистрация есть'), '«Проверить связь» — связь есть, время проверки');
   change(meta('host'), 'http://10.0.0.9');
-  assert(meta('host').value === '10.0.0.9' && lastToast().textContent.includes('без http://'), 'адрес со схемой не принят');
+  assert(meta('host').value === 'http://10.0.0.9' && fieldErr('host').includes('без http://') && invalidField('host'), 'адрес со схемой не принят — ошибка под полем');
+  escField('host');
+  assert(meta('host').value === '10.0.0.9', 'Esc вернул адрес');
   assert(Array.from(d.querySelectorAll('#cardSections [id^="ps"] button')).every(b => b.type === 'button'), 'кнопки разделов — <button type="button">');
   const unlabeled = Array.from(d.querySelectorAll('#cardSections [id^="ps"] input, #cardSections [id^="ps"] select'))
     .filter(el => !el.dataset.secret || el.id).filter(el => !el.id || !d.querySelector('#cardSections label[for="' + el.id + '"]'));
@@ -1203,11 +1331,13 @@ async function migrationV14Check() {
   const callsBefore = statValue('Кого вызывает');
   const h7aZone = Array.from(meta('zoneId').options).find(o => o.textContent.includes('7А'));
   change(meta('zoneId'), h7aZone.value);
+  click(d.getElementById('zOk'), 'сменить зону');
   assert(statValue('Кого вызывает') !== callsBefore && line('routesLine') !== routesBefore &&
     line('routesLine').startsWith(statValue('Кого вызывает') + ' код'),
     'смена зоны пересчитала таблицу маршрутов: ' + routesBefore + ' → ' + line('routesLine'));
   assert(line('writeLine').startsWith('записано') && statValue('Запись в панель') === 'Записано', 'смена зоны не меняет «записано»');
   change(meta('zoneId'), Array.from(meta('zoneId').options).find(o => o.textContent.includes('Весь объект')).value);
+  click(d.getElementById('zOk'), 'вернуть зону');
   assert(statValue('Кого вызывает') === callsBefore && line('writeLine').startsWith('записано'), 'зону вернули — запись не нужна');
   click(action('regen-password'), 'перевыпуск');
   assert(d.getElementById('confirmText').textContent.includes('Пароль нужно будет записать в панель'),
@@ -1226,13 +1356,13 @@ async function migrationV14Check() {
   openPanel('Калитка', 'улица Садовая, дом 12');
   const sadovaya = cardTitle();
   click(d.querySelector('#cardBreadcrumb [data-goto]'), 'объект');
-  change(meta('server'), 'sip2.axxonnet.test');
-  assert(lastToast().textContent.includes('панели нужно записать заново'), 'смена сервера объекта: панели нужно записать заново');
+  changeServer('sip2.axxonnet.test', cardTitle());
+  assert(lastToast().textContent.includes('нужно записать заново'), 'смена сервера объекта: панели нужно записать заново: ' + lastToast().textContent);
   openPanel('Калитка', 'улица Садовая, дом 12');
   assert(sadovaya === 'Калитка' && line('writeLine').includes('нужно записать: сервер') && line('sipLine').startsWith('нет'),
     'панель объекта — «нужно записать: сервер»: ' + line('writeLine'));
   click(d.querySelector('#cardBreadcrumb [data-goto]'), 'объект');
-  change(meta('server'), 'sip1.axxonnet.test');
+  changeServer('sip1.axxonnet.test', cardTitle());
   openPanel('Калитка', 'улица Садовая, дом 12');
   assert(line('writeLine').startsWith('записано') && line('sipLine').startsWith('есть'), 'сервер вернули — снова «записано»');
 
@@ -1299,7 +1429,7 @@ async function migrationV14Check() {
   assert(meta('unlock').value === 'dtmf' && meta('dtmfCode').value === '' &&
     line('dtmfWarn').includes('жилец не сможет открыть дверь в звонке'), 'способ DTMF и код пуст — предупреждение');
   change(meta('dtmfCode'), 'abc');
-  assert(meta('dtmfCode').value === '' && lastToast().textContent.includes('DTMF-код — цифры'), 'неверный DTMF-код не принят');
+  assert(fieldErr('dtmfCode').includes('DTMF-код — цифры'), 'неверный DTMF-код не принят');
   change(meta('dtmfCode'), '12#');
   assert(!d.getElementById('dtmfWarn') && line('writeLine').includes('нужно записать: DTMF-код открытия'),
     'код задан — предупреждения нет, код нужно записать в панель: ' + line('writeLine'));
@@ -1390,11 +1520,13 @@ async function migrationV14Check() {
   menu(liByName('country', 'Россия'), 'add-country');
   assert(lastToast().textContent.includes('уже заведены'), 'пока обе страны есть, свободных профилей нет');
   menu(liByName('country', 'United Kingdom'), 'delete-node');
+  assert(modalText().includes('Чтобы подтвердить, введите название «United Kingdom»'), 'страна удаляется только вводом её названия');
+  confirmDelete('united kingdom');
   assert(lastToast().textContent.includes('Baker Street Estate'), 'объект Британии уйдёт вместе с последним домом');
   menu(liByName('country', 'Россия'), 'add-country');
   assert(lastToast().textContent.includes('удаляется'), 'пока идёт отсчёт, профиль занят — и это сказано: ' + lastToast().textContent);
   await sleep(6800);
-  assert(byType('country') === 1 && scopeSelect.options.length === 7, 'Британия удалена вместе с объектом');
+  assert(byType('country') === 1 && scopeSelect.options.length === 8, 'Британия удалена вместе с объектом');
   openByName('country', 'Россия');
   click(d.getElementById('addButton'), '«Добавить» при выбранной и единственной стране');
   const addMenu = d.querySelector('.node-dropdown.open');
@@ -1475,10 +1607,12 @@ async function migrationV14Check() {
   click(d.getElementById('mOk'), 'дом 16');
   assert(cardTitle() === 'дом 16' && lastToast().textContent.includes('объект обслуживания создан вместе с ним'), 'дом с новым объектом создан');
   click(Array.from(d.querySelectorAll('#cardBreadcrumb .crumb-link')).find(a => a.title === 'Объект обслуживания'), 'объект дома');
-  assert(cardType() === 'Объект обслуживания' && meta('server').value === 'sip3.axxonnet.test',
-    'новый объект получил сервер по умолчанию: ' + meta('server').value);
-  assert(optionTexts(meta('server')).join(',') === 'sip3.axxonnet.test,sip1.axxonnet.test,sip2.axxonnet.test,sip-uk-1.axxoncloud.com',
-    'выбор сервера в карточке объекта — из списка настроек: ' + optionTexts(meta('server')).join(', '));
+  assert(cardType() === 'Объект обслуживания' && line('objServer') === 'sip3.axxonnet.test',
+    'новый объект получил сервер по умолчанию: ' + line('objServer'));
+  click(d.getElementById('opsServerBtn'), 'Сменить сервер…');
+  assert(optionTexts(d.getElementById('svTarget')).join(',') === 'sip1.axxonnet.test,sip2.axxonnet.test,sip-uk-1.axxoncloud.com',
+    'смена сервера — из списка настроек: ' + optionTexts(d.getElementById('svTarget')).join(', '));
+  cancelModal();
   const freshObj = cardTitle();
 
   click(setBtn, 'settingsBtn');
@@ -1492,8 +1626,8 @@ async function migrationV14Check() {
   assert(!modalVisible() && !!srvRow('sip1.axxonnet.test'), 'и sip1 с объектами не удаляется');
 
   click(srvRow('sip3.axxonnet.test').querySelector('[data-goto]'), 'объект на sip3');
-  change(meta('server'), 'sip1.axxonnet.test');
-  assert(meta('server').value === 'sip1.axxonnet.test' && lastToast().textContent.includes('Сервер объекта сменён'), 'объект перенесён на sip1');
+  changeServer('sip1.axxonnet.test', cardTitle());
+  assert(line('objServer') === 'sip1.axxonnet.test' && lastToast().textContent.includes('перенесён на sip1'), 'объект перенесён на sip1');
   click(setBtn, 'settingsBtn');
   assert(srvRow('sip3.axxonnet.test').querySelector('.srv-count').textContent === '0 объектов' &&
     !srvAct('sip3.axxonnet.test', 'server-delete').hasAttribute('aria-disabled'), 'sip3 опустел — удалить можно');
@@ -1581,8 +1715,8 @@ async function migrationV14Check() {
   console.log('— сброс —');
   service('service-reset');
   click(d.getElementById('resetOk'), 'resetOk');
-  assert(nodes() === 1196 && byType('premise') === 814 && status().includes('804 жильца'), 'после сброса вернулся демо-набор: ' + nodes());
-  assert(scopeSelect.options.length === 8, 'после сброса семь объектов');
+  assert(nodes() === 1206 && byType('premise') === 814 && status().includes('804 жильца'), 'после сброса вернулся демо-набор: ' + nodes());
+  assert(scopeSelect.options.length === 9, 'после сброса семь объектов');
   assert(d.querySelectorAll('.tree-tab.active')[0].dataset.tab === 'addr', 'линза «Адреса»');
 
   // ===== Шаг 4: ключи, коды доступа и консьерж. Демо — сразу после сброса =====
@@ -1820,8 +1954,9 @@ async function migrationV14Check() {
   click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
   openByName('premise', 'Квартира 1011');
   change(meta('callCode'), '9');
-  assert(meta('callCode').value === '1011' && lastToast().textContent.includes('код вызова консьержа «Охрана CityBay»'),
-    'код помещения не может совпасть с кодом консьержа: ' + lastToast().textContent);
+  assert(fieldErr('callCode').includes('код вызова консьержа «Охрана CityBay»'),
+    'код помещения не может совпасть с кодом консьержа: ' + fieldErr('callCode'));
+  escField('callCode');
   accessTab();
   accessView('posts');
   openAccessRow('Охрана CityBay');
@@ -1868,6 +2003,8 @@ async function migrationV14Check() {
   click(d.querySelector('.tree-tab[data-tab="equip"]'), 'lens equip');
   openByName('panel', 'Дверь: Офис 1');
   menu(d.querySelector('#treeContainer .tree-node.active'), 'delete-node');
+  assert(line('delList').includes('потеряют панели'), 'окно удаления говорит, что ключи потеряют панель: ' + line('delList'));
+  confirmDelete();
   await sleep(6800);
   scopeTo('Раменки-парк');
   accessTab();
@@ -1882,14 +2019,1389 @@ async function migrationV14Check() {
     exportAll.includes('Ключей и кодов доступа здесь нет'), 'в выгрузке пост консьержа есть, значений ключей и кодов нет');
   cancelModal();
 
-  console.log('— миграция снимка v12 → v15 —');
+  // ===== Шаг 5: объекты, таблицы, точный поиск, примечание, роли. Демо — после сброса =====
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  const tblRows = () => Array.from(d.querySelectorAll('#tblBody tr'));
+  const tblNames = () => tblRows().map(tr => tr.cells[0].textContent.replace(/^[a-z_]+/, '').replace(/выбран$/, '').trim());
+  const tblFilter = (mode) => click(d.querySelector('#cardSections [data-tfilter="' + mode + '"]'), 'фильтр ' + mode);
+  const tblCount = () => line('tblCount');
+  const viewRow = (v) => click(d.querySelector('#treeContainer .tree-view-row[data-view="' + v + '"] > .node-content') ||
+    d.querySelector('#treeContainer .tree-view-row[data-view="' + v + '"]'), 'строка ' + v);
+  const tfCount = (mode) => { const b = d.querySelector('[data-tfilter="' + mode + '"] .tf-count'); return b ? b.textContent : ''; };
+  const scopedName = () => { const o = scopeSelect.options[scopeSelect.selectedIndex]; return o && o.value ? o.textContent.split(' › ').pop() : ''; };
+  const pressed = (mode) => d.querySelector('[data-tfilter="' + mode + '"]').getAttribute('aria-pressed') === 'true';
+
+  console.log('— список объектов: «Все объекты — список» в шапке —');
+  assert(scopeSelect.options[0].value === '' && scopeSelect.options[0].textContent === 'Все объекты' &&
+    scopeSelect.options[1].value === 'list' && scopeSelect.options[1].textContent === 'Все объекты — список',
+    'в переключателе «Все объекты» и пункт «Все объекты — список»: ' + optionTexts(scopeSelect).slice(0, 2).join(', '));
+  change(scopeSelect, 'list');
+  assert(cardType() === 'Раздел «Объекты»' && cardTitle() === 'Все объекты' && tblRows().length === 7 && tblCount() === '(7)',
+    'выбор «Все объекты — список» открывает таблицу объектов: ' + tblRows().length + ' строк');
+  const objHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  assert(objHeads.join('|') === 'Объект|Страна, город|Домов|Помещений|Панелей|Жильцов|SIP-сервер|Не на связи|Требуют записи|Консьерж',
+    'столбцы: ' + objHeads.join(', '));
+  assert(statValue('Объектов') === '7' && statValue('Помещений') === '814' && statValue('Панелей') === '26' && statValue('Серверов SIP') === '3',
+    'сводка над таблицей: 7 объектов, 814 помещений, 26 панелей, 3 сервера');
+  assert(tblNames()[0] === 'Ивановские дачи' && d.querySelector('#dataTable th[data-col="name"]').getAttribute('aria-sort') === 'ascending',
+    'по умолчанию — по имени, по возрастанию (aria-sort): ' + tblNames().slice(0, 3).join(', '));
+  click(d.querySelector('[data-tsort="premises"]'), 'сортировка по помещениям');
+  assert(tblNames()[0] === 'улица Садовая, дом 12' && d.querySelector('#dataTable th[data-col="premises"]').getAttribute('aria-sort') === 'ascending' &&
+    d.querySelector('#dataTable th[data-col="name"]').getAttribute('aria-sort') === 'none', 'сортировка по числу помещений: ' + tblNames()[0]);
+  click(d.querySelector('[data-tsort="premises"]'), 'ещё раз — по убыванию');
+  assert(tblNames()[0] === 'CityBay (Сити Бэй)' && d.querySelector('#dataTable th[data-col="premises"]').getAttribute('aria-sort') === 'descending',
+    'повторное нажатие — по убыванию: ' + tblNames()[0]);
+  click(d.querySelector('[data-tsort="name"]'), 'обратно по имени');
+  type(d.getElementById('tblSearch'), 'москва');
+  assert(tblNames().sort().join('|') === 'CityBay (Сити Бэй)|Отрадное|Раменки-парк' && tblCount() === '(3 из 7)',
+    'поиск по городу: ' + tblNames().join(', ') + ' ' + tblCount());
+  type(d.getElementById('tblSearch'), 'sip-uk');
+  assert(tblNames().join() === 'Baker Street Estate', 'поиск по серверу: ' + tblNames().join(', '));
+  type(d.getElementById('tblSearch'), '');
+  const ramRow = tblRows().find(tr => tr.cells[0].textContent.includes('Раменки-парк'));
+  assert(ramRow.tabIndex === 0 && ramRow.cells[6].textContent === 'sip1.axxonnet.test', 'строка таблицы доступна с клавиатуры');
+  click(ramRow, 'строка «Раменки-парк»');
+  assert(scopedName() === 'Раменки-парк' && cardType() === 'Объект обслуживания' && cardTitle() === 'Раменки-парк',
+    'клик по строке выбирает объект в шапке и открывает его карточку');
+  click(d.querySelector('#cardBreadcrumb [data-open-view="objects"]'), 'крошка «Объекты»');
+  assert(cardType() === 'Раздел «Объекты»' && scopedName() === 'Раменки-парк' &&
+    tblRows().find(tr => tr.cells[0].textContent.includes('Раменки-парк')).textContent.includes('выбран'),
+    'крошка «Объекты» ведёт в список, выбранный объект отмечен');
+  const cbRow = tblRows().find(tr => tr.cells[0].textContent.includes('CityBay'));
+  cbRow.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert(cardTitle() === 'CityBay (Сити Бэй)', 'Enter на строке — как клик: ' + cardTitle());
+  scopeTo('Отрадное');
+  assert(cardType() === 'Объект обслуживания' && cardTitle() === 'Отрадное' && lastToast().textContent.includes('Показан только объект «Отрадное»'),
+    'выбор объекта в шапке открывает его карточку');
+  click(d.getElementById('settingsBtn'), 'настройки');
+  change(scopeSelect, scopeSelect.value);
+  assert(cardTitle() === 'Отрадное', 'повторный выбор того же объекта возвращает к его карточке: ' + cardTitle());
+
+  console.log('— карточка объекта: разделы —');
+  const objSecIds = Array.from(d.querySelectorAll('#cardSections > .detail-section')).map(s => s.id).filter(Boolean);
+  assert(objSecIds.join(',') === 'objMain,objContract,objSip,objState,objPanels,objAccess,objOps',
+    'разделы: Объект, Договор, SIP, Состояние, Панели территории, Доступ, Операции: ' + objSecIds.join(', '));
+  assert(listItems('ohouses') === 2 && line('objCountry').startsWith('Россия') && line('objNameMode').includes('задано вручную'),
+    '«Объект»: два дома, страна по адресу, имя задано вручную');
+  assert(['customer', 'contract', 'contractDate', 'company', 'contractNote'].every(k => !!meta(k)) && meta('contractDate').type === 'date' &&
+    meta('customer').value === 'ООО «СЗ Юрловский»' && meta('contract').value === 'Д-2026/114' && meta('company').value === 'УК «Отрадное-Сервис»',
+    '«Договор»: заказчик, номер, дата, УК и примечание');
+  assert(!/тариф|подписк|лимит/i.test(d.getElementById('objContract').textContent), 'в «Договоре» нет тарифов, подписок и лимитов');
+  change(meta('customer'), '  ООО «Новый заказчик»  ');
+  change(meta('contractNote'), 'Подписан на оба дома');
+  scopeTo('Раменки-парк');
+  scopeTo('Отрадное');
+  assert(meta('customer').value === 'ООО «Новый заказчик»' && meta('contractNote').value === 'Подписан на оба дома',
+    'поля договора сохраняются, пробелы по краям обрезаны');
+  assert(!meta('server') && line('objServer') === 'sip1.axxonnet.test' && !!d.querySelector('#objSip [data-action="change-server"]') &&
+    !!d.getElementById('opsServerBtn') && d.getElementById('objRealm').textContent === 'integrator-123.axxoncloud.local' && !d.querySelector('#objSip input'),
+    '«SIP»: сервер только для чтения, смена — «Сменить сервер…» (и в «Операциях»), realm только для чтения');
+  assert(line('objAccounts').startsWith('258') && line('objAccounts').includes('10 панелей'), 'число SIP-учёток объекта: ' + line('objAccounts'));
+  const stLinks = Array.from(d.querySelectorAll('#objState a[data-fleet]')).map(a => a.dataset.fleet + ':' + a.textContent);
+  assert(stLinks.join(' | ') === 'online:9 панелей | offline:1 панель | write:2 панели', '«Состояние» — ссылки в парк: ' + stLinks.join(' | '));
+  click(d.querySelector('#objState a[data-fleet="offline"]'), 'не на связи');
+  assert(fleetRows() === 1 && d.querySelector('.fleet-filter-btn[data-mode="offline"]').classList.contains('active') && scopedName() === 'Отрадное',
+    'парк — с фильтром «не на связи» по «Отрадному»: ' + fleetRows() + ' ' + fleetNames().join(', '));
+  scopeTo('Отрадное');
+  assert(listItems('opanels') === 1 && listNames('opanels').join() === 'Въезд на территорию' && !!d.querySelector('#objPanels [data-action="add-panel"]'),
+    '«Панели территории»: въезд и кнопка добавления');
+  assert(line('objKeysLink') === '9 ключей и кодов' && line('objPostsLink') === '1 пост', '«Доступ»: ' + line('objKeysLink') + ', ' + line('objPostsLink'));
+  click(d.getElementById('objKeysLink'), 'ключи объекта');
+  assert(d.querySelector('.tree-tab[data-tab="access"]').classList.contains('active') && accessRows().length === 9, 'ссылка — вкладка «Доступ», 9 ключей и кодов');
+  scopeTo('Отрадное');
+  click(d.getElementById('objPostsLink'), 'посты объекта');
+  assert(d.querySelector('[data-access-view="posts"]').getAttribute('aria-pressed') === 'true' && accessRows().length === 1, 'вторая ссылка — посты консьержа');
+  accessView('keys');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Отрадное');
+  const ops = Array.from(d.querySelectorAll('#objOps [data-action]')).map(b => b.dataset.action + ':' + b.textContent.replace(/^(call_\w+|swap_horiz)/, ''));
+  assert(ops.join(' | ') === 'merge:Объединить с другим объектом | split-house:Вынести «Юрловский проезд, дом 7А» | split-house:Вынести «Юрловский проезд, дом 7Б» | change-server:Сменить сервер…',
+    '«Операции»: объединить, вынести каждый дом и сменить сервер: ' + ops.join(' | '));
+  assert(crumbs() === 'Объекты›Отрадное', 'крошки карточки объекта начинаются со ссылки «Объекты»: ' + crumbs());
+
+  console.log('— ручное имя объекта не затирается правкой номера дома (6.5) —');
+  scopeTo('улица Садовая, дом 12');
+  assert(line('objNameMode').includes('по дому'), 'объект, созданный с домом, называется по дому: ' + line('objNameMode'));
+  openByName('house', 'дом 12', inside('улица Садовая'));
+  change(meta('num'), '16');
+  assert(optionTexts(scopeSelect).some(t => t.endsWith('улица Садовая, дом 16')), 'пока имя не трогали, объект следует за номером дома');
+  scopeTo('улица Садовая, дом 16');
+  change(d.getElementById('cardName'), 'Садовая, частный дом');
+  assert(line('objNameMode').includes('задано вручную'), 'после переименования — «задано вручную»');
+  openByName('house', 'дом 16', inside('улица Садовая'));
+  change(meta('num'), '18');
+  assert(optionTexts(scopeSelect).some(t => t.endsWith('Садовая, частный дом')) && !optionTexts(scopeSelect).some(t => t.includes('дом 18')),
+    'номер дома сменён на 18 — ручное имя объекта осталось: ' + optionTexts(scopeSelect).slice(-2).join(', '));
+
+  console.log('— панели территории в дереве «Адреса» и в поиске —');
+  change(scopeSelect, '');
+  const shelves = Array.from(d.querySelectorAll('#treeContainer .tree-group')).filter(g => (g.dataset.search || '').includes('панели территории'));
+  assert(shelves.length === 4, 'четыре полки «Панели территории»: ' + shelves.length);
+  const otrShelf = shelves.find(g => g.dataset.search.includes('отрадное'));
+  assert(!!otrShelf && nodeText(otrShelf.parentElement.closest('.tree-node')) === 'Юрловский проезд',
+    'полка «Отрадного» — у общего для его домов элемента адреса «Юрловский проезд»');
+  type(search, 'Въезд на территорию');
+  const terrHits = visible('#treeContainer .tree-node[data-type="panel"]');
+  assert(terrHits.length === 2 && terrHits.every(li => shelves.includes(li.closest('.tree-group'))) &&
+    terrHits.some(li => li.closest('.tree-group') === otrShelf), 'поиск находит панели территории на полках — «Отрадного» и «Раменок»: ' + terrHits.length);
+  type(search, 'панели территории');
+  assert(visible('#treeContainer .tree-group').filter(g => shelves.includes(g)).length === 4, 'и сами полки находятся по названию');
+  type(search, '');
+  const objOpts = Array.from(scopeSelect.options).filter(o => o.value && o.value !== 'list');
+  const mism = objOpts.map(o => {
+    change(scopeSelect, o.value);
+    const inStatus = Number((/(\d+) панел/.exec(status()) || [])[1]);
+    return byType('panel') === inStatus ? null : o.textContent + ': дерево ' + byType('panel') + ', статус ' + inStatus;
+  }).filter(Boolean);
+  assert(!mism.length, 'у каждого объекта число панелей в дереве «Адреса» совпадает со строкой состояния' + (mism.length ? ': ' + mism.join('; ') : ''));
+  change(scopeSelect, '');
+  assert(byType('panel') === 26 && status().includes('26 панелей'), 'и без объекта: 26 = 26');
+
+  console.log('— таблица помещений —');
+  assert(!!d.querySelector('#treeContainer .tree-view-row[data-view="premises"]') &&
+    d.querySelector('#treeContainer .tree-view-row[data-view="premises"]').textContent.includes('Все помещения — таблица'),
+    'в «Адресах» первая строка — «Все помещения — таблица»');
+  viewRow('premises');
+  const premHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  assert(cardType() === 'Помещения' && tblCount() === '(814)' &&
+    premHeads.join('|') === 'Помещение|Дом › подъезд › этаж|Тип|Код вызова|Членов|Устройств|Панелей вызывают|Ключей и кодов',
+    'таблица помещений: 814 строк, столбцы ' + premHeads.join(', '));
+  assert(Array.from(d.querySelectorAll('#dataTable th')).every(th => th.getAttribute('scope') === 'col' && th.hasAttribute('aria-sort')) &&
+    d.getElementById('tblCount').getAttribute('aria-live') === 'polite' && pressed('all'),
+    'доступность: th scope="col", aria-sort, итог aria-live, фильтр aria-pressed');
+  assert(tfCount('nocode') === '· 0' && tfCount('nowhere') === '· 9' && tfCount('nocaller') === '· 0' && tfCount('nonliving') === '· 12',
+    'плашки с числами: без кода 0, вызов никуда 9, никто не вызывает 0, нежилые 12');
+  tblFilter('nonliving');
+  assert(tblRows().length === 12 && pressed('nonliving') && !pressed('all') && tblCount() === '(12 из 814)', 'фильтр «Нежилые»: ' + tblCount());
+  tblFilter('nowhere');
+  assert(tblRows().length === 9 && tblNames().includes('Офис 2') && !tblNames().includes('Офис 1'), 'фильтр «Вызов никуда не уйдёт»: ' + tblNames().join(', '));
+  tblFilter('all');
+  scopeTo('Раменки-парк');
+  viewRow('premises');
+  assert(cardTitle() === 'Все помещения · Раменки-парк' && tblCount() === '(44)', 'таблица следует за выбором объекта: ' + cardTitle() + ' ' + tblCount());
+  type(d.getElementById('tblSearch'), 'код 901');
+  assert(tblNames().join() === 'Офис 1', 'поиск по коду вызова в таблице: ' + tblNames().join());
+  click(tblRows()[0], 'Офис 1');
+  assert(cardType() === 'Помещение' && cardTitle() === 'Офис 1', 'строка открывает помещение');
+  change(meta('callCode'), '');
+  if (modalVisible()) confirmOk();
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), '');
+  assert(tfCount('nocode') === '· 1', 'код вызова стёрт — «Без кода вызова · 1»');
+  tblFilter('nocode');
+  assert(tblNames().join() === 'Офис 1' && tblRows()[0].cells[3].textContent === 'нет', 'фильтр показывает его, в столбце «нет»');
+  tblFilter('all');
+
+  console.log('— таблица жильцов —');
+  change(scopeSelect, '');
+  peopleTab();
+  assert(d.querySelector('#treeContainer .tree-view-row[data-view="residents"]').textContent.includes('Все жильцы — таблица'),
+    'во вкладке «Жильцы» первая строка — «Все жильцы — таблица»');
+  viewRow('residents');
+  const resHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  assert(cardType() === 'Жильцы' && tblCount() === '(804)' && resHeads.join('|') === 'Человек|Email|Помещений|Роли|Устройств|Ключей и кодов|Статус',
+    'таблица жильцов: 804, столбцы ' + resHeads.join(', '));
+  assert(statValue('Жильцов') === '804' && statValue('Устройств') === '805' && status().includes('805 устройств'),
+    'устройства в сводке совпадают со строкой состояния — общее устройство считается один раз');
+  assert(tfCount('invited') === '· 1' && tfCount('expired') === '· 1' && tfCount('off') === '· 1' && tfCount('nodevices') === '· 1',
+    'плашки: приглашён 1, сроки истекли 1, с отключёнными 1, без устройств 1');
+  tblFilter('off');
+  assert(tblNames().join() === 'Сидоров Пётр' && tblRows()[0].cells[4].textContent.includes('откл. 1'), 'с отключёнными: ' + tblNames().join());
+  tblFilter('invited');
+  assert(tblNames().join() === 'Новикова Елена' && tblRows()[0].cells[6].textContent === 'приглашён', 'приглашена, не вошла: ' + tblNames().join());
+  tblFilter('expired');
+  assert(tblNames().join() === 'Смирнов Олег' && tblRows()[0].cells[6].textContent === 'все сроки истекли', 'все сроки истекли: ' + tblNames().join());
+  tblFilter('all');
+  scopeTo('Отрадное');
+  peopleTab();
+  viewRow('residents');
+  type(d.getElementById('tblSearch'), 'Иванов');
+  assert(tblCount() === '(1 из 247)' && tblRows()[0].cells[2].textContent === '2', 'в «Отрадном» 247 жильцов, у Иванова 2 помещения этого объекта');
+  click(tblRows()[0], 'Иванов');
+  assert(cardType() === 'Жилец' && cardTitle() === 'Иванов Сергей', 'строка открывает карточку человека');
+  assert(crumbs().includes('Отрадное') && !!d.querySelector('#cardBreadcrumb [data-goto]'), 'в крошках человека — ссылки на его объекты: ' + crumbs());
+  viewRow('residents');
+  type(d.getElementById('tblSearch'), '');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+
+  console.log('— точный поиск: «кв 45», «код 45», «45» —');
+  change(scopeSelect, '');
+  assert(line('searchHint').includes('«кв 45» — по номеру') && line('searchHint').includes('«код 45» — по коду вызова') &&
+    search.getAttribute('aria-describedby') === 'searchHint', 'подсказка поиска говорит о «кв 45» и «код 45» — видимым текстом (A5)');
+  const premHits = () => visible('#treeContainer .tree-node[data-type="premise"]').map(nodeText);
+  const exactHits = () => Array.from(d.querySelectorAll('#treeContainer .tree-node.search-exact')).map(nodeText);
+  type(search, 'кв 45');
+  assert(premHits().length === 0, '«кв 45»: квартиры 45 в демо нет — 451–454 не подходят: ' + premHits().length);
+  type(search, '45');
+  assert(premHits().length === 18 && !exactHits().length, 'просто «45» — подстрока: 18 помещений, точных нет');
+  type(search, 'кв 451');
+  assert(premHits().join() === 'Квартира 451' && exactHits().join() === 'Квартира 451', '«кв 451» — ровно квартира 451, без 1451 и 4511');
+  type(search, 'квартира 1');
+  assert(premHits().length === 5 && premHits().every(t => /^(Квартира|Flat) 1$/.test(t)), '«квартира 1» — пять квартир с номером 1: ' + premHits().join(', '));
+  type(search, 'пом 1');
+  assert(premHits().length === 7 && premHits().includes('Офис 1') && premHits().includes('Жилое помещение 1'),
+    '«пом 1» — любое помещение с номером 1: ' + premHits().length);
+  type(search, 'код 902');
+  assert(premHits().join() === 'Офис 2', '«код 902» — помещение с кодом вызова 902: ' + premHits().join());
+  type(search, 'код 1');
+  assert(premHits().length === 6 && !premHits().includes('Офис 1'), '«код 1» — коды ровно 1, без 10–19 и 901: ' + premHits().length);
+  type(search, '1');
+  assert(exactHits().length >= 7 && exactHits()[0] === 'Квартира 1' &&
+    !!d.querySelector('#treeContainer .tree-node.search-exact:not(.hidden)'), 'просто «1»: точные совпадения отмечены, первое — «Квартира 1»: ' + exactHits().length);
+  type(search, '');
+  assert(!d.querySelector('#treeContainer .search-exact'), 'очистка поиска снимает отметки');
+
+  console.log('— автоописания нет, есть «Примечание» —');
+  openByName('house', 'дом 7А');
+  const desc = d.getElementById('cardDesc');
+  assert(desc.value === '' && desc.placeholder === 'Примечание — необязательно' && !/помещени|подъезд/.test(desc.value),
+    'у дома нет автоописания, поле — «Примечание — необязательно»');
+  change(desc, 'Ключи от щитовой — у консьержа');
+  openByName('house', 'дом 7Б');
+  openByName('house', 'дом 7А');
+  assert(desc.value === 'Ключи от щитовой — у консьержа' && tip(liByName('house', 'дом 7А')).includes('Ключи от щитовой'),
+    'примечание сохраняется и видно в подсказке строки дерева');
+  change(desc, '   ');
+  assert(desc.value === '' && !tip(liByName('house', 'дом 7А')).includes('Ключи'), 'пустое примечание удаляется');
+
+  console.log('— роли: «Смотреть как» в меню «Демо» —');
+  click(d.getElementById('demoBtn'), 'Демо');
+  const roleItems = Array.from(d.querySelectorAll('.node-dropdown.open [role="menuitemradio"]'));
+  assert(d.querySelector('.node-dropdown.open').textContent.includes('Смотреть как') &&
+    roleItems.map(b => b.textContent.replace(/^radio_button_\w+/, '').trim()).join(' | ') ===
+      'Администратор облака | Администратор интегратора, sip.manage | Только просмотр, sip.view' &&
+    roleItems[0].getAttribute('aria-checked') === 'true', 'в меню «Демо» три роли, выбрана «Администратор облака»');
+  assert(d.getElementById('roleBadge').classList.contains('hidden'), 'у администратора облака плашки роли нет');
+  click(d.body, 'закрыть меню');
+
+  service('role-integrator');
+  assert(!d.getElementById('roleBadge').classList.contains('hidden') && d.getElementById('roleBadge').textContent.includes('Интегратор · sip.manage'),
+    'интегратор: плашка роли в шапке');
+  assert(d.getElementById('settingsBtn').style.display === 'none', 'интегратор: кнопки «Настройки» нет');
+  scopeTo('Отрадное');
+  assert(!meta('server') && line('objServer') === 'sip1.axxonnet.test' && line('objSip').includes('меняет администратор облака') &&
+    !meta('customer').disabled, 'интегратор: сервер объекта только для чтения, договор правится');
+  openPanel('Въезд на территорию');
+  const modelsLink = d.querySelector('#cardSections [data-set="models"]');
+  assert(!!modelsLink && modelsLink.getAttribute('aria-disabled') === 'true' && !meta('level').disabled, 'интегратор: панель правится, справочник моделей закрыт');
+  click(modelsLink, 'справочник моделей');
+  assert(cardTitle() !== 'Настройки установки' && lastToast().textContent.includes('Только для администратора облака'),
+    'переход в «Настройки установки» — отказ с объяснением');
+  assert(!d.getElementById('addButton').hasAttribute('aria-disabled'), 'интегратор: «Добавить» доступно');
+
+  service('role-viewer');
+  const badge = d.getElementById('roleBadge');
+  assert(!badge.classList.contains('hidden') && badge.textContent.includes('Только просмотр · sip.view'), 'просмотр: плашка «Только просмотр · sip.view»');
+  assert(!!d.getElementById('roleNote') && line('roleNote').includes('нужно право sip.manage'),
+    'в карточке — «Только просмотр … нужно право sip.manage»');
+  const editable = Array.from(d.querySelectorAll('#cardSections input, #cardSections select, #cardSections textarea'))
+    .filter(el => !el.disabled && !el.matches('.section-search-input'));
+  assert(!editable.length, 'все поля карточки панели недоступны: ' + editable.map(e => e.id || e.className).join(', '));
+  assert(d.getElementById('cardName').readOnly && d.getElementById('cardDesc').readOnly, 'имя и примечание — только чтение');
+  const locked = Array.from(d.querySelectorAll('#cardSections .section-action, #cardSections .readout-btn[data-action]'))
+    .filter(b => b.getAttribute('aria-disabled') === 'true');
+  assert(locked.length > 0 && locked.every(b => b.title === 'Нужно право sip.manage'), 'кнопки изменения недоступны с подсказкой: ' + locked.length);
+  const check = d.querySelector('#cardSections [data-action="check-status"]');
+  assert(!!check && check.getAttribute('aria-disabled') !== 'true', '«Проверить связь» остаётся доступной');
+  click(check, 'проверить связь');
+  assert(!lastToast().textContent.includes('Нужно право'), 'и работает без sip.manage: ' + lastToast().textContent);
+  const panelLevel = meta('level').value;
+  change(meta('level'), '5');
+  assert(lastToast().textContent.includes('Нужно право sip.manage'), 'правка поля без права — отказ: ' + lastToast().textContent);
+  openPanel('Въезд на территорию');
+  assert(meta('level').value === panelLevel, 'значение не изменилось');
+  const addBtn = d.getElementById('addButton');
+  assert(addBtn.getAttribute('aria-disabled') === 'true', '«Добавить» недоступна');
+  click(addBtn, 'добавить');
+  assert(!modalVisible() && lastToast().textContent.includes('Нужно право sip.manage'), 'нажатие «Добавить» объясняет, чего не хватает: ' + modalVisible() + ' ' + lastToast().textContent);
+  const terr = liByName('panel', 'Въезд на территорию');
+  click(terr.querySelector(':scope > .node-content .btn-more'), 'меню панели');
+  const delItem = d.querySelector('.node-dropdown.open [data-action="delete-node"]');
+  assert(!!delItem && delItem.getAttribute('aria-disabled') === 'true', 'в меню узла «Удалить» недоступно');
+  click(delItem, 'удалить');
+  assert(!!liByName('panel', 'Въезд на территорию') && lastToast().textContent.includes('Нужно право sip.manage'), 'и не удаляет');
+  scopeTo('Отрадное');
+  assert(!meta('server') && !!d.getElementById('objServer') && meta('customer').disabled, 'просмотр: карточка объекта только для чтения');
+  click(d.querySelector('#objState a[data-fleet="online"]'), 'на связи');
+  assert(fleetRows() === 9, 'переходы работают: парк «на связи» — 9 панелей');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  change(scopeSelect, 'list');
+  assert(tblRows().length === 7 && cardType() === 'Раздел «Объекты»', 'таблицы работают и в просмотре');
+  type(search, 'код 1021');
+  assert(visible('#treeContainer .tree-node[data-type="premise"]').map(nodeText).join() === 'Квартира 1021', 'поиск работает и в просмотре');
+  type(search, '');
+  peopleTab();
+  openPerson('Иванов Сергей');
+  const memberDel = d.querySelector('#cardSections [data-people="member-delete"]');
+  assert(!!memberDel && memberDel.getAttribute('aria-disabled') === 'true', 'в карточке человека удаление членства недоступно');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  service('service-export');
+  assert(modalVisible(), 'служебная выгрузка доступна в любой роли — это режим демо');
+  cancelModal();
+  service('role-cloud');
+  assert(d.getElementById('roleBadge').classList.contains('hidden') && d.getElementById('settingsBtn').style.display !== 'none' &&
+    !d.getElementById('addButton').hasAttribute('aria-disabled'), 'обратно администратор облака: всё доступно');
+
+  console.log('— выгрузка: пароли скрыты, «Показать пароли» —');
+  let copied = null;
+  Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { copied = t; return Promise.resolve(); } } });
+  service('service-export');
+  const provArea = d.getElementById('provCommands');
+  const showBox = d.getElementById('provShow');
+  const pwOf = (t) => (t.match(/"password":"[^"]*"/g) || []);
+  assert(!!showBox && !showBox.checked && d.querySelector('label[for="provShow"]').textContent.includes('Показать пароли') &&
+    pwOf(provArea.value).every(p => p === '"password":"••••••••"') && provArea.value.includes('# Пароли скрыты'),
+    'по умолчанию пароли скрыты, переключатель «Показать пароли» выключен');
+  click(d.getElementById('provCopy'), 'копировать');
+  await sleep(20);
+  assert(copied && pwOf(copied).length > 0 && pwOf(copied).every(p => p === '"password":"••••••••"') &&
+    lastToast().textContent.includes('пароли скрыты'), 'копия без показа — без паролей');
+  showBox.checked = true;
+  showBox.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert(pwOf(provArea.value).length > 0 && !pwOf(provArea.value).some(p => p.includes('•')) && provArea.value.includes('# Пароли показаны'),
+    '«Показать пароли» открывает их в тексте');
+  click(d.getElementById('provCopy'), 'копировать');
+  await sleep(20);
+  assert(!pwOf(copied).some(p => p.includes('•')) && lastToast().textContent.includes('вместе с паролями'), 'после показа копия — с паролями');
+  cancelModal();
+  service('service-export');
+  assert(!d.getElementById('provShow').checked && d.getElementById('provCommands').value.includes('# Пароли скрыты'),
+    'при новом открытии пароли снова скрыты');
+  cancelModal();
+  delete w.navigator.clipboard;
+
+  console.log('— доступность: кнопки, подписи полей —');
+  const untyped = Array.from(d.querySelectorAll('button')).filter(b => b.getAttribute('type') !== 'button');
+  assert(!untyped.length, 'у всех кнопок type="button": без него ' + untyped.length);
+  scopeTo('Отрадное');
+  const objUnlabeled = Array.from(d.querySelectorAll('#cardSections input, #cardSections select, #cardSections textarea')).filter(el =>
+    !el.getAttribute('aria-label') && !(el.id && d.querySelector('label[for="' + el.id + '"]')) && !el.closest('label'));
+  assert(!objUnlabeled.length, 'у полей карточки объекта есть подпись: без неё ' + objUnlabeled.map(e => e.id || e.className).join(', '));
+
+  // ===== Шаг 6: большой дом — мастер, импорт и экспорт CSV, массовые действия. Демо — после сброса =====
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  // Загрузки файлов: Blob ловится в URL.createObjectURL, имя — в клике по ссылке
+  const downloads = [];
+  w.URL.createObjectURL = (blob) => { downloads.push({ blob: blob, name: '' }); return 'blob:test/' + downloads.length; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = function() { if (downloads.length) downloads[downloads.length - 1].name = this.download; };
+  const lastFile = async () => {
+    const x = downloads[downloads.length - 1];
+    if (!x) return { name: '', text: '', bom: false, lines: [] };
+    const bytes = new Uint8Array(await x.blob.arrayBuffer());
+    const text = await x.blob.text();
+    return { name: x.name, text: text, bom: bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF,
+      lines: text.split('\r\n').filter(Boolean) };
+  };
+  const wzStep = () => { const el = d.getElementById('wzStep'); return el ? Number(el.dataset.step) : -1; };
+  const wzTo = (n) => { for (let i = 0; i < 10 && wzStep() !== n && wzStep() !== -1; i++) click(d.getElementById(wzStep() < n ? 'wzNext' : 'wzBack'), 'шаг ' + n); };
+  const wzNext = () => click(d.getElementById('wzNext'), 'Далее');
+  const wzErr = () => line('wzErr');
+  const wzRows = () => Array.from(d.querySelectorAll('#wzEntrTable tbody tr')).map(tr => Array.from(tr.cells).map(c => c.textContent).join(' | '));
+  const wzCreate = () => d.getElementById('wzCreate');
+  const optionOf = (id, test) => Array.from(d.getElementById(id).options).find(o => test(o.textContent));
+  const ioBtn = (io, tbl) => d.querySelector('#cardSections [data-tbl-io="' + io + '"][data-tbl="' + tbl + '"]');
+  const bulkCount = () => line('bulkCount');
+  const bulkBar = () => d.getElementById('bulkBar');
+  const bulkBtn = (act) => d.querySelector('#bulkBar [data-bulk-act="' + act + '"]');
+  const bulkRes = () => line('bulkResult');
+  const markRow = (tr) => click(tr && tr.querySelector('.row-check'), 'флажок строки');
+  const fleetRow = (name, objName) => Array.from(d.querySelectorAll('#fleetBody tr'))
+    .find(tr => tr.cells[0].textContent.replace(/^doorbell/, '') === name && (!objName || tr.cells[1].textContent === objName)) || null;
+  const tblRow = (name) => tblRows().find(tr => tr.cells[0].textContent.replace(/^[a-z_]+/, '').trim() === name) || null;
+  const impText = (text) => { d.getElementById('impText').value = text; click(d.getElementById('impCheck'), 'Проверить'); };
+  const impCounts = () => line('impCounts');
+  const impStatuses = () => Array.from(d.querySelectorAll('#impTable tbody tr')).map(tr => tr.dataset.status);
+  const impRowText = (i) => { const tr = d.querySelectorAll('#impTable tbody tr')[i]; return tr ? tr.lastElementChild.textContent : ''; };
+
+  console.log('— шаг 6: в шапке «Все объекты», список — пункт меню —');
+  assert(scopeSelect.options[0].textContent === 'Все объекты' && scopeSelect.options[0].value === '' &&
+    scopeSelect.options[1].textContent === 'Все объекты — список' && scopeSelect.options[1].value === 'list' && scopeSelect.value === '',
+    'при всех объектах в шапке «Все объекты», второй пункт — «Все объекты — список»');
+  scopeTo('Отрадное');
+  change(scopeSelect, '');
+  assert(scopeSelect.value === '' && lastToast().textContent.includes('Показаны все объекты') && cardType() !== 'Раздел «Объекты»',
+    '«Все объекты» снимает выбор, список не открывает: ' + cardType());
+  change(scopeSelect, 'list');
+  assert(cardType() === 'Раздел «Объекты»' && scopeSelect.value === '' && scopeSelect.options[scopeSelect.selectedIndex].textContent === 'Все объекты',
+    '«Все объекты — список» открывает список, а в шапке остаётся «Все объекты»');
+
+  console.log('— мастер «Новый дом»: где вызывается, шаги, фокус —');
+  const jurl = liByName('addr', 'Юрловский проезд');
+  click(jurl.querySelector(':scope > .node-content .btn-more'), 'меню');
+  assert(!!d.querySelector('.node-dropdown.open [data-action="add-house-wizard"]') &&
+    d.querySelector('.node-dropdown.open [data-action="add-house-wizard"]').textContent.includes('Новый дом — мастер'),
+    'в меню элемента адреса — «Новый дом — мастер»');
+  click(d.body, 'закрыть меню');
+  openByName('addr', 'Юрловский проезд');
+  assert(!!action('add-house-wizard'), 'в карточке элемента адреса — кнопка мастера');
+  click(d.getElementById('addButton'), 'Добавить');
+  assert(!!d.querySelector('.node-dropdown.open [data-action="add-house-wizard"]'), 'и в «Добавить», когда выбран элемент адреса');
+  click(d.querySelector('.node-dropdown.open [data-action="add-house-wizard"]'), 'мастер');
+  const housesBefore = byType('house');
+  const premisesBefore = byType('premise');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Новый дом — мастер' && line('wzStepTitle') === 'Шаг 1 из 6. Адрес и объект' &&
+    count('#modalBody .wz-steps li') === 6 && d.querySelector('#modalBody .wz-steps li[aria-current="step"]').textContent.includes('Адрес и объект'),
+    'шесть шагов, у каждого номер и название: ' + line('wzStepTitle'));
+  assert(d.activeElement && d.activeElement.id === 'wz-hp-num' && d.getElementById('wzBack').disabled && !!d.getElementById('wzNext'),
+    'фокус на первом поле, «Назад» на первом шаге недоступно');
+  wzNext();
+  assert(wzStep() === 0 && wzErr().includes('Нужно поле «Номер»'), 'без номера дома дальше нельзя: ' + wzErr());
+  type(d.getElementById('wz-hp-num'), '7А');
+  wzNext();
+  assert(wzStep() === 0 && wzErr().includes('уже есть «дом 7А»'), 'имя дома — по правилу окна «Новый дом»: ' + wzErr());
+  type(d.getElementById('wz-hp-num'), '9');
+  wzNext();
+  assert(wzStep() === 1 && line('wzStepTitle') === 'Шаг 2 из 6. Подъезды и этажи' && d.activeElement.id === 'wzEntrances',
+    '«Далее» — шаг 2, фокус на первом поле');
+
+  console.log('— мастер: подъезды, этажи и квартиры — проверки —');
+  const wzSet = (vals) => Object.keys(vals).forEach(id => type(d.getElementById(id), vals[id]));
+  wzSet({ wzEntrances: '0' });
+  wzNext();
+  assert(wzStep() === 1 && wzErr().includes('Подъездов — целое число от 1 до 50'), 'подъездов 0 — ошибка: ' + wzErr());
+  wzSet({ wzEntrances: '3', wzFloorFrom: '1', wzFloorTo: '10', wzEntry: '11' });
+  wzNext();
+  assert(wzErr().includes('Этаж входа — один из этажей подъезда'), 'этаж входа вне этажей — ошибка: ' + wzErr());
+  wzSet({ wzEntry: '1', wzFloorTo: 'десять' });
+  wzNext();
+  assert(wzErr().includes('Этажи «по»') && wzErr().includes('Уровень — целое число'), 'этаж — по правилу окна «Новый этаж»: ' + wzErr());
+  wzSet({ wzFloorTo: '10', wzNoFlat: '1, 12' });
+  wzNext();
+  assert(wzErr().includes('«12» не подходит'), 'этаж без квартир вне подъезда — ошибка: ' + wzErr());
+  wzSet({ wzNoFlat: '1', wzPerFloor: '31' });
+  wzNext();
+  assert(wzErr().includes('от 0 до 30'), 'квартир на этаже больше 30 — ошибка: ' + wzErr());
+  wzSet({ wzEntrances: '50', wzPerFloor: '30' });
+  wzNext();
+  assert(wzStep() === 1 && wzErr().includes('не больше 2000 помещений, а получается 13500'), 'лимит 2000 помещений за раз: ' + wzErr());
+  wzSet({ wzEntrances: '3', wzPerFloor: '4' });
+  change(d.getElementById('wzPerMode'), 'each');
+  assert(count('#modalBody [data-wz-per]') === 3 && d.getElementById('wzPer-2').value === '4' &&
+    d.querySelector('label[for="wzPer-2"]').textContent === 'Подъезд 3', '«Своё в каждом подъезде» — по полю на подъезд');
+  type(d.getElementById('wzPer-2'), '2');
+  wzNext();
+  assert(wzStep() === 2 && line('wzStepTitle') === 'Шаг 3 из 6. Нумерация и коды', 'шаг 3 — нумерация и коды');
+  wzNext();
+  assert(wzStep() === 3 && line('wzStepTitle') === 'Шаг 4 из 6. Нежилые помещения', 'шаг 4 — нежилые');
+  wzSet({ wzCommercial: '2', wzParking: '2001', wzStorage: '10', wzStorageLevel: '-2' });
+  wzNext();
+  assert(wzStep() === 3 && wzErr().includes('Машиномест — целое число от 0 до 2000'), 'машиномест больше лимита — ошибка: ' + wzErr());
+  wzSet({ wzParking: '20' });
+  wzNext();
+  assert(wzStep() === 4 && d.getElementById('wzEntrancePanels').checked && !d.getElementById('wzTerritory').checked &&
+    !!d.querySelector('label[for="wzEntrancePanels"]') && !!d.querySelector('label[for="wzTerritory"]'),
+    'шаг 5: по панели на подъезд — включено, панель территории — нет');
+  wzNext();
+
+  console.log('— мастер: предпросмотр — сколько, номера, коды, панели —');
+  assert(wzStep() === 5 && line('wzStepTitle') === 'Шаг 6 из 6. Предпросмотр' && d.getElementById('wzPreview').getAttribute('aria-live') === 'polite',
+    'шаг 6 — предпросмотр, aria-live');
+  assert(line('wzSummary').includes('в новом объекте «Юрловский проезд, дом 9»') &&
+    line('wzSummary').includes('3 подъезда, этажей в подъезде: 10 (всего во всех подъездах — 30), отдельных уровней: 2 (паркинг, кладовые), 90 квартир, ' +
+      'офис — 6, машиноместо — 20, кладовая — 10; всего 126 помещений; 3 панели'),
+    'сколько чего создастся: ' + line('wzSummary'));
+  assert(wzRows().join(' / ') === 'Подъезд 1 | 36 | 1 … 36 | 1 … 36 / Подъезд 2 | 36 | 37 … 72 | 37 … 72 / Подъезд 3 | 18 | 73 … 90 | 73 … 90',
+    'сквозная нумерация, в подъезде 3 по 2 квартиры: ' + wzRows().join(' / '));
+  assert(line('wzExamples').includes('квартира 1 → 1') && line('wzExamples').includes('квартира 90 → 90'), 'примеры кодов: ' + line('wzExamples'));
+  assert(line('wzPanels').includes('«Дверь: Подъезд 1» — подъезд «Подъезд 1»') && line('wzPanels').includes('«Дверь: Подъезд 3» — подъезд «Подъезд 3»'),
+    'панели на подъезд с зоной «подъезд»: ' + line('wzPanels'));
+  assert(!!d.getElementById('wzNoConflicts') && !wzCreate().disabled && d.activeElement === wzCreate(), 'конфликтов нет — «Создать» доступно и в фокусе');
+  assert(byType('house') === housesBefore && byType('premise') === premisesBefore, 'предпросмотр ничего не создал');
+  wzTo(2);
+  change(d.getElementById('wzNumbering'), 'entrance');
+  wzTo(5);
+  assert(wzRows().join(' / ') === 'Подъезд 1 | 36 | 1-1 … 1-36 | 1 … 36 / Подъезд 2 | 36 | 2-1 … 2-36 | 1 … 36 / Подъезд 3 | 18 | 3-1 … 3-18 | 1 … 18' &&
+    !!d.getElementById('wzNoConflicts'), 'своя нумерация в подъезде: номер «подъезд-квартира», код — по квартире; у каждой двери свой подъезд — конфликтов нет');
+  wzTo(4);
+  d.getElementById('wzTerritory').checked = true;
+  wzTo(5);
+  assert(!!d.getElementById('wzConflicts') && line('wzConflicts').includes('Конфликты кодов вызова: 36') &&
+    line('wzConflicts').includes('панель «Въезд на территорию»: код 1 — «Квартира 1-1»') && wzCreate().disabled &&
+    d.activeElement.id === 'wzBack', 'панель территории на весь дом: коды подъездов совпали — «Создать» недоступно: ' + line('wzConflicts').slice(0, 120));
+  click(wzCreate(), 'Создать при конфликте');
+  assert(modalVisible() && byType('house') === housesBefore, 'нажатие на недоступное «Создать» ничего не создаёт');
+  wzTo(2);
+  change(d.getElementById('wzNumbering'), 'house');
+  change(d.getElementById('wzScheme'), 'prefix');
+  assert(!!d.getElementById('wzPrefix'), 'схема «префикс дома + номер» — появилось поле префикса');
+  wzNext();
+  assert(wzStep() === 2 && wzErr().includes('Префикс дома — от одной до трёх цифр'), 'без префикса дальше нельзя: ' + wzErr());
+  type(d.getElementById('wzPrefix'), '7');
+  wzTo(5);
+  assert(wzRows().join(' / ') === 'Подъезд 1 | 36 | 1 … 36 | 701 … 736 / Подъезд 2 | 36 | 37 … 72 | 737 … 772 / Подъезд 3 | 18 | 73 … 90 | 773 … 790' &&
+    !!d.getElementById('wzNoConflicts') && !wzCreate().disabled, 'префикс 7, номер добит нулями: 1 → 701; конфликтов нет: ' + wzRows().join(' / '));
+  cancelModal();
+  assert(!modalVisible() && byType('house') === housesBefore, 'отмена мастера — дома нет');
+
+  console.log('— мастер: конфликты с домами объекта, кодом консьержа и кодами доступа —');
+  scopeTo('CityBay (Сити Бэй)');
+  click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
+  accessView('posts');
+  click(d.getElementById('addButton'), 'новый пост');
+  type(d.getElementById('cName'), 'Охрана CityBay');
+  d.getElementById('cCode').value = '701';
+  click(d.getElementById('cOk'), 'создать пост');
+  assert(!modalVisible() && cardType() === 'Пост консьержа', 'в CityBay пост консьержа с кодом 701');
+  accessView('keys');
+  change(scopeSelect, '');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
+  assert(line('wzStepTitle') === 'Шаг 1 из 6. Адрес и объект' && d.getElementById('wzObject').value === '', 'мастер открыт заново — черновик чистый');
+  type(d.getElementById('wz-hp-num'), '9');
+  change(d.getElementById('wzObject'), optionOf('wzObject', t => t.includes('«Отрадное»')).value);
+  wzTo(5);
+  assert(line('wzSummary').includes('в объекте «Отрадное»') && line('wzSummary').includes('4 подъезда, этажей в подъезде: 9 (всего во всех подъездах — 36), 144 квартиры') &&
+    line('wzSummary').includes('4 панели'), 'по умолчанию: 4 подъезда × 9 этажей × 4 квартиры: ' + line('wzSummary'));
+  assert(line('wzConflicts').includes('Конфликты кодов вызова: 46') &&
+    line('wzConflicts').includes('панель «Въезд на территорию»: код 111 — «Квартира 111» (Юрловский проезд, дом 7А), «Квартира 111» (Юрловский проезд, дом 9)') &&
+    line('wzConflicts').includes('и ещё 38') && wzCreate().disabled,
+    'на въезде объекта коды совпали с домами 7А и 7Б (30 + 16) — «Создать» недоступно: ' + line('wzConflicts').slice(0, 60));
+  assert(line('wzPanels').includes('«Дверь: Подъезд 1 (дом 9)»'), 'в объекте с другими домами к имени панели — имя дома: ' + line('wzPanels'));
+  wzTo(2);
+  type(d.getElementById('wzStart'), '7500');
+  wzTo(5);
+  assert(!!d.getElementById('wzNoConflicts') && line('wzWarnings').includes('код доступа 7531') && line('wzWarnings').includes('создать можно') &&
+    !wzCreate().disabled, 'код вызова совпал с кодом доступа — только предупреждение: ' + line('wzWarnings'));
+  wzTo(0);
+  change(d.getElementById('wzObject'), optionOf('wzObject', t => t.includes('CityBay')).value);
+  wzTo(2);
+  type(d.getElementById('wzStart'), '700');
+  wzTo(5);
+  assert(line('wzConflicts').includes('код 701 у «Квартира 701» (Юрловский проезд, дом 9) — это код вызова консьержа «Охрана CityBay»') &&
+    wzCreate().disabled, 'код квартиры совпал с кодом консьержа — «Создать» недоступно');
+  wzTo(0);
+  change(d.getElementById('wzObject'), optionOf('wzObject', t => t.includes('«Отрадное»')).value);
+  wzTo(2);
+  type(d.getElementById('wzStart'), '1');
+  change(d.getElementById('wzScheme'), 'prefix');
+  type(d.getElementById('wzPrefix'), '7');
+  wzTo(5);
+  assert(!!d.getElementById('wzNoConflicts') && !wzCreate().disabled && wzRows()[3] === 'Подъезд 4 | 36 | 109 … 144 | 7109 … 7144',
+    'префикс 7 развёл коды с домами 7А и 7Б: ' + wzRows()[3]);
+
+  console.log('— мастер: «Создать» — одним действием, итог со ссылками —');
+  menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
+  type(d.getElementById('wz-hp-num'), '9');
+  change(d.getElementById('wzObject'), optionOf('wzObject', t => t.includes('«Отрадное»')).value);
+  wzTo(2);
+  change(d.getElementById('wzScheme'), 'prefix');
+  type(d.getElementById('wzPrefix'), '7');
+  wzTo(5);
+  click(wzCreate(), 'Создать');
+  assert(line('wzDone').includes('Создано: дом «Юрловский проезд, дом 9» в объекте «Отрадное», 4 подъезда, этажей в подъезде: 9 (всего во всех подъездах — 36), 144 помещения, 4 панели (SIP-номера ') &&
+    line('wzDone').includes('нужно записать: новая панель'), 'итог «создано: …»: ' + line('wzDone'));
+  assert(!!d.getElementById('wzOpenHouse') && !!d.getElementById('wzOpenTable') && d.activeElement.id === 'wzOpenHouse' &&
+    byType('house') === housesBefore + 1, 'в итоге — ссылки на дом и на таблицу помещений дома');
+  click(d.getElementById('wzOpenTable'), 'таблица помещений дома');
+  assert(!modalVisible() && cardType() === 'Помещения' && tblCount() === '(144 из 389)' && d.getElementById('tblSearch').value === 'Юрловский проезд, дом 9 ›' &&
+    scopedName() === 'Отрадное', 'таблица помещений дома: 144 из 389 в «Отрадном»: ' + tblCount());
+  assert(tblRows()[0].cells[3].textContent === '7001', 'код по схеме: квартира 1 → 7001: ' + tblRows()[0].cells[3].textContent);
+  openFleet();
+  assert(fleetRows() === 14 && [1, 2, 3, 4].every(e => fleetNames().includes('Дверь: Подъезд ' + e + ' (дом 9)')),
+    'в парке «Отрадного» 14 панелей: было 10, четыре новые — по одной на подъезд: ' + fleetRows());
+  openPanel('Дверь: Подъезд 1 (дом 9)');
+  assert(line('writeLine').includes('нужно записать: новая панель') && /^\d+$/.test(readonlySip()) && meta('level').value === '1',
+    'панель подъезда: SIP-номер от сервера, «нужно записать: новая панель», этаж входа: ' + readonlySip());
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Раменки-парк');
+  click(action('add-house-wizard'), 'мастер из объекта');
+  assert(modalVisible() && d.getElementById('wzObject').value !== '' &&
+    d.getElementById('wzObject').options[d.getElementById('wzObject').selectedIndex].textContent.includes('Раменки-парк') &&
+    line('wzStep').includes('Мичуринский проспект'), 'из карточки объекта: объект выбран, дом — там, где стоят его дома');
+  type(d.getElementById('wz-hp-num'), '16');
+  wzNext();
+  wzSet({ wzEntrances: '10', wzFloorFrom: '1', wzFloorTo: '25', wzPerFloor: '8' });
+  wzNext();
+  assert(wzStep() === 2, 'ровно 2000 квартир — можно');
+  wzNext();
+  wzSet({ wzParking: '1' });
+  wzNext();
+  assert(wzStep() === 3 && wzErr().includes('не больше 2000 помещений, а получается 2001'), 'с машиноместом — 2001, больше лимита: ' + wzErr());
+  cancelModal();
+
+  console.log('— экспорт CSV: то, что видно, формат импорта, без секретов —');
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Раменки-парк');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), '');
+  tblFilter('nonliving');
+  click(ioBtn('export', 'premises'), 'экспорт помещений');
+  let f = await lastFile();
+  assert(f.name === 'помещения — Раменки-парк.csv' && f.bom && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код' && f.lines.length === 13,
+    'экспорт помещений: с фильтром «Нежилые» — 12 строк, заголовки как у импорта, UTF-8 с BOM: ' + f.name + ', ' + f.lines.length);
+  assert(f.lines.includes('"дом 14, корп. 2";Подъезд 1;1;1;Офис;901') && f.lines.includes('"дом 14, корп. 2";;-1;115;Машиноместо;115'),
+    'строки: дом, подъезд, этаж-уровень, номер, тип, код; запятая в имени дома — в кавычках: ' + f.lines[1]);
+  assert(lastToast().textContent.includes('Выгружено строк: 12'), 'тост: ' + lastToast().textContent);
+  tblFilter('all');
+  type(d.getElementById('tblSearch'), 'код 901');
+  click(ioBtn('export', 'premises'), 'экспорт с поиском');
+  f = await lastFile();
+  assert(f.lines.length === 2 && f.lines[1].includes(';Офис;901'), 'экспорт учитывает поиск: ' + f.lines.slice(1).join(' / '));
+  type(d.getElementById('tblSearch'), '');
+  click(ioBtn('export', 'premises'), 'экспорт всех помещений');
+  const premisesCsv = (await lastFile()).text;
+  peopleTab();
+  viewRow('residents');
+  type(d.getElementById('tblSearch'), 'office1');
+  click(ioBtn('export', 'residents'), 'экспорт жильцов');
+  f = await lastFile();
+  assert(f.name === 'жильцы — Раменки-парк.csv' && f.lines[0] === 'email;имя;помещение;роль;с;по' && f.lines.length === 2 &&
+    f.lines[1] === 'office1@ramenki-park.ru;;"дом 14, корп. 2 / Офис 1";владелец;;',
+    'экспорт жильцов: членства видимых людей в помещениях объекта: ' + f.lines[1]);
+  type(d.getElementById('tblSearch'), '');
+  click(ioBtn('export', 'residents'), 'экспорт всех жильцов');
+  const residentsCsv = (await lastFile()).text;
+  assert(residentsCsv.split('\r\n').filter(Boolean).length > 30, 'жильцы «Раменки-парк» выгружены целиком: ' + residentsCsv.split('\r\n').filter(Boolean).length);
+  openFleet();
+  click(d.querySelector('.fleet-filter-btn[data-mode="online"]'), 'на связи');
+  click(ioBtn('export', 'fleet'), 'экспорт парка');
+  f = await lastFile();
+  assert(f.name === 'панели — Раменки-парк.csv' && f.lines[0] === 'панель;объект;место;уровень;тип;зона;sip;адрес;модель;вызывает;связь;запись' &&
+    f.lines.length === fleetRows() + 1 && !/парол|логин|password/i.test(f.text), 'экспорт парка: видимые строки, без паролей и логинов: ' + (f.lines.length - 1));
+  click(d.querySelector('.fleet-filter-btn[data-mode="all"]'), 'все');
+  service('service-export');
+  const pw = (/"password":"([^"•]+)"/.exec(d.getElementById('provCommands').value) || [])[1];
+  cancelModal();
+  click(ioBtn('export', 'fleet'), 'экспорт всего парка');
+  f = await lastFile();
+  assert(f.lines.length === fleetRows() + 1 && (!pw || !f.text.includes(pw)), 'и при показанных в выгрузке паролях их в CSV нет');
+
+  console.log('— импорт помещений: шаблон, разделитель, порядок колонок, ошибки —');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  const entrBefore = byType('entrance');
+  click(ioBtn('import', 'premises'), 'импорт помещений');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Импорт помещений из CSV · Раменки-парк' &&
+    d.getElementById('impFile').getAttribute('accept') === '.csv,text/csv' && line('modalBody').includes('Из Excel: Файл → Сохранить как → CSV UTF-8') &&
+    d.activeElement.id === 'impText' && d.getElementById('impOk').disabled && d.getElementById('impErrors').hidden,
+    'окно импорта: файл или текст, строка про Excel, «Импортировать» недоступно');
+  click(d.getElementById('impTemplate'), 'шаблон');
+  f = await lastFile();
+  assert(f.name === 'шаблон — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код' && f.lines.length === 3 &&
+    f.lines[2].includes('-1 Паркинг'), 'шаблон: заголовки и две строки для примера: ' + f.lines.join(' / '));
+  impText('');
+  assert(line('impErr').includes('Файл пустой'), 'пусто — ошибка: ' + line('impErr'));
+  impText('дом;номер;тип\nдом 14, корп. 2;1;Квартира');
+  assert(line('impErr').includes('Нет колонки «этаж»') && d.getElementById('impOk').disabled, 'нет обязательной колонки — ошибка: ' + line('impErr'));
+  const H = '"дом 14, корп. 2"';
+  impText(['номер,тип,дом,этаж,подъезд,код,примечание',
+    '101,Квартира,' + H + ',1,Подъезд 2,5001,',
+    '102,Квартира,' + H + ',1,Подъезд 2,5002,',
+    '33,Квартира,' + H + ',9,Подъезд 1,5003,',
+    '1,Квартира,' + H + ',2,Подъезд 1,1,',
+    '2,Квартира,' + H + ',2,Подъезд 1,77,',
+    '3,Квартира,' + H + ',3,Подъезд 1,3,',
+    '34,Квартира,' + H + ',9,Подъезд 1,5,',
+    '121,Машиноместо,' + H + ',−1,,,',
+    '1,Квартира,дом 99,1,Подъезд 1,9901,',
+    '35,Квартира,' + H + ',пятый,Подъезд 1,35,',
+    '36,Дворец,' + H + ',9,Подъезд 1,36,',
+    '33,Квартира,' + H + ',9,Подъезд 1,5004,',
+    '37,Квартира,' + H + ',9,Подъезд 1,1234567,'].join('\r\n'));
+  assert(line('impPreview').includes('Разделитель «,», строк: 13'), 'разделитель «,» определён сам, порядок колонок — по заголовкам, лишняя колонка не мешает');
+  assert(impStatuses().join() === 'add,add,add,same,update,error,error,add,error,error,error,error,error',
+    'статусы строк: ' + impStatuses().join());
+  assert(impCounts().includes('добавится: 4') && impCounts().includes('обновится: 1') && impCounts().includes('без изменений: 1') &&
+    impCounts().includes('ошибок: 7') && impCounts().includes('будет создано подъездов: 1, этажей: 1'), 'счётчики: ' + impCounts());
+  assert(impRowText(0).includes('будет создан подъезд «Подъезд 2»'), 'новый подъезд — пометка: ' + impRowText(0));
+  assert(impRowText(4).includes('код 2 → 77'), 'смена кода у существующего — «обновится»: ' + impRowText(4));
+  assert(impRowText(5).includes('переносить помещения импортом нельзя'), 'помещение в другом месте — ошибка: ' + impRowText(5));
+  assert(impRowText(6).includes('Код 5 уже у «Квартира 5»'), 'код совпал на той же панели — ошибка по правилу окна: ' + impRowText(6));
+  assert(impRowText(8).includes('неизвестный дом'), 'неизвестный дом: ' + impRowText(8));
+  assert(impRowText(9).includes('Уровень'), 'этаж не уровень: ' + impRowText(9));
+  assert(impRowText(10).includes('тип'), 'неизвестный тип: ' + impRowText(10));
+  assert(impRowText(11).includes('повтор'), 'повтор помещения в файле: ' + impRowText(11));
+  assert(impRowText(12).includes('до шести цифр'), 'код не по формату: ' + impRowText(12));
+  assert(d.getElementById('impOk').textContent === 'Импортировать 5 строк' && !d.getElementById('impOk').disabled && !d.getElementById('impErrors').hidden &&
+    d.getElementById('impPreview').getAttribute('aria-live') === 'polite', 'импортируются только строки без ошибок: ' + d.getElementById('impOk').textContent);
+  click(d.getElementById('impErrors'), 'скачать ошибки');
+  f = await lastFile();
+  assert(f.name === 'ошибки — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код;ошибка' && f.lines.length === 8 &&
+    f.lines[1].endsWith('переносить помещения импортом нельзя"'), 'строки с ошибками скачиваются с колонкой «ошибка»: ' + f.lines[1]);
+  assert(byType('entrance') === entrBefore, 'предпросмотр ничего не создал');
+  click(d.getElementById('impOk'), 'импортировать');
+  assert(line('impDone').includes('Импорт помещений: добавлено 4, обновлено 1, создано подъездов 1 и этажей 1; пропущено строк с ошибками: 7') &&
+    !!d.getElementById('impClose'), 'итог импорта: ' + line('impDone'));
+  click(d.getElementById('impClose'), 'Готово');
+  assert(byType('entrance') === entrBefore + 1 && !!liByName('entrance', 'Подъезд 2', RP), 'подъезд 2 появился в дереве');
+  type(d.getElementById('tblSearch'), 'Машиноместо 121');
+  assert(tblNames().join() === 'Машиноместо 121' && tblRows()[0].cells[1].textContent.endsWith('› Этаж −1'), 'машиноместо 121 — на уровне −1: ' + tblRows()[0].cells[1].textContent);
+  type(d.getElementById('tblSearch'), 'код 77');
+  assert(tblNames().join() === 'Квартира 2', 'код квартиры 2 — 77');
+  type(d.getElementById('tblSearch'), '');
+  click(ioBtn('import', 'premises'), 'импорт файлом');
+  const csvFile = new w.File(['﻿дом;подъезд;этаж;номер;тип;код\r\nдом 14, корп. 2;Подъезд 2;1;103;Квартира;5005\r\n'], 'помещения.csv', { type: 'text/csv' });
+  Object.defineProperty(d.getElementById('impFile'), 'files', { configurable: true, value: [csvFile] });
+  d.getElementById('impFile').dispatchEvent(new w.Event('change', { bubbles: true }));
+  await sleep(50);
+  assert(d.getElementById('impText').value.startsWith('дом;подъезд') && impStatuses().join() === 'add' && line('impPreview').includes('Разделитель «;»'),
+    'файл читается как UTF-8, BOM снят, разделитель «;»: ' + impStatuses().join());
+  type(d.getElementById('impText'), d.getElementById('impText').value + 'x');
+  assert(d.getElementById('impOk').disabled, 'правка текста после проверки — снова «Проверить»');
+  cancelModal();
+
+  console.log('— импорт жильцов: email, помещение, роль, срок —');
+  peopleTab();
+  viewRow('residents');
+  const residentsBefore = tblRows().length;
+  type(d.getElementById('tblSearch'), 'sidorov');
+  const sidorovBefore = Number(tblRows()[0].cells[2].textContent);
+  type(d.getElementById('tblSearch'), '');
+  click(ioBtn('import', 'residents'), 'импорт жильцов');
+  assert(d.getElementById('modalTitle').textContent === 'Импорт членств из CSV · Раменки-парк', 'окно импорта жильцов');
+  impText(['имя;email;помещение;роль;с;по',
+    'Новый Жилец;new1@mail.ru;дом 14, корп. 2 / Квартира 9;владелец;;',
+    ';sidorov@mail.ru;дом 14, корп. 2 / кв 6;арендатор;01.12.2026;31.12.2027',
+    ';ramenki7@mail.ru;дом 14, корп. 2 / Квартира 7;гость;;2027-06-30',
+    ';bad-email;дом 14, корп. 2 / Квартира 8;;;',
+    ';x@mail.ru;дом 14, корп. 2 / Квартира 999;;;',
+    ';y@mail.ru;дом 14, корп. 2 / Квартира 8;царь;;',
+    ';z@mail.ru;дом 14, корп. 2 / Квартира 8;гость;2027-01-01;2026-12-01',
+    'Новый Жилец;NEW1@mail.ru;дом 14, корп. 2 / код 9;член семьи;;',
+    ';old@mail.ru;дом 14, корп. 2 / Квартира 8;гость;2026-01-01;2026-02-01'].join('\n'));
+  assert(impStatuses().join() === 'add,add,update,error,error,error,error,error,error', 'статусы: ' + impStatuses().join());
+  assert(impRowText(0).includes('новый человек — приглашение на email'), 'новый email — приглашение: ' + impRowText(0));
+  assert(impRowText(1).includes('человек уже есть — ему добавится помещение'), 'email уже есть — тот же человек: ' + impRowText(1));
+  assert(impRowText(3).includes('email'), 'email не по формату: ' + impRowText(3));
+  assert(impRowText(4).includes('нет помещения') || impRowText(4).includes('не найдено'), 'помещения нет: ' + impRowText(4));
+  assert(impRowText(5).includes('роль'), 'роль не из списка: ' + impRowText(5));
+  assert(impRowText(6).includes('Дата окончания раньше даты начала'), 'срок — по правилу окна членства: ' + impRowText(6));
+  assert(impRowText(7).includes('повторное членство'), 'та же пара email и помещение в файле — повторное членство: ' + impRowText(7));
+  assert(impRowText(8).includes('Срок уже истёк'), 'новое членство с истёкшим сроком — ошибка: ' + impRowText(8));
+  click(d.getElementById('impErrors'), 'скачать ошибки');
+  f = await lastFile();
+  assert(f.name === 'ошибки — жильцы.csv' && f.lines[0] === 'email;имя;помещение;роль;с;по;ошибка' && f.lines.length === 7, 'ошибки жильцов скачиваются: ' + f.lines.length);
+  click(d.getElementById('impOk'), 'импортировать');
+  assert(line('impDone').includes('Импорт жильцов: добавлено членств 2, обновлено 1; пропущено строк с ошибками: 6'), 'итог: ' + line('impDone'));
+  click(d.getElementById('impClose'), 'Готово');
+  assert(tblRows().length === residentsBefore + 1, 'новый человек в таблице жильцов, Сидоров — тот же: ' + tblRows().length);
+  type(d.getElementById('tblSearch'), 'sidorov');
+  assert(Number(tblRows()[0].cells[2].textContent) === sidorovBefore + 1 && tblRows()[0].cells[3].textContent.includes('Арендатор'),
+    'у Сидорова — ещё одно помещение объекта, арендатор: ' + sidorovBefore + ' → ' + tblRows()[0].cells[2].textContent);
+  type(d.getElementById('tblSearch'), '');
+
+  console.log('— экспорт → импорт: без изменений —');
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Раменки-парк');
+  viewRow('premises');
+  click(ioBtn('import', 'premises'), 'импорт');
+  impText(premisesCsv);
+  assert(impCounts().includes('добавится: 0') && impCounts().includes('обновится: 0') && impCounts().includes('без изменений: 44') &&
+    impCounts().includes('ошибок: 0') && d.getElementById('impOk').disabled, 'выгруженные помещения загружаются обратно без изменений: ' + impCounts());
+  cancelModal();
+  peopleTab();
+  viewRow('residents');
+  click(ioBtn('import', 'residents'), 'импорт');
+  impText(residentsCsv);
+  const sameRes = residentsCsv.split('\r\n').filter(Boolean).length - 1;
+  assert(impCounts().includes('добавится: 0') && impCounts().includes('обновится: 0') && impCounts().includes('без изменений: ' + sameRes) &&
+    impCounts().includes('ошибок: 0'), 'выгруженные жильцы — тоже: ' + impCounts());
+  cancelModal();
+
+  console.log('— массовые действия в парке: флажки, «выбрать все видимые», панель —');
+  change(scopeSelect, '');
+  openFleet();
+  const total = fleetRows();
+  const firstCheck = d.querySelector('#fleetBody tr .row-check');
+  assert(count('#fleetBody tr .row-check') === total && firstCheck.getAttribute('aria-label').startsWith('Отметить: ' + fleetNames()[0] + ', ') &&
+    !!d.querySelector('#cardSections .bulk-all[aria-label="Отметить все видимые строки"]') && bulkBar().hidden,
+    'флажок в каждой строке с подписью, «отметить все видимые» в шапке, панели действий нет');
+  const cardBefore = cardType();
+  markRow(fleetRow('Дверь: Подъезд 1', 'Отрадное'));
+  assert(cardType() === cardBefore && !bulkBar().hidden && bulkCount() === 'Отмечено: 1' &&
+    Array.from(d.querySelectorAll('#bulkBar [data-bulk-act]')).map(b => b.textContent.replace(/^[a-z_]+/, '')).join(' | ') ===
+      'Проверить связь | Записать в панели | Заблокировать | Разблокировать | Сменить зону | Снять отметки',
+    'флажок не открывает панель; панель действий с числом отмеченных');
+  click(d.querySelector('#cardSections .bulk-all'), 'все видимые');
+  assert(bulkCount() === 'Отмечено: ' + total && d.querySelector('#cardSections .bulk-all').checked, 'отмечены все видимые: ' + bulkCount());
+  type(d.getElementById('fleetSearch'), 'Раменки');
+  assert(bulkCount().includes('не видно с этим фильтром'), 'отметки держатся при смене фильтра: ' + bulkCount());
+  const rpShown = fleetRows();
+  click(d.querySelector('#cardSections .bulk-all'), 'снять видимые');
+  type(d.getElementById('fleetSearch'), '');
+  assert(bulkCount() === 'Отмечено: ' + (total - rpShown), 'снятие «все видимые» снимает только видимые: ' + bulkCount());
+  click(bulkBtn('clear'), 'снять отметки');
+  assert(bulkBar().hidden && !d.querySelector('#fleetBody .row-check:checked'), '«Снять отметки» — панель скрылась');
+
+  console.log('— парк: заблокировать, разблокировать, проверить, записать —');
+  markRow(fleetRow('Дверь: Подъезд 1', 'Отрадное'));
+  markRow(fleetRow('Дверь: Подъезд 2', 'Отрадное'));
+  click(bulkBtn('block'), 'заблокировать');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Заблокировать 2 панели?' &&
+    d.getElementById('confirmText').textContent.includes('«Дверь: Подъезд 1», «Дверь: Подъезд 2»'), 'подтверждение с числом: ' + d.getElementById('modalTitle').textContent);
+  cancelModal();
+  assert(!fleetRow('Дверь: Подъезд 1', 'Отрадное').textContent.includes('заблок'), 'отмена — ничего не заблокировано');
+  click(bulkBtn('block'), 'заблокировать');
+  confirmOk();
+  assert(bulkRes() === 'Заблокировать: сделано 2', 'итог: ' + bulkRes());
+  markRow(fleetRow('Дверь: Подъезд 3', 'Отрадное'));
+  click(bulkBtn('block'), 'ещё раз');
+  assert(d.getElementById('modalTitle').textContent === 'Заблокировать 1 панель?' && d.getElementById('confirmText').textContent.includes('Пропустим 2'),
+    'уже заблокированные пропускаются: ' + d.getElementById('confirmText').textContent);
+  confirmOk();
+  assert(bulkRes() === 'Заблокировать: сделано 1, пропущено 2: уже заблокирована — «Дверь: Подъезд 1», «Дверь: Подъезд 2»', 'итог: ' + bulkRes());
+  openPanel('Дверь: Подъезд 3', 'Отрадное');
+  assert(statValue('Блокировка') === 'Заблокирована' || sections().includes('заблокирована'), 'панель заблокирована той же функцией, что в карточке');
+  openFleet();
+  click(bulkBtn('unblock'), 'разблокировать');
+  confirmOk();
+  assert(bulkRes() === 'Разблокировать: сделано 3', 'разблокировка: ' + bulkRes());
+  click(bulkBtn('clear'), 'снять');
+  markRow(fleetRow('Калитка подземного въезда'));
+  markRow(fleetRow('Тамбурная дверь 5-го этажа'));
+  markRow(fleetRow('Въезд на территорию', 'Раменки-парк'));
+  click(bulkBtn('check'), 'проверить связь');
+  assert(bulkRes() === 'Проверить связь: проверено 3, связь есть у 1, нет у 2: панель не отвечает — «Калитка подземного въезда»; ' +
+    'не задан адрес панели — облаку некуда обратиться — «Тамбурная дверь 5-го этажа»',
+    'проверка связи: ' + bulkRes());
+  click(bulkBtn('write'), 'записать');
+  assert(bulkRes() === 'Записываем 3 панели…', 'запись идёт: ' + bulkRes());
+  await sleep(900);
+  assert(bulkRes() === 'Записать в панели: сделано 1, пропущено 2: панель не отвечает — «Калитка подземного въезда»; ' +
+    'не задан адрес панели — облаку некуда обратиться — «Тамбурная дверь 5-го этажа»', 'итог записи — с причинами, как у одиночной: ' + bulkRes());
+  click(bulkBtn('clear'), 'снять');
+
+  console.log('— парк: сменить зону — предпросмотр «было → станет» —');
+  markRow(fleetRow('Въезд на территорию', 'Отрадное'));
+  markRow(fleetRow('Дверь: Подъезд 1', 'Отрадное'));
+  click(bulkBtn('zone'), 'сменить зону');
+  const bzRows = () => Array.from(d.querySelectorAll('#bzTable tbody tr')).map(tr => Array.from(tr.cells).map(c => c.textContent).join(' | '));
+  assert(modalVisible() && d.getElementById('bzPreview').getAttribute('aria-live') === 'polite' && d.getElementById('bzOk').disabled &&
+    bzRows().every(r => r.includes('зона уже такая')), 'по месту установки зона у обеих уже такая — менять нечего: ' + bzRows().join(' / '));
+  change(d.getElementById('bzMode'), 'house');
+  assert(bzRows().join(' / ') === 'Въезд на территорию | 245 помещений | — | пропустим панель территории — своего дома у неё нет / ' +
+    'Дверь: Подъезд 1 | 36 помещений | 215 помещений | весь дом «Юрловский проезд, дом 7А»' && d.getElementById('bzOk').textContent === 'Сменить зону у 1 панели',
+    'было N → станет M: ' + bzRows().join(' / '));
+  click(d.getElementById('bzOk'), 'сменить');
+  assert(bulkRes() === 'Сменить зону: сделано 1, пропущено 1: панель территории — своего дома у неё нет — «Въезд на территорию»', 'итог: ' + bulkRes());
+  click(bulkBtn('clear'), 'снять');
+  // В «Новых Химках» въезда нет: подъезды вызывают только свои квартиры, код
+  // 1 может быть в обоих. Зона «весь дом» свела бы их на одной панели
+  scopeTo('Новые Химки');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), 'код 9');
+  click(tblRows()[0], 'Квартира 9');
+  change(meta('callCode'), '1');
+  assert(meta('callCode').value === '1', 'в подъезде 2 код 1 — как у квартиры 1 подъезда 1: разные панели, можно');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), '');
+  openFleet();
+  markRow(fleetRow('Дверь: Подъезд 1 (Молодёжная)'));
+  markRow(fleetRow('Дверь: Подъезд 2 (Молодёжная)'));
+  click(bulkBtn('zone'), 'сменить зону');
+  change(d.getElementById('bzMode'), 'house');
+  assert(bzRows().length === 2 && bzRows().every(r => r.includes('пропустим') && r.includes('совпадут коды вызова: код 1')) && d.getElementById('bzOk').disabled,
+    'зона, где совпадут коды вызова, не меняется — как в карточке: ' + bzRows()[0]);
+  change(d.getElementById('bzMode'), 'none');
+  assert(bzRows()[0].includes('8 помещений | 0 помещений') && d.getElementById('bzOk').textContent === 'Сменить зону у 2 панелей',
+    '«никого по правилу»: 8 → 0: ' + bzRows()[0]);
+  cancelModal();
+  click(bulkBtn('clear'), 'снять');
+
+  console.log('— помещения: задать коды по схеме, сменить тип —');
+  scopeTo('Раменки-парк');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  tblFilter('nonliving');
+  assert(!!d.querySelector('#cardSections .th-check .bulk-all') && tblRows().every(tr => !!tr.cells[0].querySelector('.row-check')),
+    'в таблице помещений — флажки');
+  click(d.querySelector('#cardSections .bulk-all'), 'все видимые');
+  assert(bulkCount() === 'Отмечено: 12', 'отмечены 12 нежилых: ' + bulkCount());
+  click(bulkBtn('codes'), 'коды по схеме');
+  assert(line('bcCounts').includes('задастся: 0') && line('bcCounts').includes('пропустим: 12') && d.getElementById('bcOk').disabled &&
+    line('bcSkipped').includes('код уже такой') && line('bcSkipped').includes('уже у'), '= номер: у машиномест код уже такой, офисы и кладовые совпали бы с квартирами: ' + line('bcSkipped'));
+  change(d.getElementById('bcScheme'), 'prefix');
+  type(d.getElementById('bcPrefix'), 'ab');
+  assert(line('bcErr').includes('Префикс дома — от одной до трёх цифр') && d.getElementById('bcOk').disabled, 'префикс не цифры — ошибка');
+  type(d.getElementById('bcPrefix'), '9');
+  assert(line('bcCounts').includes('задастся: 12') && d.getElementById('bcOk').textContent === 'Задать коды: 12', 'префикс 9: все 12');
+  click(d.getElementById('bcOk'), 'задать');
+  assert(bulkRes() === 'Задать коды по схеме: сделано 12', 'итог: ' + bulkRes());
+  type(d.getElementById('tblSearch'), 'код 9115');
+  assert(tblNames().join() === 'Машиноместо 115', 'машиноместо 115 — код 9115');
+  type(d.getElementById('tblSearch'), '');
+  click(bulkBtn('clear'), 'снять');
+  markRow(tblRow('Офис 1'));
+  markRow(tblRow('Кладовая 5'));
+  markRow(tblRow('Машиноместо 115'));
+  click(bulkBtn('ptype'), 'сменить тип');
+  change(d.getElementById('btType'), 'flat');
+  click(d.getElementById('btOk'), 'сменить');
+  assert(/^Сменить тип: сделано 1, пропущено 2: /.test(bulkRes()) && bulkRes().includes('«Офис 1»') && bulkRes().includes('«Кладовая 5»'),
+    'номер в доме уникален внутри типа — офис 1 и кладовая 5 пропущены: ' + bulkRes());
+  click(bulkBtn('clear'), 'снять');
+  tblFilter('all');
+  assert(!!tblRow('Квартира 115') && !tblRow('Машиноместо 115'), 'машиноместо 115 стало квартирой 115');
+
+  console.log('— жильцы: продлить срок, удалить членства —');
+  scopeTo('Отрадное');
+  peopleTab();
+  viewRow('residents');
+  type(d.getElementById('tblSearch'), 'Смирнов');
+  markRow(tblRows()[0]);
+  type(d.getElementById('tblSearch'), 'Иванов');
+  markRow(tblRows()[0]);
+  type(d.getElementById('tblSearch'), '');
+  click(bulkBtn('extend'), 'продлить');
+  assert(line('beText').includes('Членств в помещениях объекта «Отрадное»: 3'), 'окно продления: ' + line('beText'));
+  d.getElementById('beUntil').value = '2020-01-01';
+  click(d.getElementById('beOk'), 'продлить');
+  assert(line('beErr').includes('Срок уже истёк'), 'дата в прошлом — ошибка: ' + line('beErr'));
+  d.getElementById('beUntil').value = '2027-12-31';
+  click(d.getElementById('beOk'), 'продлить');
+  assert(bulkRes().startsWith('Продлить срок до 31.12.2027: сделано 1, пропущено 2: бессрочно — «Иванов Сергей · Квартира'), 'итог: ' + bulkRes());
+  click(bulkBtn('unmember'), 'удалить членства');
+  assert(d.getElementById('modalTitle').textContent === 'Удалить 3 членства у 2 человек?' &&
+    d.getElementById('confirmText').textContent.includes('Записи людей и их устройства останутся'), 'подтверждение: ' + d.getElementById('modalTitle').textContent);
+  confirmOk();
+  assert(bulkRes() === 'Удалить членства: сделано 3' && tblCount() === '(245)', 'итог: ' + bulkRes() + ' ' + tblCount());
+  change(scopeSelect, '');
+  peopleTab();
+  assert(!!personRow('Иванов Сергей'), 'человек остался — у него помещения в других объектах');
+
+  console.log('— ключи и коды: таблица и массовая блокировка —');
+  scopeTo('Отрадное');
+  click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
+  accessView('keys');
+  viewRow('keys');
+  const keyHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  assert(cardType() === 'Ключи и коды' && keyHeads.join('|') === 'Владелец|Вид|UID или код|Подпись|Где действует|Срок|Статус' &&
+    tblRows().length === 9 && !d.getElementById('tblBody').textContent.includes('7531'), 'таблица ключей «Отрадного»: 9, коды скрыты: ' + keyHeads.join(', '));
+  click(d.querySelector('#cardSections .bulk-all'), 'все');
+  click(bulkBtn('block-keys'), 'заблокировать');
+  assert(d.getElementById('modalTitle').textContent === 'Заблокировать 8 ключей и кодов?' && d.getElementById('confirmText').textContent.includes('Пропустим 1'),
+    'подтверждение: ' + d.getElementById('modalTitle').textContent);
+  confirmOk();
+  assert(bulkRes() === 'Заблокировать: сделано 8, пропущено 1: уже заблокирован — «Брелок Козлова»', 'итог: ' + bulkRes());
+  click(tblRows()[0], 'строка ключа');
+  assert(/ключ|код/i.test(cardType()), 'строка открывает карточку ключа: ' + cardType());
+
+  console.log('— массовые действия, импорт и мастер: роли —');
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  service('role-viewer');
+  openFleet();
+  assert(d.querySelector('#fleetBody .row-check').disabled && d.querySelector('#cardSections .bulk-all').disabled && bulkBar().hidden,
+    'просмотр: флажки недоступны, панели действий нет');
+  click(ioBtn('export', 'fleet'), 'экспорт в просмотре');
+  assert(lastToast().textContent.includes('Выгружено панелей'), 'просмотр: экспорт доступен');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  assert(ioBtn('import', 'premises').getAttribute('aria-disabled') === 'true', 'просмотр: «Импорт» недоступен');
+  click(ioBtn('import', 'premises'), 'импорт в просмотре');
+  assert(!modalVisible() && lastToast().textContent.includes('Нужно право sip.manage'), 'и объясняет, чего не хватает');
+  click(liByName('addr', 'Юрловский проезд').querySelector(':scope > .node-content .btn-more'), 'меню');
+  const wzItem = d.querySelector('.node-dropdown.open [data-action="add-house-wizard"]');
+  assert(!!wzItem && wzItem.getAttribute('aria-disabled') === 'true', 'просмотр: мастер в меню недоступен');
+  click(wzItem, 'мастер');
+  assert(!modalVisible(), 'и не открывается');
+  service('role-integrator');
+  openFleet();
+  markRow(fleetRow('Дверь: Подъезд 1', 'Отрадное'));
+  assert(!bulkBar().hidden && !bulkBtn('block').hasAttribute('aria-disabled'), 'интегратор: массовые действия доступны');
+  click(bulkBtn('block'), 'заблокировать');
+  confirmOk();
+  assert(bulkRes() === 'Заблокировать: сделано 1', 'интегратор блокирует: ' + bulkRes());
+  service('role-cloud');
+
+  console.log('— доступность: мастер, импорт, флажки —');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
+  const wzUnlabeled = [];
+  for (let s = 0; s < 5; s++) {
+    Array.from(d.querySelectorAll('#modalBody input, #modalBody select')).forEach(el => {
+      if (!(el.id && d.querySelector('label[for="' + el.id + '"]')) && !el.getAttribute('aria-label')) wzUnlabeled.push(el.id || el.className);
+    });
+    if (s === 0) type(d.getElementById('wz-hp-num'), '9');
+    wzNext();
+  }
+  assert(!wzUnlabeled.length && Array.from(d.querySelectorAll('#modalOverlay button')).every(b => b.getAttribute('type') === 'button'),
+    'у полей мастера — label for, у кнопок type="button": без подписи ' + wzUnlabeled.join(', '));
+  cancelModal();
+  viewRow('premises');
+  click(ioBtn('import', 'premises'), 'импорт');
+  assert(Array.from(d.querySelectorAll('#modalBody input, #modalBody textarea')).every(el => d.querySelector('label[for="' + el.id + '"]')),
+    'у полей импорта — label for');
+  cancelModal();
+  assert(tblRows().slice(0, 20).every(tr => /^Отметить: /.test(tr.querySelector('.row-check').getAttribute('aria-label'))) &&
+    d.getElementById('bulkResult').getAttribute('aria-live') === 'polite' && d.getElementById('bulkBar').getAttribute('role') === 'group',
+    'флажки с aria-label, итог массового действия — aria-live, панель — role="group"');
+
+  // ===== Шаг 7: опасная логика и доступность. Демо — после сброса =====
+  {
+  console.log('— шаг 7: сброс очищает поиск, фильтры и отметки таблиц —');
+  openFleet();
+  click(d.querySelector('.fleet-filter-btn[data-mode="online"]'), 'filter online');
+  type(d.getElementById('fleetSearch'), 'въезд');
+  markRow(fleetRow('Въезд на территорию', 'Отрадное'));
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), 'кв 5');
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  click(d.querySelector('.tree-tab[data-tab="equip"]'), 'lens equip');
+  click(d.querySelector('#treeContainer .tree-view-row'), 'таблица парка');
+  assert(d.getElementById('fleetSearch').value === '' && d.querySelector('.fleet-filter-btn.active').dataset.mode === 'all' &&
+    fleetRows() === 26 && !d.querySelector('.row-check:checked') && d.getElementById('bulkBar').hidden,
+    'после сброса в парке нет поиска, фильтра и отметок: ' + fleetRows());
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  viewRow('premises');
+  assert(d.getElementById('tblSearch').value === '' && tblRows().length > 100, 'и в таблице помещений поиск пуст');
+
+  console.log('— шаг 7: имя страны только для чтения —');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  openByName('country', 'Россия');
+  assert(d.getElementById('cardName').classList.contains('hidden') && line('cardStaticName') === 'Россия' &&
+    line('cardSub').includes('задаёт профиль RU'), 'имя страны не правится в карточке, сказано почему: ' + line('cardSub'));
+
+  console.log('— шаг 7: удаление дома — состав, ввод названия, зона панели не расширяется (6.1, 6.2) —');
+  openPanel('Въезд на территорию', 'Отрадное');
+  change(meta('zoneId'), Array.from(meta('zoneId').options).find(o => o.textContent.includes('7Б')).value);
+  click(d.getElementById('zOk'), 'зона — дом 7Б');
+  assert(statValue('Кого вызывает') === '30', 'въезд вызывает только дом 7Б: ' + statValue('Кого вызывает'));
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  const h7b = liByName('house', 'дом 7Б');
+  menu(h7b, 'delete-node');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Удалить дом «Юрловский проезд, дом 7Б»?',
+    'окно удаления дома: ' + d.getElementById('modalTitle').textContent);
+  assert(['1 дом', '30 помещений', 'членств'].every(t => line('delList').includes(t)) && /SIP-учёт/.test(line('delList')),
+    'состав: дом, подъезды, этажи, помещения, членства, SIP-учётки: ' + line('delList'));
+  assert(line('delZones').includes('«Въезд на территорию»') && line('delZones').includes('станет «никого по правилу»'),
+    'затронутая панель территории перечислена — её зона станет «никого»: ' + line('delZones'));
+  assert(line('delContracts').includes('«Отрадное» (договор Д-2026/114) — уйдёт 1 дом'), 'объект с договором назван: ' + line('delContracts'));
+  const delOk = () => d.getElementById('delOk');
+  assert(delOk().disabled && d.querySelector('label[for="delConfirm"]').textContent.includes('«дом 7Б»'), '«Удалить» недоступна, пока не введено название');
+  type(d.getElementById('delConfirm'), 'дом 7');
+  assert(delOk().disabled, 'неполное название — всё ещё недоступна');
+  type(d.getElementById('delConfirm'), ' ДОМ 7б ');
+  assert(!delOk().disabled, 'название введено (регистр и пробелы не важны) — «Удалить» доступна');
+  click(delOk(), 'удалить');
+  assert(pending() > 0 && undoToast() && undoToast().textContent === 'Отменить', 'после подтверждения — отсчёт и «Отменить» в тосте');
+  click(undoToast(), 'отменить');
+  assert(pending() === 0 && !!liByName('house', 'дом 7Б') && lastToast().textContent.includes('ничего не отправлено'), '«Отменить» — дом на месте');
+  menu(liByName('house', 'дом 7Б'), 'delete-node');
+  confirmDelete('дом 7Б');
+  await sleep(6800);
+  assert(!liByName('house', 'дом 7Б'), 'дом удалён после отсчёта');
+  openPanel('Въезд на территорию', 'Отрадное');
+  assert(meta('zoneId').value === '' && statValue('Кого вызывает') === '0',
+    'зона въезда стала «никого», а не весь объект (раньше — 215 помещений): ' + statValue('Кого вызывает'));
+
+  console.log('— шаг 7: фильтр «Никого не вызывают» в парке —');
+  openFleet();
+  const silentStat = statValue('Никого не вызывают');
+  click(d.querySelector('.fleet-filter-btn[data-mode="silent"]'), 'никого не вызывают');
+  assert(String(fleetRows()) === silentStat && fleetRows() >= 1 && !!fleetRow('Въезд на территорию', 'Отрадное'),
+    'фильтр показывает ровно те панели, что в счётчике «Никого не вызывают»: ' + fleetRows() + ' / ' + silentStat);
+  click(d.querySelector('.fleet-filter-btn[data-mode="all"]'), 'все');
+
+  console.log('— шаг 7: массовое удаление — «Выбрать всё» требует слова «удалить» —');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  click(d.getElementById('masterCheckbox'), 'выбрать всё');
+  click(d.getElementById('deleteSelectedBtn'), 'удалить выбранное');
+  assert(modalVisible() && /^Удалить \d+ узл/.test(d.getElementById('modalTitle').textContent) &&
+    d.querySelector('label[for="delConfirm"]').textContent.includes('слово «удалить»'), 'массовое удаление — ввод слова «удалить»');
+  assert(['Отрадное', 'Раменки-парк', 'CityBay'].every(t => line('delContracts').includes(t)) && line('delContracts').includes('закроется'),
+    'перечислены объекты с договорами, которые закроются: ' + line('delContracts'));
+  type(d.getElementById('delConfirm'), 'удали');
+  assert(d.getElementById('delOk').disabled, 'не то слово — нельзя');
+  type(d.getElementById('delConfirm'), 'УДАЛИТЬ');
+  assert(!d.getElementById('delOk').disabled, 'слово введено — можно');
+  cancelModal();
+  assert(pending() === 0 && byType('house') === 8, '«Выбрать всё» + «Удалить» без подтверждения ничего не ставит в очередь');
+  click(d.getElementById('masterCheckbox'), 'снять всё');
+
+  console.log('— шаг 7: смена зоны одной панели — конфликт кодов запрещает (6.3) —');
+  scopeTo('Новые Химки');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), 'код 9');
+  click(tblRows()[0], 'Квартира 9');
+  change(meta('callCode'), '1');
+  openPanel('Дверь: Подъезд 2 (Молодёжная)');
+  change(meta('zoneId'), Array.from(meta('zoneId').options).find(o => o.textContent.startsWith('Дом:')).value);
+  assert(modalVisible() && line('zErr').includes('совпадут коды вызова: код 1') && d.getElementById('zOk').disabled && line('zCount').includes('зона не изменится'),
+    'в новой зоне совпадут коды — смена запрещена, сказано почему: ' + line('zErr'));
+  cancelModal();
+  assert(meta('zoneId').selectedOptions[0].textContent.startsWith('Подъезд'), 'зона осталась прежней');
+
+  console.log('— шаг 7: код вызова стёрт — подтверждение и плашка (6.7) —');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Новые Химки');
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), 'код 1');
+  click(tblRows().find(tr => tr.cells[0].textContent.includes('Квартира 9')), 'Квартира 9');
+  assert(!d.getElementById('noCodeAlert'), 'с кодом плашки нет');
+  change(meta('callCode'), '');
+  assert(modalVisible() && line('confirmText').includes('больше не вызвать'), 'стирание кода у вызываемого помещения — с подтверждением: ' + line('confirmText'));
+  cancelModal();
+  assert(meta('callCode').value === '1' && !d.getElementById('noCodeAlert'), 'отказ — код на месте');
+  change(meta('callCode'), '');
+  confirmOk();
+  assert(meta('callCode').value === '' && line('noCodeAlert').includes('Нет кода вызова — с клавиатуры панели это помещение не вызвать') &&
+    line('noCodeAlert').includes('задайте код'), 'код стёрт — плашка «нет кода»: ' + line('noCodeAlert'));
+  change(meta('callCode'), '9');
+  assert(!d.getElementById('noCodeAlert'), 'код задан — плашки нет');
+
+  console.log('— шаг 7: «Панель у двери» — и без панели —');
+  assert(!!d.getElementById('doorPanelSec') && line('doorPanelSec').includes('Своей панели у двери нет') && !!d.getElementById('addDoorPanelBtn'),
+    'блок «Панель у двери» виден и без панели, с кнопкой');
+  const flatName = cardTitle();
+  click(d.getElementById('addDoorPanelBtn'), 'добавить панель у двери');
+  assert(modalVisible() && d.getElementById('pPlace').selectedOptions[0].textContent.includes(flatName + ' (у двери)'),
+    'окно новой панели — у двери этого помещения: ' + d.getElementById('pPlace').selectedOptions[0].textContent);
+  cancelModal();
+
+  console.log('— шаг 7: смена сервера — отдельная операция администратора облака (6.4) —');
+  scopeTo('Отрадное');
+  assert(!meta('server') && !!d.getElementById('opsServerBtn'), 'сервер только для чтения, «Сменить сервер…» в «Операциях»');
+  const opsBtn = d.getElementById('opsServerBtn');
+  opsBtn.focus();
+  click(opsBtn, 'Сменить сервер…');
+  assert(line('svPlan').includes('Переедут 226 SIP-учёток: 7 панелей') && line('svPlan').includes('станут «нужно записать: сервер»') &&
+    line('svPlan').includes('звонки на объект') && d.getElementById('svOk').disabled, 'предпросмотр: сколько учёток переедет, запись панелей, перерыв в звонках: ' + line('svPlan'));
+  type(d.getElementById('svConfirm'), 'Отрадное');
+  click(d.getElementById('svOk'), 'перенести');
+  assert(line('objServer') === 'sip2.axxonnet.test', 'объект перенесён: ' + line('objServer'));
+  click(d.querySelector('#objState a[data-fleet="write"]'), 'требуют записи');
+  assert(fleetRows() === 7 && fleetCells(10).every(c => c === 'нужно записать'), 'все 7 панелей (дом 7Б удалён выше) объекта — «нужно записать»: ' + fleetRows());
+  click(d.querySelector('#fleetBody tr'), 'панель');
+  assert(line('writeLine').includes('сервер'), 'в карточке панели — «нужно записать: сервер»: ' + line('writeLine'));
+  scopeTo('Отрадное');
+  changeServer('sip1.axxonnet.test', 'Отрадное');
+  service('role-integrator');
+  scopeTo('Отрадное');
+  assert(!d.getElementById('opsServerBtn') && !d.querySelector('[data-action="change-server"]'), 'интегратору смена сервера недоступна');
+  service('role-cloud');
+
+  console.log('— шаг 7: объединение — явный выбор договора, конфликты ключей, без отмены (6.6) —');
+  scopeTo('Раменки-парк');
+  accessTab();
+  click(d.getElementById('addButton'), 'выдать ключ');
+  change(d.getElementById('kHolderType'), 'service');
+  type(d.getElementById('kService'), 'охрана');
+  type(d.getElementById('kValue'), '045A3B92E16F80');
+  click(d.getElementById('kOk'), 'выдать');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  scopeTo('Отрадное');
+  click(action('merge'), 'объединить');
+  pickOption('mTarget', t => t.startsWith('Раменки-парк'));
+  assert(d.getElementById('mKeep').value === '' && d.getElementById('mKeep').options[0].textContent.includes('выберите'),
+    'договоры у обоих — чей остаётся, выбирают явно, готового ответа нет');
+  assert(modalText().includes('Отменить объединение нельзя'), 'в окне сказано, что отмены нет');
+  assert(modalErr('mErr').includes('RFID-ключ 045A3B92E16F80 есть в обоих объектах') && d.getElementById('mOk').disabled,
+    'один и тот же RFID-ключ в обоих объектах — объединение запрещено: ' + modalErr('mErr'));
+  cancelModal();
+
+  console.log('— шаг 7: дерево с клавиатуры —');
+  service('service-reset');
+  click(d.getElementById('resetOk'), 'resetOk');
+  const roving = () => Array.from(d.querySelectorAll('#treeContainer [role="treeitem"][tabindex="0"]'));
+  const ru = liByName('country', 'Россия');
+  assert(roving().length === 1 && roving()[0] === ru && ru.getAttribute('aria-selected') === 'true' && ru.getAttribute('aria-level') === '1' &&
+    ru.getAttribute('aria-expanded') === 'true', 'в порядке табуляции один узел — выбранный, с aria-selected, aria-level, aria-expanded');
+  assert(ru.querySelector('.btn-more').getAttribute('tabindex') === '0' &&
+    Array.from(d.querySelectorAll('#treeContainer .btn-more[tabindex="0"]')).length === 1, 'кнопка «Действия» в Tab — только у этого узла');
+  ru.focus();
+  press(ru, 'ArrowDown');
+  const msk = liByName('addr', 'Москва');
+  assert(d.activeElement === msk && roving()[0] === msk && msk.getAttribute('aria-level') === '2', '↓ — следующий видимый узел, tabindex за ним');
+  assert(msk.getAttribute('aria-expanded') === 'false', 'Москва свёрнута');
+  press(msk, 'ArrowRight');
+  assert(msk.getAttribute('aria-expanded') === 'true' && d.activeElement === msk, '→ раскрывает');
+  press(msk, 'ArrowRight');
+  assert(d.activeElement !== msk && d.activeElement.parentElement.closest('[role="treeitem"]') === msk, '→ ещё раз — к первому ребёнку');
+  press(d.activeElement, 'ArrowLeft');
+  assert(d.activeElement === msk, '← — к родителю');
+  press(msk, 'ArrowLeft');
+  assert(msk.getAttribute('aria-expanded') === 'false', '← на раскрытом — сворачивает');
+  press(msk, 'End');
+  const items = Array.from(d.querySelectorAll('#treeContainer [role="treeitem"]'));
+  assert(nodeText(d.activeElement) === 'Greater London', 'End — последний видимый: ' + nodeText(d.activeElement));
+  press(d.activeElement, 'Home');
+  assert(d.activeElement === items[0] && d.activeElement.dataset.view === 'premises', 'Home — первый (строка таблицы помещений)');
+  press(d.activeElement, 'ArrowDown');
+  press(d.activeElement, 'ArrowDown');
+  press(d.activeElement, 'Enter');
+  assert(cardTitle() === 'Москва' && d.activeElement === msk, 'Enter — открывает карточку, фокус остаётся на узле');
+  press(msk, ' ');
+  assert(msk.classList.contains('selected') && line('selectionCount').includes('Выбрано'), 'пробел — отмечает флажок');
+  press(msk, ' ');
+  assert(!msk.classList.contains('selected'), 'пробел ещё раз — снимает');
+  press(msk, 'F10', { shiftKey: true });
+  assert(!!d.querySelector('.node-dropdown.open') && d.activeElement.classList.contains('node-dropdown-item') &&
+    d.querySelector('.node-dropdown.open').getAttribute('role') === 'menu', 'Shift+F10 — меню действий, фокус на первом пункте');
+  press(d.activeElement, 'ArrowDown');
+  press(d.activeElement, 'Escape');
+  assert(!d.querySelector('.node-dropdown.open') && d.activeElement === msk.querySelector('.btn-more'), 'Esc закрывает меню, фокус — на кнопку «Действия»');
+  assert(/\.node-content:focus-within \.node-actions/.test(html) && /@media \(hover: none\)[^}]*\.node-actions \{ opacity: 1; \}/.test(html),
+    'кнопка действий видна при фокусе (:focus-within) и всегда на сенсорном экране');
+
+  console.log('— шаг 7: предложение кода объясняет причину и схему «префикс дома + номер» (6.8) —');
+  scopeTo('Отрадное');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  openByName('floor', 'Этаж 2', inside('дом 7А'));
+  click(action('add-premise'), 'помещение');
+  pickOption('mType', t => t.startsWith('Кладовая'));
+  type(d.getElementById('mNumber'), '112');
+  assert(line('mCodeWhy').includes('Код 112 занят: «Квартира 112» в зоне панели') && line('mCodeWhy').includes('префикс дома') &&
+    d.getElementById('mCode').value === '7112', 'код 112 занят — сказано кем, предложен префикс дома: ' + d.getElementById('mCode').value + ' · ' + line('mCodeWhy'));
+  type(d.getElementById('mNumber'), '123456789012345678901');
+  click(d.getElementById('mOk'), 'создать');
+  assert(modalErr('mErr').includes('не длиннее 20'), 'номер длиннее 20 — та же ошибка в окне: ' + modalErr('mErr'));
+  cancelModal();
+
+  console.log('— шаг 7: фокус в окнах: первое поле, ловушка Tab, Esc, возврат фокуса —');
+  scopeTo('Отрадное');
+  const ops = d.getElementById('opsServerBtn');
+  ops.focus();
+  click(ops, 'Сменить сервер…');
+  const dlg = d.querySelector('#modalOverlay .modal');
+  assert(dlg.getAttribute('aria-labelledby') === 'modalTitle' && dlg.getAttribute('role') === 'dialog' && dlg.getAttribute('aria-modal') === 'true',
+    'окно — role="dialog", aria-modal, aria-labelledby');
+  assert(d.activeElement.classList.contains('combo-trigger') && d.activeElement.previousElementSibling.id === 'svTarget', 'фокус — на первом поле окна');
+  const inModal = () => dlg.contains(d.activeElement);
+  const lastBtn = d.getElementById('svOk');
+  type(d.getElementById('svConfirm'), 'Отрадное');
+  lastBtn.focus();
+  press(lastBtn, 'Tab');
+  assert(d.activeElement === d.getElementById('modalClose'), 'Tab с последней кнопки — на первую (крестик), за окно не уходит');
+  press(d.activeElement, 'Tab', { shiftKey: true });
+  assert(d.activeElement === lastBtn, 'Shift+Tab с первой — на последнюю');
+  d.getElementById('searchInput').focus();
+  assert(inModal(), 'фокус, ушедший за окно, возвращается в окно');
+  press(d.activeElement, 'Escape');
+  await sleep(20);
+  assert(!modalVisible() && d.activeElement === d.getElementById('opsServerBtn'), 'Esc закрыл окно, фокус вернулся на «Сменить сервер…»');
+  // Окно из меню узла: пункт меню исчез — фокус на кнопку «Действия» этого узла
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  const floorLi = liByName('country', 'Россия');
+  const more = floorLi.querySelector(':scope > .node-content .btn-more');
+  more.focus();
+  assert(d.activeElement === more, 'кнопка «Действия» узла в фокусе');
+  click(more, 'меню');
+  click(d.querySelector('.node-dropdown.open [data-action="add-addr"]'), 'новый адрес');
+  assert(modalVisible() && dlg.contains(d.activeElement) && /^(INPUT|BUTTON)$/.test(d.activeElement.tagName), 'окно из меню: фокус на первом поле');
+  cancelModal();
+  await sleep(20);
+  assert(d.activeElement === floorLi.querySelector(':scope > .node-content .btn-more'), 'пункт меню исчез — фокус вернулся на кнопку «Действия» этого узла');
+  // Мастер и импорт — те же правила
+  menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
+  assert(modalVisible() && dlg.contains(d.activeElement) && d.activeElement.tagName === 'INPUT', 'мастер: фокус на первом поле: ' + d.activeElement.id);
+  press(d.activeElement, 'Escape');
+  assert(!modalVisible(), 'мастер закрывается Esc');
+  viewRow('premises');
+  const imp = ioBtn('import', 'premises');
+  imp.focus();
+  click(imp, 'импорт');
+  assert(modalVisible() && dlg.contains(d.activeElement), 'импорт: фокус в окне');
+  press(d.activeElement, 'Escape');
+  await sleep(20);
+  assert(!modalVisible() && d.activeElement === ioBtn('import', 'premises'), 'импорт: Esc — фокус вернулся на «Импорт»');
+
+  console.log('— шаг 7: поиск в длинном списке «Где стоит» —');
+  scopeTo('Отрадное');
+  click(d.querySelector('.tree-tab[data-tab="equip"]'), 'lens equip');
+  click(d.getElementById('addButton'), 'новая панель');
+  const placeTrigger = d.getElementById('pPlace').nextElementSibling;
+  click(placeTrigger, 'Где стоит');
+  const cmenu = d.querySelector('.combo-menu');
+  const csearch = cmenu && cmenu.querySelector('.combo-search');
+  const shownOpts = () => Array.from(cmenu.querySelectorAll('.combo-option')).filter(o => !o.hidden);
+  assert(!!csearch && d.activeElement === csearch && csearch.getAttribute('role') === 'combobox' && csearch.getAttribute('aria-label').startsWith('Поиск: Где стоит'),
+    'у списка «Где стоит» — поле поиска, фокус в нём');
+  const allOpts = shownOpts().length;
+  type(csearch, '7Б подъезд 1 этаж 3');
+  assert(shownOpts().length >= 1 && shownOpts().length < allOpts && shownOpts().every(o => /7Б/.test(o.textContent) && /Этаж 3/.test(o.textContent)) &&
+    cmenu.querySelector('.combo-count').textContent.startsWith('Найдено: ' + shownOpts().length + ' из '), 'поиск по словам сужает список: ' + shownOpts().length + ' из ' + allOpts);
+  press(csearch, 'ArrowDown');
+  press(csearch, 'Enter');
+  assert(!d.querySelector('.combo-menu') && /7Б.*Этаж 3/.test(d.getElementById('pPlace').selectedOptions[0].textContent) && d.activeElement === placeTrigger,
+    'Enter выбрал найденное, фокус вернулся на поле: ' + d.getElementById('pPlace').selectedOptions[0].textContent);
+  click(placeTrigger, 'Где стоит');
+  type(d.querySelector('.combo-search'), 'нет такого места');
+  assert(!d.querySelector('.combo-empty').hidden, 'ничего не найдено — так и сказано');
+  press(d.querySelector('.combo-search'), 'Escape');
+  assert(!d.querySelector('.combo-menu') && modalVisible(), 'Esc в поиске закрывает список, но не окно');
+  cancelModal();
+
+  console.log('— шаг 7: шрифты не меньше 12 px —');
+  const css = Array.from(d.querySelectorAll('style')).map(s => s.textContent).join('\n');
+  const small = (css.match(/font-size:\s*[\d.]+px/g) || []).filter(x => parseFloat(x.split(':')[1]) < 12)
+    .concat((css.match(/font:\s*\d+\s+[\d.]+px/g) || []).filter(x => parseFloat(x.split(/\s+/)[2]) < 12))
+    .concat(css.match(/font-size:\s*[\d.]+r?em/g) || []);
+  assert(!small.length && !/font-size="1[01]"/.test(html), 'в CSS нет шрифтов меньше 12 px и em/rem: ' + small.join(', '));
+
+  console.log('— шаг 7: иконки — aria-hidden, кнопки-иконки — aria-label —');
+  const iconCheck = (where) => {
+    const bad = Array.from(d.querySelectorAll('.material-symbols-outlined')).filter(i => i.getAttribute('aria-hidden') !== 'true');
+    const mute = Array.from(d.querySelectorAll('button')).filter(b => {
+      const t = Array.from(b.childNodes).filter(n => !(n.nodeType === 1 && n.getAttribute('aria-hidden') === 'true')).map(n => n.textContent).join('').trim();
+      return !t && !b.getAttribute('aria-label') && !b.getAttribute('aria-labelledby');
+    });
+    assert(!bad.length && !mute.length, where + ': у иконок aria-hidden, у кнопок без текста — aria-label: ' +
+      bad.slice(0, 3).map(i => i.textContent).join(',') + ' / ' + mute.slice(0, 3).map(b => b.className).join(','));
+  };
+  openPanel('Въезд на территорию', 'Отрадное');
+  iconCheck('карточка панели и дерево');
+  scopeTo('Отрадное');
+  iconCheck('карточка объекта');
+  openFleet();
+  iconCheck('таблица парка');
+  click(d.querySelector('.tree-tab[data-tab="access"]'), 'доступ');
+  iconCheck('вкладка «Доступ»');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  menu(liByName('house', 'дом 7А'), 'delete-node');
+  iconCheck('окно удаления');
+  cancelModal();
+
+  console.log('— шаг 7: статус не только цветом —');
+  click(d.querySelector('.tree-tab[data-tab="equip"]'), 'lens equip');
+  const dots = Array.from(d.querySelectorAll('#treeContainer .status-dot'));
+  assert(dots.length > 5 && dots.every(x => x.getAttribute('role') === 'img' && /^(На связи|Заблокирована|Нет SIP-регистрации|Облако не достаёт|Не на связи)$/.test(x.getAttribute('aria-label'))),
+    'у точки статуса в дереве — подпись для читалки: ' + Array.from(new Set(dots.map(x => x.getAttribute('aria-label')))).join(', '));
+  assert(/\.status-dot\.off \{[^}]*border: 2px solid/.test(css) && /\.status-dot\.blocked \{[^}]*border-radius: 1px/.test(css),
+    'и разная форма: «нет связи» — кольцо, «заблокирована» — квадрат');
+
+  console.log('— шаг 7: контраст токенов не ниже 4.5:1 —');
+  const tokens = (re) => { const m = re.exec(css); const o = {}; (m ? m[1] : '').replace(/--(one-[\w-]+):\s*(#[0-9A-Fa-f]{6})/g, (_, k, v) => { o[k] = v; }); return o; };
+  const lightTok = Object.assign(tokens(/:root,\s*\[data-theme="light"\] \{([^}]*)\}/), tokens(/:root:not\(\[data-theme="dark"\]\),\s*\[data-theme="light"\] \{([^}]*)\}/));
+  const darkAll = css.match(/\[data-theme="dark"\] \{[^}]*\}/g) || [];
+  const darkTok = Object.assign({}, lightTok);
+  darkAll.forEach(b => b.replace(/--(one-[\w-]+):\s*(#[0-9A-Fa-f]{6})/g, (_, k, v) => { darkTok[k] = v; }));
+  const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const pairs = [];
+  ['fg', 'fg-muted', 'fg-subtle'].forEach(f => ['surface', 'surface-muted', 'surface-subtle', 'canvas', 'dialog', 'popup', 'editor-bg'].forEach(b => pairs.push([f, b])));
+  pairs.push(['fg-placeholder', 'editor-bg'], ['danger', 'surface'], ['danger', 'dialog'], ['danger', 'popup'], ['danger', 'editor-bg'], ['link', 'surface'], ['link', 'dialog'],
+    ['info-text', 'info-bg'], ['success-text', 'success-bg'], ['warning-text', 'warning-bg'], ['danger-text', 'danger-bg'], ['warning-text', 'dialog']);
+  const low = [];
+  [['светлая', lightTok], ['тёмная', darkTok]].forEach(t => pairs.forEach(p => {
+    const r = ratio(t[1]['one-' + p[0]], t[1]['one-' + p[1]]);
+    if (!(r >= 4.5)) low.push(t[0] + ': ' + p[0] + ' на ' + p[1] + ' — ' + r.toFixed(2));
+  }));
+  assert(Object.keys(lightTok).length > 50 && !low.length, 'контраст текста и плашек ≥ 4.5:1 в обеих темах: ' + low.join('; '));
+
+  }
+  console.log('— миграция снимка v12 → v16 —');
   await migrationCheck();
 
-  console.log('— миграция снимка v13 → v15: поля панели —');
+  console.log('— миграция снимка v13 → v16: поля панели —');
   await migrationV13Check();
 
-  console.log('— миграция снимка v14 → v15: без ключей и консьержа —');
+  console.log('— миграция снимка v14 → v16: без ключей и консьержа —');
   await migrationV14Check();
+
+  console.log('— миграция снимка v15 → v16: примечание, договор, роль —');
+  await migrationV15Check();
 
   console.log('\nвсего за', Date.now() - t0, 'ms');
   if (errors.length) {
