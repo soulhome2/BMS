@@ -630,8 +630,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      padding: 9px 8px;
+      gap: 4px;
+      padding: 9px 4px;
       border: none;
       border-bottom: 2px solid transparent;
       background: transparent;
@@ -1119,6 +1119,41 @@
       text-overflow: ellipsis;
     }
     .tree-panel.lens-people .tree-toolbar { display: none; }
+
+    /* Вкладка «Доступ»: два списка (ключи и коды, посты консьержа) и фильтры
+       по статусу. Выделения пачкой здесь тоже нет */
+    .tree-panel.lens-access .tree-toolbar { display: none; }
+    .access-bar {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 0 10px 10px;
+      background: var(--one-surface);
+      border-bottom: 1px solid var(--sip-region);
+    }
+    .tree-panel.lens-access .access-bar { display: flex; }
+    .access-bar .fleet-filter { flex-wrap: wrap; }
+    .access-bar .fleet-filter-btn { padding: 4px 9px; }
+    .access-context {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--one-fg-muted);
+    }
+    .access-context .readout-btn { height: 26px; padding: 0 8px; }
+    .access-context .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .node-icon.type-access { color: var(--one-palette-orange); }
+    .node-chip.off { background: var(--one-danger-bg); color: var(--one-danger-text); }
+    /* Выбор человека в окне ключа: строка-кнопка того же вида, что и отметки */
+    button.modal-option {
+      width: 100%;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+    }
+    .modal-warn { color: var(--one-warning-text); }
 
     .badge {
       background: var(--one-surface-muted);
@@ -2664,6 +2699,18 @@
       display: block;
     }
 
+    /* В длинном окне ошибка прилипает к низу видимой части — её видно,
+       где бы ни было поле, на которое она указывает */
+    .modal-error.sticky.visible {
+      position: sticky;
+      bottom: -16px;
+      margin: 8px -20px -16px;
+      padding: 10px 20px 14px;
+      background: var(--one-dialog);
+      border-top: 1px solid var(--sip-region);
+      font-size: 13px;
+    }
+
     .modal-name-input.invalid,
     .modal-select.invalid {
       border-color: var(--one-danger);
@@ -3137,6 +3184,10 @@
           <span class="material-symbols-outlined">group</span>
           Жильцы
         </button>
+        <button class="tree-tab" data-tab="access" type="button" title="Ключи и коды доступа и посты консьержа выбранного объекта: то, что облако записывает в панели на случай обрыва связи">
+          <span class="material-symbols-outlined">key</span>
+          Доступ
+        </button>
       </div>
 
       <div class="tree-search-row">
@@ -3152,6 +3203,8 @@
           <span class="btn-text">Добавить</span>
         </button>
       </div>
+
+      <div class="access-bar" id="accessBar"></div>
 
       <div class="tree-toolbar">
         <div class="master-checkbox" id="masterCheckbox" title="Выбрать всё / снять выделение по видимым строкам">
@@ -3192,7 +3245,7 @@
       <div class="detail-empty" id="detailEmpty">
         <span class="material-symbols-outlined">apartment</span>
         <div class="title">Ничего не выбрано</div>
-        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение или панель в дереве слева, а жильца — во вкладке «Жильцы»</div>
+        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение или панель в дереве слева, жильца — во вкладке «Жильцы», ключ или пост консьержа — во вкладке «Доступ»</div>
       </div>
 
       <div class="detail-card hidden" id="detailCard">
@@ -3496,7 +3549,9 @@
 
     // SIP-номера выдаёт сервер: следующий свободный из диапазона. Диапазоны
     // панелей и устройств жильцов раздельные и от номера помещения не зависят.
-    // Учётка жильца выдаётся на устройство, а не на помещение и не на человека
+    // Учётка жильца выдаётся на устройство, а не на помещение и не на человека.
+    // Пост консьержа — тоже телефон или планшет со своей учёткой: его номер
+    // из диапазона устройств
     const SIP_RANGES = {
       panel: { from: 9001, to: 9999 },
       device: { from: 10001, to: 89999 }
@@ -3536,6 +3591,9 @@
     // каждое открытие начиналось с демо-набора, а не с чужих правок,
     // оставшихся в браузере от прошлого показа.
     const PERSIST = false;
+    // v15: ключи и коды доступа (accessKeys) и посты консьержа (concierges)
+    // — то, что облако пишет в панель на случай обрыва связи; в записанном
+    // в панель (written) — ещё keys и concierge.
     // v14: карточка панели по разделам — модель из справочника (modelId),
     // подключение облака к веб-API панели (host, port, scheme, apiLogin,
     // apiPassword, access), транспорт и DTMF-код, реле, камера и связь с VMS,
@@ -3550,8 +3608,8 @@
     // normalizeState(): аккаунты становятся людьми, членствами и устройствами,
     // список серверов собирается из демо-набора и серверов объектов.
     // Снимки старше v11 не читаются
-    const STORAGE_KEY = 'sip-setup-v14';
-    const LEGACY_STORAGE_KEYS = ['sip-setup-v13', 'sip-setup-v12', 'sip-setup-v11'];
+    const STORAGE_KEY = 'sip-setup-v15';
+    const LEGACY_STORAGE_KEYS = ['sip-setup-v14', 'sip-setup-v13', 'sip-setup-v12', 'sip-setup-v11'];
 
     // root — адресные деревья (по одному на страну), objects — объекты
     // обслуживания вне адреса, bindings — исключения из зон панелей,
@@ -3565,6 +3623,8 @@
     // premiseId, role, from, until } (пустой срок — бессрочно); devices —
     // устройства { id, kind, os, model, sipNumber, password, personIds,
     // pushAt, lastSeen, disabled }.
+    // accessKeys — ключи и коды доступа, concierges — посты консьержа (см.
+    // раздел «ДОСТУП»).
     let state = emptyState();
 
     function emptyState() {
@@ -3572,6 +3632,7 @@
         cfg: Object.assign({}, DEFAULT_CFG), root: [], objects: [], bindings: [], customTypes: [],
         servers: DEFAULT_SERVERS.slice(), scopeId: null,
         people: [], members: [], devices: [],
+        accessKeys: [], concierges: [],
         sipSeq: freshSipSeq()
       };
     }
@@ -3595,10 +3656,12 @@
       state.bindings.forEach(b => bump(b.id));
       state.customTypes.forEach(t => bump(t.key));
       // Жильцы тоже живут вне дерева и берут номера из того же счётчика
-      [state.people, state.members, state.devices].forEach(list => (list || []).forEach(x => bump(x.id)));
+      [state.people, state.members, state.devices, state.accessKeys, state.concierges]
+        .forEach(list => (list || []).forEach(x => bump(x.id)));
     }
 
     function saveState() {
+      pruneAccess();
       syncPanels();
       if (!PERSIST) return;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -3627,6 +3690,9 @@
           people: Array.isArray(data.people) ? data.people : null,
           members: Array.isArray(data.members) ? data.members : null,
           devices: Array.isArray(data.devices) ? data.devices : null,
+          // До v15 ключей, кодов и постов консьержа нет — пустые списки
+          accessKeys: Array.isArray(data.accessKeys) ? data.accessKeys : [],
+          concierges: Array.isArray(data.concierges) ? data.concierges : [],
           sipSeq: data.sipSeq || null
         };
       } catch (e) {
@@ -3652,6 +3718,8 @@
       if (!Array.isArray(state.people) || !Array.isArray(state.members) || !Array.isArray(state.devices)) {
         migrateAccounts();
       }
+      if (!Array.isArray(state.accessKeys)) state.accessKeys = [];
+      if (!Array.isArray(state.concierges)) state.concierges = [];
       (function walk(list) {
         list.forEach(n => {
           if (n.meta && n.meta.realm !== undefined) delete n.meta.realm;
@@ -3687,6 +3755,8 @@
       };
       collectAll('panel').forEach(n => bump('panel', n.meta.sipNumber));
       state.devices.forEach(d => bump('device', d.sipNumber));
+      // Учётка поста консьержа — из того же диапазона, что и устройства
+      state.concierges.forEach(c => bump('device', c.sipNumber));
       state.sipSeq = seq;
     }
 
@@ -4066,7 +4136,84 @@
       seedPeople(ru);
       // Что записано в панель, считается от сервера объекта — нужен индекс
       reindex();
+      const access = seedAccess();
       seedPanelStates();
+      // Ключ Козлова потерян и заблокирован сегодня утром, а панели ещё не
+      // записаны: в них он пока есть — «нужно записать: ключи и коды»
+      access.lost.blocked = true;
+      access.lost.blockedAt = DEMO_TODAY + ' 09:05';
+    }
+
+    // --- доступ в демо-наборе: ключи, коды, посты консьержа ---
+    // Всё детерминировано от DEMO_TODAY (кроме паролей постов — их не
+    // показывают). Ключи и коды — в «Отрадном», CityBay и «Раменки-парк»;
+    // пост консьержа с прямым адресом и кодом 0 — в «Отрадном», без
+    // прямого адреса, по кнопке — в «Раменки-парк», в CityBay консьержа нет.
+    // Возвращает ключ, который заблокируют уже после записи панелей: его
+    // ещё не удалили из них — панели ждут записи «ключи и коды»
+    function seedAccess() {
+      const obj = (name) => state.objects.find(o => o.name === name);
+      const panelIn = (o, name) => panelsOf(o).find(p => p.name === name);
+      const houseIn = (o, name) => housesOf(o).find(h => h.name === name);
+      const premiseIn = (h, name) => collect(h, 'premise').find(p => p.name === name);
+      const person = (email, premise) => ({ type: 'person', personId: findPersonByEmail(email).id, premiseId: premise ? premise.id : '' });
+      const service = (label) => ({ type: 'service', label: label });
+      const key = (o, kind, value, holder, spec) => {
+        const k = Object.assign({ id: nid('ak'), objectId: o.id, kind: kind, value: value, label: '', holder: holder,
+          scope: 'object', houseId: '', panelIds: [], from: '', until: '', blocked: false, blockedAt: '' }, spec);
+        state.accessKeys.push(k);
+        return k;
+      };
+      const post = (o, spec) => {
+        const c = Object.assign({ id: nid('cg'), objectId: o.id, name: '', sipNumber: issueSip('device'), password: rndPwd(),
+          host: '', callCode: '', button: false, scope: 'object', houseId: '', panelIds: [] }, spec);
+        state.concierges.push(c);
+        return c;
+      };
+
+      // «Отрадное»: жильцы квартиры 111, службы, истёкший, будущий и
+      // истекающий через 10 дней ключи, ключ гостя с истёкшим членством
+      const otr = obj('Отрадное');
+      const h7a = houseIn(otr, 'дом 7А');
+      const h7b = houseIn(otr, 'дом 7Б');
+      const flat111 = premiseIn(h7a, 'Квартира 111');
+      key(otr, 'rfid', '045A3B92E16F80', person('ivanov@mail.ru', flat111), { label: 'Брелок, кв. 111' });
+      key(otr, 'rfid', '04B7C1D2E3F481', person('novikova@mail.ru', flat111), { scope: 'house', houseId: h7a.id });
+      key(otr, 'code', '4826', service('уборка'), { from: '2026-11-01', until: '2027-01-31' });
+      key(otr, 'code', '7531', service('УК'));
+      key(otr, 'rfid', '9A3F12C7', service('почта'), { until: '2026-10-31' });
+      key(otr, 'rfid', '04C2D9E0A1B3F5', person('smirnov@mail.ru', flat111), { scope: 'house', houseId: h7a.id });
+      const lost = key(otr, 'rfid', '04D5E6F708192A', person('kozlov@mail.ru', premiseIn(h7b, 'Квартира 2')), {
+        label: 'Брелок Козлова', scope: 'panels',
+        panelIds: [panelIn(otr, 'дом 7Б — входная группа').id, panelIn(otr, 'Дверь: Подъезд 1 (7Б)').id] });
+      key(otr, 'rfid', '7E21A4C9', service('ремонт, кв. 112'), {
+        scope: 'panels', panelIds: [panelIn(otr, 'Дверь: Подъезд 1').id], until: addDays(DEMO_TODAY, 10) });
+      key(otr, 'code', '3092', service('ремонт лифтов'), { scope: 'house', houseId: h7b.id, from: '2026-12-01', until: '2026-12-05' });
+      post(otr, { name: 'Пост охраны у въезда', host: '192.168.10.20', callCode: '0' });
+
+      // CityBay: код Иванова совпадает с кодом вызова квартиры 1021 —
+      // в карточке и в окне видно предупреждение. Консьержа нет
+      const cb = obj('CityBay (Сити Бэй)');
+      const corp1 = houseIn(cb, 'дом 73, корп. 1');
+      const corp2 = houseIn(cb, 'дом 7, корп. 2');
+      key(cb, 'code', '1021', person('ivanov@mail.ru', premiseIn(corp1, 'Квартира 1011')), { scope: 'house', houseId: corp1.id });
+      key(cb, 'rfid', '5B0E77D1', service('охрана'));
+      key(cb, 'code', '90817', service('УК'));
+      key(cb, 'rfid', '04E8F90A1B2C3D', person('cb1012@citybay.ru', premiseIn(corp1, 'Квартира 1012')), { scope: 'house', houseId: corp1.id });
+      key(cb, 'rfid', '04F1A2B3C4D5E6', person('cb3011@citybay.ru', premiseIn(corp2, 'Квартира 3011')), {
+        scope: 'panels', panelIds: [panelIn(cb, 'Дверь: Секция 3').id] });
+
+      // «Раменки-парк»: ключ Сидорова на весь объект, офис, почта и уборка.
+      // Пост консьержа без прямого адреса — видно предупреждение
+      const rp = obj('Раменки-парк');
+      const h14 = houseIn(rp, 'дом 14, корп. 2');
+      key(rp, 'rfid', '04A9B8C7D6E5F4', person('sidorov@mail.ru', premiseIn(h14, 'Квартира 5')));
+      key(rp, 'rfid', '3C4D5E6F', person('office1@ramenki-park.ru', premiseIn(h14, 'Офис 1')), {
+        scope: 'panels', panelIds: [panelIn(rp, 'дом 14, корп. 2 — входная группа').id, panelIn(rp, 'Дверь: Офис 1').id] });
+      key(rp, 'code', '3579', service('почта'), { scope: 'panels', panelIds: [panelIn(rp, 'дом 14, корп. 2 — входная группа').id] });
+      key(rp, 'code', '2468', service('уборка'), { scope: 'house', houseId: h14.id, from: '2026-09-01', until: '2026-12-31' });
+      post(rp, { name: 'Консьерж, дом 14 корп. 2', button: true, scope: 'house', houseId: h14.id });
+      return { lost: lost };
     }
 
     // Особые случаи модели жильца. Один человек — одна запись, сколько бы у
@@ -4511,6 +4658,281 @@
       const ids = new Set();
       premises.forEach(p => membersOfPremise(p.id).forEach(m => { if (isActiveMember(m)) ids.add(m.personId); }));
       return ids.size;
+    }
+
+    // ===== ДОСТУП: КЛЮЧИ, КОДЫ, КОНСЬЕРЖ =====
+    // То, что облако записывает в панель, чтобы дом не был заперт при обрыве
+    // связи (критерий 7 этапа 1): ключи и коды доступа и пост консьержа.
+    // Таблица кодов вызова в панель не пишется (решение 20/04), а это —
+    // пишется: без облака панель открывает дверь по тому, что в неё
+    // записано, и вызывает консьержа напрямую по адресу в сети дома
+    // (Концепция §7.2, решение 20/03). Локального SIP-сервера в доме нет.
+    // Ключ или код — сущность объекта:
+    //   { id, objectId, kind: 'rfid' | 'code', value, label,
+    //     holder: { type: 'person', personId, premiseId } | { type: 'service', label },
+    //     scope: 'object' | 'house' | 'panels', houseId, panelIds,
+    //     from, until (пусто — без границы), blocked, blockedAt }
+    // Пост консьержа — тоже сущность объекта, постов может быть несколько:
+    //   { id, objectId, name, sipNumber, password, host, callCode, button,
+    //     scope, houseId, panelIds }
+    // Гостевых PIN и QR здесь нет — они вне этапов. Сколько ключей вмещает
+    // память панели и в каком виде Beward и BAS-IP хранят RFID и коды, на
+    // панелях не проверено — ёмкость в интерфейсе не показывается
+    const KEY_KINDS = {
+      rfid: { label: 'RFID-ключ', short: 'RFID', icon: 'key' },
+      code: { label: 'Код доступа', short: 'код', icon: 'pin' }
+    };
+    // UID RFID-метки — шестнадцатеричная строка; 4-, 7- и 10-байтные UID
+    // дают 8, 14 и 20 символов, здесь принимаются 8–14
+    const RFID_RE = /^[0-9A-F]{8,14}$/;
+    const ACCESS_CODE_RE = /^\d{4,8}$/;
+    const CONCIERGE_CODE_RE = /^\d{1,6}$/;
+    // «Истекают в ближайшие» — столько дней от DEMO_TODAY
+    const SOON_DAYS = 30;
+    const SERVICE_SUGGEST = ['УК', 'уборка', 'почта', 'охрана', 'курьеры', 'вывоз мусора'];
+    // UID пишут с пробелами и двоеточиями — храним без них, заглавными
+    const normKeyValue = (kind, v) => kind === 'rfid'
+      ? String(v == null ? '' : v).replace(/[\s:.-]/g, '').toUpperCase()
+      : String(v == null ? '' : v).trim();
+
+    // Статус ключа на DEMO_TODAY: блокировка важнее срока, дата окончания
+    // входит в срок
+    function keyState(k) {
+      if (k.blocked) return 'blocked';
+      if (k.from && k.from > DEMO_TODAY) return 'future';
+      if (k.until && k.until < DEMO_TODAY) return 'expired';
+      return 'active';
+    }
+    const keyActive = (k) => keyState(k) === 'active';
+    const keySoon = (k) => keyActive(k) && !!k.until && k.until <= addDays(DEMO_TODAY, SOON_DAYS);
+    const KEY_STATE_TEXT = { active: 'действует', expired: 'истёк', future: 'ещё не начал', blocked: 'заблокирован' };
+
+    const keyPerson = (k) => k.holder && k.holder.type === 'person' ? findPerson(k.holder.personId) : null;
+    function holderText(k) {
+      if (!k.holder || k.holder.type === 'service') return (k.holder && k.holder.label) || 'служба';
+      const p = keyPerson(k);
+      return p ? personName(p) : 'человек удалён';
+    }
+    const holderKind = (k) => k.holder && k.holder.type === 'service' ? 'Служба' : 'Жилец';
+    // Код — секрет: в списках вместо него точки, UID ключа виден целиком
+    const keyValueText = (k) => k.kind === 'code' ? '••••' : k.value;
+    const keyTitle = (k) => k.label || (k.kind === 'rfid' ? 'RFID ' + k.value : 'Код — ' + holderText(k));
+
+    // У человека нет ни одного действующего членства в объекте ключа —
+    // ключ, скорее всего, пора заблокировать. Сам он не блокируется: съехал
+    // арендатор или просто не продлили срок, решает администратор
+    function holderNoMembership(k) {
+      if (!k.holder || k.holder.type !== 'person') return false;
+      return !membersOfPerson(k.holder.personId).some(m => isActiveMember(m) && (objectOf(m.premiseId) || {}).id === k.objectId);
+    }
+
+    // Ключ выдан по помещению — или его владелец член этого помещения, а
+    // помещение не указано
+    function keyForPremise(k, premiseId) {
+      if (!k.holder || k.holder.type !== 'person') return false;
+      if (k.holder.premiseId) return k.holder.premiseId === premiseId;
+      return membersOfPremise(premiseId).some(m => m.personId === k.holder.personId);
+    }
+
+    // «Где действует» — у ключа и у поста одно правило: все панели объекта,
+    // панели одного дома (те, что стоят в нём: территория объекта в дом не
+    // входит) или выбранные панели
+    function covers(x, panel) {
+      if ((objectOf(panel.id) || {}).id !== x.objectId) return false;
+      if (x.scope === 'object') return true;
+      if (x.scope === 'house') return (houseOf(panel.id) || {}).id === x.houseId;
+      return (x.panelIds || []).indexOf(panel.id) !== -1;
+    }
+
+    function scopePanels(x) {
+      const obj = findNode(x.objectId);
+      return obj ? panelsOf(obj).filter(p => covers(x, p)) : [];
+    }
+
+    function scopeText(x) {
+      if (x.scope === 'object') return 'все панели объекта';
+      if (x.scope === 'house') {
+        const h = findNode(x.houseId);
+        return h ? 'панели дома «' + h.name + '»' : 'дом удалён';
+      }
+      const n = scopePanels(x).length;
+      return n ? 'выбранные панели: ' + n : 'ни одной панели';
+    }
+
+    // Что облако пишет в панель о ключах: действующие ключи и коды, чьё
+    // правило захватывает панель. Истёкший, заблокированный и ещё не
+    // начавшийся сюда не входят — панель получает только то, что открывает
+    // дверь сегодня; когда срок начинается или кончается, панель нужно
+    // записать заново
+    const keyToken = (k) => k.id + '=' + k.kind + ':' + k.value;
+    const keysSig = (panel) => (state.accessKeys || []).filter(k => keyActive(k) && covers(k, panel))
+      .map(keyToken).sort().join(';');
+    // Записан ли ключ в панель — по тому, что облако записало в неё последним
+    const writtenHas = (panel, token) => !!panel.meta.written &&
+      (';' + (panel.meta.written.keys || '') + ';').indexOf(';' + token + ';') !== -1;
+
+    // Одна панель — не больше одного поста консьержа
+    const postOf = (panel) => (state.concierges || []).find(c => covers(c, panel)) || null;
+    const postSig = (c) => c ? [c.sipNumber, c.host || '', c.callCode || '', c.button ? 'кнопка' : ''].join('|') : '';
+    const postWritten = (c, panel) => !!panel.meta.written && cfgText(panel.meta.written, 'concierge') === postSig(c);
+
+    // Состояние ключа в одной панели: записан / ждёт записи (или удаления) /
+    // ошибка последней записи
+    function keyOnPanel(k, panel) {
+      const inside = writtenHas(panel, keyToken(k));
+      const want = keyActive(k) && covers(k, panel);
+      if (inside === want) return { kind: 'ok', text: want ? 'записан' : 'удалён из панели' };
+      if (panel.meta.writeError) return { kind: 'error', text: 'ошибка: ' + panel.meta.writeError.reason };
+      return { kind: 'pending', text: want ? 'ждёт записи' : 'ждёт удаления' };
+    }
+
+    function postOnPanel(c, panel) {
+      if (postWritten(c, panel)) return { kind: 'ok', text: 'записан' };
+      if (panel.meta.writeError) return { kind: 'error', text: 'ошибка: ' + panel.meta.writeError.reason };
+      return { kind: 'pending', text: 'ждёт записи' };
+    }
+
+    // Панели, о которых карточке ключа есть что сказать: где он действует,
+    // и где он ещё записан, хотя больше не должен
+    function keyPanelsAll(k) {
+      const obj = findNode(k.objectId);
+      const tok = keyToken(k);
+      return obj ? panelsOf(obj).filter(p => covers(k, p) || writtenHas(p, tok)) : [];
+    }
+
+    // Ключи и коды панели: сколько действует, сколько из них уже в панели,
+    // сколько ждут записи и сколько ещё в панели, хотя больше не действуют
+    function panelKeyCounts(panel) {
+      const obj = objectOf(panel.id);
+      const keys = (state.accessKeys || []).filter(k => obj && k.objectId === obj.id);
+      const active = keys.filter(k => keyActive(k) && covers(k, panel));
+      const waiting = active.filter(k => !writtenHas(panel, keyToken(k))).length;
+      const removing = keys.filter(k => !(keyActive(k) && covers(k, panel)) && writtenHas(panel, keyToken(k))).length;
+      return { total: active.length, onPanel: active.length - waiting, waiting: waiting, removing: removing };
+    }
+
+    const accessCountText = (n) => n + ' ' + pluralRu(n, 'ключ или код', 'ключа или кода', 'ключей и кодов');
+
+    // Сроки двух кодов пересекаются: пустая граница — без границы
+    function termsOverlap(a, b) {
+      const af = a.from || '0000-00-00', au = a.until || '9999-99-99';
+      const bf = b.from || '0000-00-00', bu = b.until || '9999-99-99';
+      return af <= bu && bf <= au;
+    }
+
+    // Проверка черновика ключа или кода. error — запрет (field — какое поле
+    // подсветить), warnings — предупреждения: сохранить можно
+    function keyCheck(draft, exceptId) {
+      const warnings = [];
+      const obj = findNode(draft.objectId);
+      if (!obj) return { error: 'Выберите объект', field: 'object', warnings: warnings };
+      const v = draft.value;
+      if (draft.kind === 'rfid') {
+        if (!RFID_RE.test(v)) {
+          return { error: 'UID RFID-ключа — шестнадцатеричные цифры 0–9 и A–F, от 8 до 14 знаков, например 04A1B2C3', field: 'value', warnings: warnings };
+        }
+        const dup = state.accessKeys.find(k => k.id !== exceptId && k.objectId === obj.id && k.kind === 'rfid' && k.value === v);
+        if (dup) {
+          return { error: 'Ключ с UID ' + v + ' в объекте уже есть: он выдан «' + holderText(dup) + '»' +
+            (dup.blocked ? ' и заблокирован' : '') + '. Один физический ключ — одна запись', field: 'value', warnings: warnings };
+        }
+      } else if (!ACCESS_CODE_RE.test(v)) {
+        return { error: 'Код доступа — от 4 до 8 цифр', field: 'value', warnings: warnings };
+      }
+      if (draft.holder.type === 'service' && !draft.holder.label) {
+        return { error: 'Укажите службу: например «УК», «уборка», «почта»', field: 'holder', warnings: warnings };
+      }
+      if (draft.holder.type === 'person' && !findPerson(draft.holder.personId)) {
+        return { error: 'Выберите человека из жильцов объекта', field: 'holder', warnings: warnings };
+      }
+      const term = termError(draft.from, draft.until, !exceptId);
+      if (term) return { error: term, field: 'term', warnings: warnings };
+      if (draft.scope === 'house' && !findNode(draft.houseId)) return { error: 'Выберите дом', field: 'scope', warnings: warnings };
+      const panels = scopePanels(draft);
+      if (!panels.length) return { error: 'Ключ не действует ни на одной панели — отметьте панели', field: 'scope', warnings: warnings };
+      if (draft.kind === 'code' && !draft.blocked) {
+        // Два одинаковых действующих кода на общей панели: панель не
+        // отличит, чей это код, — а значит, блокировка одного не закроет
+        // дверь другому
+        for (let i = 0; i < state.accessKeys.length; i++) {
+          const other = state.accessKeys[i];
+          if (other.id === exceptId || other.kind !== 'code' || other.value !== v || other.objectId !== obj.id) continue;
+          const st = keyState(other);
+          if (st === 'blocked' || st === 'expired' || !termsOverlap(draft, other)) continue;
+          const shared = panels.find(p => covers(other, p));
+          if (shared) {
+            return { error: 'Код ' + v + ' уже действует у «' + holderText(other) + '» на панели «' + shared.name +
+              '»: панель не отличит, чей это код. Выберите другой код', field: 'value', warnings: warnings };
+          }
+        }
+        // Совпадение с кодом вызова помещения — не запрет, а предупреждение
+        warnings.push.apply(warnings, codeCallWarnings(draft));
+      }
+      return { error: '', warnings: warnings };
+    }
+
+    // Проверка черновика поста консьержа. Код вызова консьержа совпасть с
+    // кодом помещения в зоне его панелей не может — это запрет: с панели
+    // было бы не понять, кого вызывать
+    function postCheck(draft, exceptId) {
+      const obj = findNode(draft.objectId);
+      if (!obj) return { error: 'Выберите объект', field: 'object', warnings: [] };
+      if (!draft.name) return { error: 'Нужно название поста, например «Пост охраны, корпус 1»', field: 'name', warnings: [] };
+      if (draft.host && !HOST_RE.test(draft.host)) {
+        return { error: 'Адрес консьержа — IP или имя устройства в сети дома, например 192.168.10.20: без http://, порта и пути',
+          field: 'host', warnings: [] };
+      }
+      if (draft.callCode && !CONCIERGE_CODE_RE.test(draft.callCode)) {
+        return { error: 'Код вызова консьержа — до шести цифр: его набирают на клавиатуре панели', field: 'code', warnings: [] };
+      }
+      if (!draft.callCode && !draft.button) {
+        return { error: 'Нужен код вызова или кнопка консьержа — иначе с панели консьержа не вызвать', field: 'code', warnings: [] };
+      }
+      if (draft.scope === 'house' && !findNode(draft.houseId)) return { error: 'Выберите дом', field: 'scope', warnings: [] };
+      const panels = scopePanels(draft);
+      if (!panels.length) return { error: 'Пост не вызывает ни одна панель — отметьте панели', field: 'scope', warnings: [] };
+      for (let i = 0; i < panels.length; i++) {
+        const other = state.concierges.find(c => c.id !== exceptId && covers(c, panels[i]));
+        if (other) {
+          return { error: 'Панель «' + panels[i].name + '» уже вызывает пост «' + other.name + '»: у панели может быть только ' +
+            'один пост консьержа. Сузьте, какие панели вызывают тот или этот пост', field: 'scope', warnings: [] };
+        }
+      }
+      if (draft.callCode) {
+        for (let i = 0; i < panels.length; i++) {
+          const hit = callees(panels[i]).find(x => String(x.meta.callCode || '').trim() === draft.callCode);
+          if (hit) {
+            return { error: 'Код ' + draft.callCode + ' уже у «' + hit.name + '» на панели «' + panels[i].name +
+              '»: набрав его, панель не поймёт, кого вызывать — консьержа или помещение', field: 'code', warnings: [] };
+          }
+        }
+      }
+      return { error: '', warnings: draft.host ? [] : ['Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.'] };
+    }
+
+    // Ключи и посты в выбранном объекте (без объекта — все)
+    const accessInScope = (list) => { const o = scopedObject(); return o ? list.filter(x => x.objectId === o.id) : list.slice(); };
+
+    // После удаления узлов, слияния и разделения объектов: ключ и пост
+    // живут, пока жив их объект; удалённые панели уходят из «выбранных»,
+    // удалённое помещение — из «выдан по помещению». Дом, вынесенный в
+    // другой объект, уводит за собой ключи и посты, выданные на него;
+    // удалённый дом оставляет их без панелей — молча расширять доступ
+    // до всего объекта нельзя
+    function pruneAccess() {
+      const keep = (x) => {
+        if (x.scope === 'house') {
+          const h = findNode(x.houseId);
+          if (!h) { x.scope = 'panels'; x.houseId = ''; x.panelIds = []; }
+          else if (h.meta.objectId !== x.objectId && findNode(h.meta.objectId)) x.objectId = h.meta.objectId;
+        }
+        if (!findNode(x.objectId)) return false;
+        x.panelIds = (x.panelIds || []).filter(id => { const p = findNode(id); return p && p.type === 'panel' && (objectOf(id) || {}).id === x.objectId; });
+        if (x.holder && x.holder.premiseId && !findNode(x.holder.premiseId)) x.holder.premiseId = '';
+        return true;
+      };
+      state.accessKeys = (state.accessKeys || []).filter(keep);
+      state.concierges = (state.concierges || []).filter(keep);
     }
 
     const findNode = (id) => nodeIndex.get(id) || null;
@@ -5072,13 +5494,18 @@
     // 20/04): набранный код панель шлёт на сервер как номер, а кого вызывать,
     // Kamailio находит по паре «учётка панели + код» в таблице маршрутов.
     // Поэтому зона, коды помещений, членства и устройства сюда не входят —
-    // их смена пересчитывает только таблицу на сервере
+    // их смена пересчитывает только таблицу на сервере.
+    // А ключи и коды доступа и пост консьержа — входят: при обрыве связи
+    // дверь открывается тем, что облако записало в панель, а консьержа
+    // панель вызывает напрямую. keys — действующие ключи и коды панели,
+    // concierge — её пост консьержа (пусто — нет)
     function expectedConfig(n) {
       const obj = objectOf(n.id);
       return {
         number: String(n.meta.sipNumber || ''), password: n.meta.password || '',
         server: obj ? obj.meta.server : '', port: SIP_PORT, transport: n.meta.transport || 'udp',
-        realm: state.cfg.realm, dial: 'server', dtmf: n.meta.dtmfCode || ''
+        realm: state.cfg.realm, dial: 'server', dtmf: n.meta.dtmfCode || '',
+        keys: keysSig(n), concierge: postSig(postOf(n))
       };
     }
 
@@ -5092,9 +5519,15 @@
       { key: 'transport', pending: 'транспорт', drift: 'другой транспорт' },
       { key: 'realm', pending: 'домен', drift: 'другой домен' },
       { key: 'dial', pending: 'режим набора', drift: 'другой режим набора' },
-      { key: 'dtmf', pending: 'DTMF-код открытия', drift: 'другой DTMF-код открытия' }
+      { key: 'dtmf', pending: 'DTMF-код открытия', drift: 'другой DTMF-код открытия' },
+      // Значения ключей и кодов — секрет, в тексте расхождения не показываются
+      { key: 'keys', pending: 'ключи и коды', drift: 'другие ключи и коды', secret: true },
+      { key: 'concierge', pending: 'консьерж', drift: 'другой консьерж', secret: true }
     ];
-    const configDiff = (a, b) => CONFIG_KEYS.filter(k => String(a[k.key]) !== String(b[k.key]));
+    // Поля, которых в записанном нет (снимок до v15 не знал ключей и
+    // консьержа), считаются пустыми: пустое против пустого — не изменение
+    const cfgText = (cfg, key) => cfg[key] == null ? '' : String(cfg[key]);
+    const configDiff = (a, b) => CONFIG_KEYS.filter(k => cfgText(a, k.key) !== cfgText(b, k.key));
     const configValue = (cfg, key) => key === 'transport' ? String(cfg[key]).toUpperCase() : String(cfg[key]);
 
     // Состояние записи в панель: ошибка последней попытки, затем «нужно
@@ -5328,6 +5761,12 @@
           return 'Код ' + v + ' уже у «' + other.name + '» на панели «' + panels[i].name +
             '»: одно из помещений стало бы с неё недостижимо';
         }
+        // Код вызова консьержа набирают на той же клавиатуре
+        const post = postOf(panels[i]);
+        if (post && post.callCode === v) {
+          return 'Код ' + v + ' — код вызова консьержа «' + post.name + '» на панели «' + panels[i].name +
+            '»: набрав его, панель не поймёт, кого вызывать';
+        }
       }
       return '';
     }
@@ -5548,7 +5987,147 @@
 
     const personLi = (id) => Array.from(treeContainer.querySelectorAll('.tree-person')).find(li => li.dataset.person === id) || null;
 
+    // ===== ВКЛАДКА «ДОСТУП» =====
+    // Два списка выбранного объекта: ключи и коды доступа и посты консьержа.
+    // Строки — те же .tree-node, поиск — общий filterTree: по владельцу,
+    // значению ключа (и части значения), названию. Фильтр по статусу и
+    // отбор по панели или помещению (ссылки из их карточек) применяются при
+    // отрисовке, поиск — поверх них
+    const accessUi = { view: 'keys', filter: 'all', panelId: null, premiseId: null, keyId: null, postId: null };
+
+    const ACCESS_FILTERS = [
+      { mode: 'all', label: 'Все' },
+      { mode: 'active', label: 'Действуют', test: (k) => keyActive(k) },
+      { mode: 'expired', label: 'Истекли', test: (k) => keyState(k) === 'expired' },
+      { mode: 'blocked', label: 'Заблокированы', test: (k) => k.blocked },
+      { mode: 'soon', label: 'Истекают за ' + SOON_DAYS + ' дней', test: keySoon },
+      { mode: 'orphan', label: 'Без членства', test: (k) => !k.blocked && holderNoMembership(k),
+        title: 'Владелец без действующего членства в объекте' }
+    ];
+
+    function keyChips(k) {
+      const st = keyState(k);
+      const chips = [];
+      if (st === 'blocked') chips.push({ cls: 'off', text: 'заблокирован', title: 'Ключ удалят из панелей при следующей записи' });
+      if (st === 'expired') chips.push({ cls: 'mute', text: 'истёк', title: 'Срок закончился ' + fmtDate(k.until) });
+      if (st === 'future') chips.push({ cls: 'mute', text: 'с ' + fmtDate(k.from), title: 'Срок ещё не начался' });
+      if (keySoon(k)) chips.push({ cls: 'warn', text: 'до ' + fmtDate(k.until), title: 'Истекает в ближайшие ' + SOON_DAYS + ' дней' });
+      if (st !== 'blocked' && holderNoMembership(k)) {
+        chips.push({ cls: 'warn', text: 'нет членства', title: 'У владельца нет действующего членства в объекте' });
+      }
+      return chips;
+    }
+
+    const chipHtml = (f) => '<span class="node-chip ' + f.cls + '" title="' + escapeHtml(f.title) + '">' + escapeHtml(f.text) + '</span>';
+
+    function keySearchText(k) {
+      const p = keyPerson(k);
+      return [holderText(k), p ? p.email : '', k.value, k.label, KEY_KINDS[k.kind].label].join(' ').toLowerCase();
+    }
+
+    const keyScopeShort = (k) => k.scope === 'object' ? 'весь объект' : (k.scope === 'house'
+      ? ((findNode(k.houseId) || {}).name || 'дом удалён') : countText(scopePanels(k).length, 'panel'));
+
+    function keyRowHtml(k) {
+      const kind = KEY_KINDS[k.kind];
+      const o = scopedObject() ? null : findNode(k.objectId);
+      const sub = [kind.short + ' ' + keyValueText(k)].concat(k.label ? [k.label] : [],
+        [keyScopeShort(k), termText(k)], o ? [o.name] : []).join(' · ');
+      return '<li class="tree-node tree-access level-1" data-key="' + k.id + '" data-search="' + escapeHtml(keySearchText(k)) + '" role="treeitem">' +
+        '<div class="node-content" title="' + escapeHtml(kind.label + ' · ' + holderText(k) + ' · ' + KEY_STATE_TEXT[keyState(k)]) + '">' +
+          '<span class="material-symbols-outlined node-icon type-access">' + kind.icon + '</span>' +
+          '<span class="node-text">' + escapeHtml(holderText(k)) + '<span class="node-sub">' + escapeHtml(sub) + '</span></span>' +
+          keyChips(k).map(chipHtml).join('') +
+        '</div></li>';
+    }
+
+    const postHowText = (c) => [c.callCode ? 'код ' + c.callCode : '', c.button ? 'кнопка' : ''].filter(Boolean).join(' и ');
+
+    function postRowHtml(c) {
+      const o = scopedObject() ? null : findNode(c.objectId);
+      const sub = ['SIP ' + c.sipNumber, postHowText(c), countText(scopePanels(c).length, 'panel'),
+        c.host ? 'напрямую: ' + c.host : ''].concat(o ? [o.name] : []).filter(Boolean).join(' · ');
+      return '<li class="tree-node tree-access level-1" data-post="' + c.id + '"' +
+        ' data-search="' + escapeHtml([c.name, c.sipNumber, c.host, 'консьерж'].join(' ').toLowerCase()) + '" role="treeitem">' +
+        '<div class="node-content" title="' + escapeHtml('Пост консьержа · ' + c.name) + '">' +
+          '<span class="material-symbols-outlined node-icon type-access">support_agent</span>' +
+          '<span class="node-text">' + escapeHtml(c.name) + '<span class="node-sub">' + escapeHtml(sub) + '</span></span>' +
+          (c.host ? '' : chipHtml({ cls: 'warn', text: 'нет прямого адреса', title: 'При обрыве связи панель не сможет вызвать консьержа' })) +
+        '</div></li>';
+    }
+
+    // Ключи вкладки: объект, отбор по панели или помещению, фильтр статуса
+    function accessKeysShown() {
+      let keys = accessInScope(state.accessKeys);
+      const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
+      if (panel) keys = keys.filter(k => covers(k, panel) || writtenHas(panel, keyToken(k)));
+      if (accessUi.premiseId) keys = keys.filter(k => keyForPremise(k, accessUi.premiseId));
+      const f = ACCESS_FILTERS.find(x => x.mode === accessUi.filter) || ACCESS_FILTERS[0];
+      return f.test ? keys.filter(f.test) : keys;
+    }
+
+    function accessPostsShown() {
+      const posts = accessInScope(state.concierges);
+      const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
+      return panel ? posts.filter(c => covers(c, panel)) : posts;
+    }
+
+    function accessListHtml() {
+      if (accessUi.view === 'posts') {
+        return accessPostsShown().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(postRowHtml).join('');
+      }
+      return accessKeysShown()
+        .sort((a, b) => holderText(a).localeCompare(holderText(b), 'ru') || a.value.localeCompare(b.value))
+        .map(keyRowHtml).join('');
+    }
+
+    // Над списком: переключатель «Ключи и коды / Консьерж», фильтры статуса
+    // и отбор по панели или помещению с кнопкой «снять»
+    function renderAccessBar() {
+      const bar = document.getElementById('accessBar');
+      if (!bar) return;
+      if (lens !== 'access') { bar.innerHTML = ''; return; }
+      const keys = accessInScope(state.accessKeys);
+      const posts = accessInScope(state.concierges);
+      const btn = (attr, value, on, label, title) => '<button type="button" class="fleet-filter-btn' + (on ? ' active' : '') + '" ' +
+        attr + '="' + value + '" aria-pressed="' + on + '"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' + escapeHtml(label) + '</button>';
+      const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
+      const premise = accessUi.premiseId ? findNode(accessUi.premiseId) : null;
+      const ctx = panel ? 'Панель «' + panel.name + '»' : (premise ? 'Помещение «' + premise.name + '» · ' + locationText(premise.id) : '');
+      bar.innerHTML =
+        '<div class="fleet-filter" id="accessView" role="group" aria-label="Что показать">' +
+          btn('data-access-view', 'keys', accessUi.view === 'keys', 'Ключи и коды (' + keys.length + ')') +
+          btn('data-access-view', 'posts', accessUi.view === 'posts', 'Консьерж (' + posts.length + ')') +
+        '</div>' +
+        (accessUi.view === 'keys'
+          ? '<div class="fleet-filter" id="accessFilter" role="group" aria-label="Фильтр по статусу">' +
+            ACCESS_FILTERS.map(f => btn('data-access-filter', f.mode, accessUi.filter === f.mode, f.label, f.title)).join('') + '</div>'
+          : '') +
+        (ctx
+          ? '<div class="access-context" id="accessContext"><span class="material-symbols-outlined" style="font-size:16px">filter_alt</span>' +
+            '<span class="grow">' + escapeHtml(ctx) + '</span>' +
+            '<button class="readout-btn" type="button" data-access-clear="1" title="Показать все ключи объекта" aria-label="Снять отбор">' +
+              '<span class="material-symbols-outlined">close</span>снять</button></div>'
+          : '');
+    }
+
+    const accessLi = (attr, id) => Array.from(treeContainer.querySelectorAll('.tree-access'))
+      .find(li => li.dataset[attr] === id) || null;
+
     function emptyTreeHtml() {
+      if (lens === 'access') {
+        const narrowed = accessUi.filter !== 'all' || accessUi.panelId || accessUi.premiseId;
+        if (accessUi.view === 'posts') {
+          return '<div class="empty-state">' +
+            '<span class="material-symbols-outlined">support_agent</span>' +
+            '<div class="title">Постов консьержа нет</div>' +
+            '<div class="sub">' + (narrowed ? 'Эту панель не вызывает ни один пост.' : 'Нажмите «Добавить», чтобы завести пост: SIP-учётку консьержа на телефоне или планшете.') + '</div></div>';
+        }
+        return '<div class="empty-state">' +
+          '<span class="material-symbols-outlined">key</span>' +
+          '<div class="title">' + (narrowed ? 'Под отбор ничего не подходит' : 'Ключей и кодов нет') + '</div>' +
+          '<div class="sub">' + (narrowed ? 'Смените фильтр или снимите отбор над списком.' : 'Нажмите «Добавить», чтобы выдать RFID-ключ или код доступа жильцу или службе.') + '</div></div>';
+      }
       if (lens === 'people') {
         return '<div class="empty-state">' +
           '<span class="material-symbols-outlined">group</span>' +
@@ -5593,7 +6172,8 @@
       panelCountCache.clear();
       syncScopeSelect();
 
-      const body = lens === 'people' ? peopleListHtml() : treeRoots().map(b => nodeHtml(b, 0)).join('');
+      renderAccessBar();
+      const body = lens === 'people' ? peopleListHtml() : (lens === 'access' ? accessListHtml() : treeRoots().map(b => nodeHtml(b, 0)).join(''));
       const html = body ? (lens === 'equip' ? fleetRowHtml() : '') + body : '';
 
       treeContainer.innerHTML = html || emptyTreeHtml();
@@ -5617,6 +6197,9 @@
         if (row) row.classList.add('active');
       } else if (selectedView === 'person') {
         const row = personLi(peopleUi.personId);
+        if (row) row.classList.add('active');
+      } else if (selectedView === 'key' || selectedView === 'post') {
+        const row = selectedView === 'key' ? accessLi('key', accessUi.keyId) : accessLi('post', accessUi.postId);
         if (row) row.classList.add('active');
       }
 
@@ -5696,6 +6279,22 @@
           '<span class="sep">·</span><span title="SIP-сервер объекта">' + escapeHtml(scoped.meta.server) + '</span>'
         : '<span title="Всего объектов обслуживания в установке">' + countText(state.objects.length, 'object') + '</span>';
 
+      if (lens === 'access') {
+        const keys = accessInScope(state.accessKeys);
+        const posts = accessInScope(state.concierges);
+        const rfid = keys.filter(k => k.kind === 'rfid').length;
+        const blocked = keys.filter(k => k.blocked).length;
+        const soon = keys.filter(keySoon).length;
+        treeStatus.innerHTML = head + sep +
+          '<span title="RFID-ключи">' + rfid + ' ' + pluralRu(rfid, 'ключ', 'ключа', 'ключей') + '</span>' + sep +
+          '<span title="Коды доступа">' + (keys.length - rfid) + ' ' + pluralRu(keys.length - rfid, 'код', 'кода', 'кодов') + '</span>' + sep +
+          '<span title="Заблокированные ключи и коды — их удалят из панелей при следующей записи">' + blocked + ' заблокировано</span>' + sep +
+          '<span title="Действующие ключи и коды, чей срок кончится в ближайшие ' + SOON_DAYS + ' дней">' + soon + ' ' +
+            pluralRu(soon, 'истекает', 'истекают', 'истекают') + ' за ' + SOON_DAYS + ' дней</span>' + sep +
+          '<span title="Посты консьержа — отдельные SIP-учётки на телефоне или планшете">' + posts.length + ' ' +
+            pluralRu(posts.length, 'пост', 'поста', 'постов') + ' консьержа</span>';
+        return;
+      }
       if (lens === 'people') {
         const people = peopleInScope();
         const devices = devicesInScope(people);
@@ -6125,7 +6724,7 @@
       // «Жильцы» дерева нет вовсе — переход ведёт в адреса
       panelCountCache.clear();
       const inEquip = n.type === 'panel' || (TYPES[n.type].container && panelsInside(n) > 0);
-      if (lens === 'people' && n.type !== 'object') setLens('addr', true);
+      if ((lens === 'people' || lens === 'access') && n.type !== 'object') setLens('addr', true);
       if (lens === 'equip' && !inEquip) setLens('addr', true);
 
       const li = treeLi(id);
@@ -6160,6 +6759,8 @@
       if (selectedView === 'settings') { renderSettings(); return; }
       if (selectedView === 'person') { renderPerson(findPerson(peopleUi.personId)); return; }
       if (selectedView === 'device') { renderDevice(findDevice(peopleUi.deviceId)); return; }
+      if (selectedView === 'key') { renderKey(state.accessKeys.find(k => k.id === accessUi.keyId)); return; }
+      if (selectedView === 'post') { renderPost(state.concierges.find(c => c.id === accessUi.postId)); return; }
 
       const n = findNode(selectedId);
       if (!n) { showEmptyCard(); return; }
@@ -6411,7 +7012,7 @@
       const q = fleet.query.toLowerCase().trim();
       const mode = FLEET_STATUSES.find(f => f.mode === fleet.status) || FLEET_STATUSES[0];
       const rows = all.filter(r => (!mode.test || mode.test(r)) &&
-        (!q || [r.name, r.object, r.place, r.type, r.zone, r.sip, r.ip, r.model, WRITE_SHORT[r.write]].join(' ').toLowerCase().includes(q)));
+        (!q || [r.name, r.object, r.place, r.type, r.zone, r.sip, r.ip, r.model, r.writeText].join(' ').toLowerCase().includes(q)));
 
       const dir = fleet.dir === 'asc' ? 1 : -1;
       const rank = (r, key) => key === 'link' ? LINK_RANK[r.link] : (key === 'write' ? WRITE_RANK[r.write] : r[key]);
@@ -7224,7 +7825,11 @@
           footer: '<div class="settings-actions">' +
             '<button class="readout-btn" type="button" data-action="add-member" id="inviteBtn">' +
               '<span class="material-symbols-outlined">person_add</span>Пригласить</button></div>' +
-            callLineHtml(n, t.living)
+            callLineHtml(n, t.living) +
+            '<div class="note-row" style="margin-top:10px"><span class="material-symbols-outlined">key</span><div>' +
+              '<a class="crumb-link" data-access="filter-premise" data-id="' + n.id + '" id="premiseKeysLink" ' +
+              'title="Вкладка «Доступ»: ключи и коды, выданные по этому помещению">Ключей и кодов у жильцов: ' +
+              state.accessKeys.filter(k => keyForPremise(k, n.id)).length + '</a></div></div>'
         }) +
         listSectionHtml({
           key: 'fpanels', icon: 'doorbell', title: 'Какие панели вызывают', placeholder: 'Поиск панелей...',
@@ -7240,17 +7845,19 @@
     // Пароль скрыт точками и открывается кнопкой: карточку открывают при
     // жильцах и на общих экранах. Пароль SIP-учётки выдаёт сервер — он только
     // для чтения; пароли веб-API и камеры вводит администратор (opts.key —
-    // поле правится и сохраняется). Пароли веб-API и камеры не выгружаются
+    // поле правится и сохраняется). Пароли веб-API и камеры не выгружаются.
+    // opts.noun — что скрыто («пароль», «код»): от него подпись кнопки
     function secretFieldHtml(label, value, opts) {
       opts = opts || {};
       const id = opts.id || (opts.key ? 'fm-' + opts.key : '');
+      const noun = opts.noun || 'пароль';
       return '<div class="form-field"><label' + (id ? ' for="' + id + '"' : '') + '>' + escapeHtml(label) + '</label>' +
         '<div class="form-secret">' +
           '<input class="form-input mono" type="password" data-secret="1"' + (id ? ' id="' + id + '"' : '') +
             (opts.key ? ' data-meta="' + opts.key + '" autocomplete="off"' : ' readonly') +
             (opts.placeholder ? ' placeholder="' + escapeHtml(opts.placeholder) + '"' : '') +
             ' value="' + escapeHtml(value == null ? '' : value) + '" />' +
-          '<button class="secret-btn" type="button" title="Показать пароль" aria-label="Показать пароль">' +
+          '<button class="secret-btn" type="button" data-noun="' + noun + '" title="Показать ' + noun + '" aria-label="Показать ' + noun + '">' +
             '<span class="material-symbols-outlined">visibility</span></button>' +
         '</div></div>';
     }
@@ -7403,7 +8010,7 @@
       return readoutHtml('Записано в панель',
         pillHtml(WRITE_PILL[ws.kind], ws.short) + subHtml(busy ? 'записываем настройки в панель…' : detail, true) +
         actionBtn('write-panel', 'upload', busy ? 'Записываем…' : 'Записать в панель',
-          { busy: busy, title: 'Облако запишет в панель её SIP-учётку, сервер, транспорт и DTMF-код' }),
+          { busy: busy, title: 'Облако запишет в панель её SIP-учётку, сервер, транспорт, DTMF-код, ключи и коды доступа и консьержа' }),
         { wide: true, id: 'writeLine', live: true });
     }
 
@@ -7431,8 +8038,10 @@
     function panelWritesHtml(n) {
       const exp = expectedConfig(n);
       const w = n.meta.written;
-      const mark = (keys) => w && keys.some(k => String(w[k]) !== String(exp[k]))
+      const mark = (keys) => w && keys.some(k => cfgText(w, k) !== cfgText(exp, k))
         ? pillHtml('warn', 'изменено', 'Не записано в панель') : '';
+      const kc = panelKeyCounts(n);
+      const post = postOf(n);
       return sectionHtml('upload', 'Что облако пишет в панель',
         '<div class="item-list" id="panelWrites">' +
           staticRow('badge', 'SIP-учётка', exp.number + ' · пароль скрыт', mark(['number', 'password'])) +
@@ -7442,6 +8051,12 @@
           staticRow('call_made', 'Режим «набранный номер — на сервер»',
             'код помещения, набранный на панели, уходит на сервер как номер', mark(['dial'])) +
           staticRow('dialpad', 'DTMF-код открытия', exp.dtmf || 'не задан', mark(['dtmf'])) +
+          staticRow('key', 'Ключи и коды доступа: ' + kc.total + ' (из них ' + kc.waiting + ' ' +
+            pluralRu(kc.waiting, 'ждёт', 'ждут', 'ждут') + ' записи)',
+            'только действующие: истёкшие и заблокированные в панель не пишутся' +
+            (kc.removing ? ' · ещё не удалены: ' + kc.removing : ''), mark(['keys'])) +
+          staticRow('support_agent', post ? 'Консьерж: ' + post.name + ', прямой адрес ' + (post.host || 'не задан') : 'Консьерж: поста нет',
+            post ? 'SIP ' + post.sipNumber + ' · ' + postHowText(post) : 'эту панель не вызывает ни один пост консьержа', mark(['concierge'])) +
         '</div>' +
         noteHtml('info', 'Таблица квартир в панель не пишется — кого вызывать, решает сервер.'),
         null, 'psWrites');
@@ -7488,6 +8103,46 @@
             { wide: true, id: 'openLine', live: true }) +
         '</div>',
         null, 'psDoor');
+    }
+
+    // 7. При обрыве связи: что откроет дверь и кого панель вызовет без
+    // облака. Только то, что облако уже записало в панель: ключ, который
+    // ждёт записи, при обрыве связи не сработает
+    function panelOfflineHtml(n) {
+      const kc = panelKeyCounts(n);
+      const post = postOf(n);
+      const direct = !!(post && post.host);
+      const written = post ? postWritten(post, n) : true;
+      const keysHtml = pillHtml(kc.onPanel ? 'on' : 'warn', String(kc.onPanel)) +
+        subHtml('действующих записано в панель' + (kc.waiting ? ' · ждут записи: ' + kc.waiting : '') +
+          (kc.removing ? ' · ещё не удалены: ' + kc.removing : ''), true) +
+        '<button class="readout-btn" type="button" data-access="filter-panel" data-id="' + n.id + '" id="offlineKeysLink"' +
+          ' title="Вкладка «Доступ»: ключи и коды этой панели">' +
+          '<span class="material-symbols-outlined">key</span>Ключи и коды панели</button>';
+      let postHtml;
+      if (!post) postHtml = pillHtml('mute', 'нет') + subHtml('эту панель не вызывает ни один пост консьержа', true);
+      else {
+        postHtml = '<a class="crumb-link" data-access="post" data-id="' + post.id + '">' + escapeHtml(post.name) + '</a>' +
+          (direct ? subHtml('прямой адрес ' + post.host + (written ? '' : ' · ждёт записи в панель'), true)
+            : pillHtml('warn', 'прямой адрес не задан'));
+      }
+      const verdict = 'При обрыве связи: дверь откроют ' + accessCountText(kc.onPanel) + '; консьерж — ' +
+        (direct ? (written ? 'вызов напрямую' : 'вызов напрямую после записи в панель') : 'не настроен');
+      const ok = kc.onPanel > 0 && direct && written;
+      return sectionHtml('signal_disconnected', 'При обрыве связи',
+        '<div class="form-grid">' +
+          readoutHtml('Ключи и коды в панели', keysHtml, { wide: true, id: 'offlineKeys' }) +
+          readoutHtml('Консьерж', postHtml +
+            '<button class="readout-btn" type="button" data-access="filter-posts" data-id="' + n.id + '" id="offlinePostLink"' +
+              ' title="Вкладка «Доступ»: посты консьержа этой панели">' +
+              '<span class="material-symbols-outlined">support_agent</span>Посты консьержа</button>',
+            { wide: true, id: 'offlinePost' }) +
+        '</div>' +
+        '<div class="' + (ok ? 'note-row' : 'card-alert') + '" id="offlineLine" role="status" aria-live="polite" style="margin-top:12px">' +
+          '<span class="material-symbols-outlined">' + (ok ? 'lock_open' : 'warning') + '</span><div>' + escapeHtml(verdict) + '</div></div>' +
+        noteHtml('info', 'Ключи, коды и адрес консьержа облако записывает в панель: без связи с облаком панель открывает дверь ' +
+          'по ним и звонит консьержу напрямую в сети дома. Пока связь есть, консьержа вызывают через сервер.'),
+        null, 'psOffline');
     }
 
     // Заглушка кадра: в прототипе камеры нет. Время — когда снимок получен
@@ -7636,6 +8291,7 @@
         panelSipHtml(n, ws) +
         panelWritesHtml(n) +
         panelDoorHtml(n) +
+        panelOfflineHtml(n) +
         panelCameraHtml(n) +
         panelStateHtml(n, link) +
         sectionHtml('info', 'Принадлежность',
@@ -7685,6 +8341,13 @@
         renderItem: (d) => deviceRow(d, p.id),
         empty: 'Устройств нет — человек ещё не входил в приложение'
       });
+      // Ключи и коды человека — во всех объектах, где они ему выданы
+      defineList('pkeys', {
+        items: state.accessKeys.filter(k => k.holder.type === 'person' && k.holder.personId === p.id),
+        text: keyTitle,
+        renderItem: keyListRow,
+        empty: 'Ключей и кодов нет'
+      });
 
       const flags = personFlags(p);
       cardSections.innerHTML =
@@ -7703,6 +8366,11 @@
           footer: noteHtml('info', 'Устройство появляется само, когда человек входит в приложение; администратор его не ' +
             'добавляет. SIP-учётка выдаётся на устройство. Отключённое устройство не получает звонки и push, остальные ' +
             'устройства человека работают.')
+        }) +
+        listSectionHtml({
+          key: 'pkeys', icon: 'key', title: 'Ключи и коды', search: false,
+          footer: '<div class="settings-actions">' +
+            accessBtn('key-add-person', p.id, 'add', 'Выдать ключ или код', { id: 'personKeyAdd' }) + '</div>'
         });
       renderAllLists();
     }
@@ -7772,6 +8440,284 @@
           noteHtml('login', 'Устройство появилось само, когда человек вошёл в приложение: сервер выдал ему SIP-номер, ' +
             'приложение подписалось на push. Удалить его из кабинета нельзя — только отключить.'));
       renderAllLists();
+    }
+
+    // --- карточки ключа и поста консьержа ---
+    // Виды вне дерева, как карточка человека: у ключа нет места в адресе.
+    // Правка — тем же окном, что и выдача (кнопка «Изменить»), здесь —
+    // всё о ключе, где он записан и что с ним делать
+    const accessBtn = (act, id, icon, text, opts) => {
+      opts = opts || {};
+      return '<button class="' + (opts.toggle ? 'form-toggle' + (opts.off ? ' off' : '') : 'readout-btn') + '" type="button" data-access="' + act + '"' +
+        (id ? ' data-id="' + id + '"' : '') + (opts.id ? ' id="' + opts.id + '"' : '') +
+        (opts.title ? ' title="' + escapeHtml(opts.title) + '"' : '') + (opts.busy ? ' disabled' : '') + '>' +
+        '<span class="material-symbols-outlined"' + (opts.toggle ? ' style="color:inherit;font-size:18px"' : '') + '>' + icon + '</span>' +
+        escapeHtml(text) + '</button>';
+    };
+
+    function keyStatusHtml(k) {
+      const st = keyState(k);
+      if (st === 'blocked') return pillHtml('off', 'заблокирован', k.blockedAt ? 'с ' + stampText(k.blockedAt) : '');
+      if (st === 'expired') return pillHtml('mute', 'истёк ' + fmtDate(k.until));
+      if (st === 'future') return pillHtml('pri', 'с ' + fmtDate(k.from), 'Срок ещё не начался — в панель ключ попадёт, когда начнётся');
+      if (keySoon(k)) return pillHtml('warn', 'истекает ' + fmtDate(k.until), 'Срок кончится в ближайшие ' + SOON_DAYS + ' дней');
+      return pillHtml('on', k.until ? 'действует до ' + fmtDate(k.until) : 'действует');
+    }
+
+    const WRITE_ON_PILL = { ok: 'on', pending: 'warn', error: 'off' };
+
+    // Ключ в списке карточки человека
+    function keyListRow(k) {
+      const o = findNode(k.objectId);
+      const sub = [KEY_KINDS[k.kind].label + ' ' + keyValueText(k), o ? o.name : '', scopeText(k), termText(k)].filter(Boolean).join(' · ');
+      return '<div class="list-item" data-access="key" data-id="' + k.id + '" title="Открыть карточку ключа">' +
+        '<span class="material-symbols-outlined">' + KEY_KINDS[k.kind].icon + '</span>' +
+        '<div class="grow"><div class="name">' + escapeHtml(keyTitle(k)) + '</div><div class="sub">' + escapeHtml(sub) + '</div></div>' +
+        (!k.blocked && holderNoMembership(k) ? pillHtml('warn', 'нет членства', 'У владельца нет действующего членства в объекте') : '') +
+        keyStatusHtml(k) + '</div>';
+    }
+
+    // Панель в карточке ключа или поста: где стоит, связь и состояние записи
+    const accessPanelRow = (p, st) => panelRow(p, pillHtml(WRITE_ON_PILL[st.kind], st.text,
+      st.kind === 'ok' ? '' : 'Панель: ' + writeStateOf(p).text), locationText(p.id));
+
+    // Строка «Записан в панели» с кнопкой «Записать во все панели»:
+    // запись — та же, что кнопкой в карточке панели, для каждой панели
+    function accessWriteLine(id, label, panels, states, act, busy) {
+      const done = states.filter(s => s.kind === 'ok').length;
+      const errors = states.filter(s => s.kind === 'error').length;
+      const kind = !panels.length ? 'mute' : (done === panels.length ? 'on' : (errors ? 'off' : 'warn'));
+      const text = panels.length ? done + ' из ' + panels.length : 'нет панелей';
+      return readoutHtml(label,
+        '<span class="pill ' + kind + '">' + escapeHtml(text) + '</span>' +
+        subHtml(busy ? 'записываем в панели…' : (done === panels.length ? 'во всех панелях записано'
+          : 'ждут записи: ' + (panels.length - done - errors) + (errors ? ', ошибка: ' + errors : '')), true) +
+        accessBtn(act, id, 'upload', busy ? 'Записываем…' : 'Записать во все панели',
+          { busy: busy || !panels.length, id: id + 'Write', title: 'Облако запишет каждую из этих панелей — как кнопкой «Записать в панель» в её карточке' }),
+        { wide: true, id: 'accessWriteLine', live: true });
+    }
+
+    function accessCrumbs(obj, what, name) {
+      cardBreadcrumb.innerHTML = '<span class="crumb-current">Доступ</span><span class="crumb-sep">›</span>' +
+        '<span class="crumb-current">' + escapeHtml(what) + '</span><span class="crumb-sep">›</span>' +
+        '<span class="crumb-current">' + escapeHtml(name) + '</span>' +
+        (obj ? '<span class="crumb-sep">·</span><a class="crumb-link" data-goto="' + obj.id + '" title="Объект обслуживания">' +
+          escapeHtml(obj.name) + '</a>' : '');
+    }
+
+    function renderKey(k) {
+      if (!k) { showEmptyCard(); return; }
+      detailEmpty.classList.add('hidden');
+      detailCard.classList.remove('hidden');
+      lists.clear();
+      const kind = KEY_KINDS[k.kind];
+      const obj = findNode(k.objectId);
+      const person = keyPerson(k);
+      const premise = k.holder.premiseId ? findNode(k.holder.premiseId) : null;
+      const panels = keyPanelsAll(k);
+      const states = panels.map(p => keyOnPanel(k, p));
+      const covered = panels.filter(p => covers(k, p));
+      const active = keyActive(k);
+      const inPanels = (active ? covered : panels).filter(p => writtenHas(p, keyToken(k))).length;
+      const busy = panels.some(p => panelBusy.get(p.id) === 'write');
+
+      cardIcon.textContent = kind.icon;
+      cardType.textContent = kind.label;
+      cardName.classList.add('hidden');
+      cardStaticName.classList.remove('hidden');
+      cardStaticName.textContent = keyTitle(k);
+      cardSub.classList.remove('hidden');
+      cardSub.textContent = holderKind(k) + ': ' + holderText(k);
+      cardDesc.classList.add('hidden');
+      accessCrumbs(obj, 'Ключи и коды', keyTitle(k));
+
+      cardStats.innerHTML =
+        statHtml('verified_user', capFirst(KEY_STATE_TEXT[keyState(k)]), 'Статус', 'Статус на ' + fmtDate(DEMO_TODAY), true) +
+        statHtml('upload', inPanels + ' из ' + (active ? covered.length : panels.length),
+          active ? 'Записан в панели' : 'Ещё в панелях', active ? 'В скольких панелях ключ уже есть' : 'Из скольких панелей его ещё не удалили', true) +
+        statHtml('event', k.until ? 'до ' + fmtDate(k.until) : (k.from ? 'с ' + fmtDate(k.from) : 'бессрочно'), 'Срок', termText(k), true);
+
+      defineList('kpanels', {
+        items: panels,
+        text: (p) => p.name,
+        renderItem: (p) => accessPanelRow(p, keyOnPanel(k, p)),
+        empty: 'Ни одной панели — ключ не открывает ни одну дверь'
+      });
+
+      const alerts = [];
+      if (!k.blocked && holderNoMembership(k)) {
+        alerts.push('<div class="card-alert" id="orphanBanner"><span class="material-symbols-outlined">person_off</span><div>' +
+          '<b>У владельца нет действующего членства в объекте</b> — заблокировать ключ? Сам ключ не блокируется: ' +
+          'решает администратор.<div class="settings-actions" style="margin-top:8px">' +
+          accessBtn('key-block', k.id, 'block', 'Заблокировать ключ', { id: 'orphanBlock' }) + '</div></div></div>');
+      }
+      const check = k.kind === 'code' ? keyCheck(k, k.id) : { warnings: [] };
+      check.warnings.forEach(w => alerts.push('<div class="card-alert" id="keyCodeWarn"><span class="material-symbols-outlined">warning</span><div>' +
+        escapeHtml(w) + '</div></div>'));
+
+      const valueHtml = k.kind === 'rfid'
+        ? readoutHtml('UID ключа', '<span class="mono" id="keyUid">' + escapeHtml(k.value) + '</span>')
+        : secretFieldHtml('Код доступа', k.value, { id: 'keyCode', noun: 'код' });
+      const holderHtml = person
+        ? '<a class="crumb-link" data-people="person" data-id="' + person.id + '">' + escapeHtml(personName(person)) + '</a>' +
+          subHtml(person.name ? person.email : 'жилец')
+        : readoutText(holderText(k)) + subHtml(k.holder.type === 'service' ? 'служба' : '');
+
+      cardSections.innerHTML =
+        (alerts.length ? '<div class="detail-section">' + alerts.join('<div style="height:8px"></div>') + '</div>' : '') +
+        sectionHtml(kind.icon, kind.label,
+          '<div class="form-grid">' +
+            valueHtml +
+            readoutHtml('Название', readoutText(k.label || '—')) +
+            readoutHtml('Объект', obj ? '<a class="crumb-link" data-goto="' + obj.id + '">' + escapeHtml(obj.name) + '</a>' : readoutText('—')) +
+          '</div>' +
+          '<div class="settings-actions" style="margin-bottom:16px">' +
+            accessBtn('key-edit', k.id, 'edit', 'Изменить', { id: 'keyEdit' }) +
+            accessBtn('key-delete', k.id, 'delete', 'Удалить', { id: 'keyDelete', title: 'Удалить запись о ключе — из панелей его удалят при следующей записи' }) +
+          '</div>', null, 'ksKey') +
+        sectionHtml('person', 'Кому выдан',
+          '<div class="form-grid">' +
+            readoutHtml(person ? 'Жилец' : 'Служба', holderHtml) +
+            (person ? readoutHtml('По помещению', premise
+              ? '<a class="crumb-link" data-goto="' + premise.id + '">' + escapeHtml(premise.name) + '</a>' + subHtml(locationText(premise.id))
+              : readoutText('не указано')) : '') +
+          '</div>', null, 'ksHolder') +
+        sectionHtml('event', 'Срок и статус',
+          '<div class="form-grid">' +
+            readoutHtml('Срок', readoutText(termText(k))) +
+            readoutHtml('Статус', keyStatusHtml(k) + (k.blocked && k.blockedAt ? subHtml('с ' + stampText(k.blockedAt)) : ''),
+              { id: 'keyStatus', live: true, wide: true }) +
+            '<div class="form-field wide"><label>Блокировка</label>' +
+              accessBtn('key-block', k.id, k.blocked ? 'lock_open' : 'block',
+                k.blocked ? 'Заблокирован — ключ удалят из панелей при следующей записи. Разблокировать' : 'Действует — заблокировать (утерян)',
+                { toggle: true, off: k.blocked, id: 'keyBlockToggle' }) + '</div>' +
+          '</div>' +
+          noteHtml('info', 'В панель попадают только действующие ключи и коды. Когда срок начинается или кончается, ' +
+            'а ключ блокируют, панель нужно записать заново — это видно в её карточке.'), null, 'ksTerm') +
+        listSectionHtml({
+          key: 'kpanels', icon: 'doorbell', title: 'Где действует — ' + (k.scope === 'panels' ? 'выбранные панели' : scopeText(k)), search: false,
+          footer: '<div class="form-grid" style="margin-top:10px">' +
+            accessWriteLine(k.id, active ? 'Записан в панели' : 'Удалён из панелей', panels, states, 'key-write', busy) + '</div>'
+        });
+      renderAllLists();
+    }
+
+    function renderPost(c) {
+      if (!c) { showEmptyCard(); return; }
+      detailEmpty.classList.add('hidden');
+      detailCard.classList.remove('hidden');
+      lists.clear();
+      const obj = findNode(c.objectId);
+      const panels = scopePanels(c);
+      const states = panels.map(p => postOnPanel(c, p));
+      const busy = panels.some(p => panelBusy.get(p.id) === 'write');
+
+      cardIcon.textContent = 'support_agent';
+      cardType.textContent = 'Пост консьержа';
+      cardName.classList.add('hidden');
+      cardStaticName.classList.remove('hidden');
+      cardStaticName.textContent = c.name;
+      cardSub.classList.remove('hidden');
+      cardSub.textContent = 'SIP ' + c.sipNumber + ' · ' + (c.host ? 'прямой адрес ' + c.host : 'прямой адрес не задан');
+      cardDesc.classList.add('hidden');
+      accessCrumbs(obj, 'Консьерж', c.name);
+
+      cardStats.innerHTML =
+        statHtml('dialpad', c.sipNumber, 'SIP-номер', 'Номер SIP-учётки консьержа: его выдал сервер', true) +
+        statHtml('doorbell', panels.length, 'Панелей', 'Панели, которые вызывают этот пост') +
+        statHtml('upload', states.filter(s => s.kind === 'ok').length + ' из ' + panels.length, 'Записан в панели', 'В скольких панелях пост уже записан', true) +
+        statHtml('lan', c.host || 'не задан', 'Прямой адрес', 'Куда панель звонит при обрыве связи', true);
+
+      defineList('cpanels', {
+        items: panels,
+        text: (p) => p.name,
+        renderItem: (p) => accessPanelRow(p, postOnPanel(c, p)),
+        empty: 'Пост не вызывает ни одна панель'
+      });
+
+      cardSections.innerHTML =
+        sectionHtml('support_agent', 'Пост',
+          '<div class="form-grid">' +
+            readoutHtml('Название', readoutText(c.name)) +
+            readoutHtml('Объект', obj ? '<a class="crumb-link" data-goto="' + obj.id + '">' + escapeHtml(obj.name) + '</a>' : readoutText('—')) +
+            sipFieldsHtml({ meta: c }) +
+          '</div>' +
+          noteHtml('smartphone', 'Консьерж — отдельная SIP-учётка на телефоне или планшете поста. Номер выдал сервер.') +
+          '<div class="settings-actions" style="margin-bottom:16px">' +
+            accessBtn('post-edit', c.id, 'edit', 'Изменить', { id: 'postEdit' }) +
+            accessBtn('post-delete', c.id, 'delete', 'Удалить пост', { id: 'postDelete' }) +
+          '</div>', null, 'csPost') +
+        sectionHtml('dialpad', 'Вызов с панели',
+          '<div class="form-grid">' +
+            readoutHtml('Код вызова консьержа', c.callCode ? '<span class="mono" id="postCode">' + escapeHtml(c.callCode) + '</span>' + subHtml('набирают на клавиатуре панели') : readoutText('не задан')) +
+            readoutHtml('Кнопка консьержа на панели', readoutText(c.button ? 'есть' : 'нет')) +
+          '</div>' +
+          noteHtml('call', 'Пока связь есть, вызов консьержа идёт через сервер — как вызов помещения по коду.'), null, 'csCall') +
+        sectionHtml('signal_disconnected', 'При обрыве связи',
+          (c.host
+            ? '<div class="form-grid">' + readoutHtml('Прямой адрес консьержа', '<span class="mono" id="postHost">' + escapeHtml(c.host) + '</span>' +
+              subHtml('IP или имя устройства в сети дома')) + '</div>'
+            : '<div class="card-alert" id="postNoHost"><span class="material-symbols-outlined">warning</span><div>' +
+              'Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.</div></div>') +
+          noteHtml('info', 'Без связи с облаком панель звонит консьержу напрямую по этому адресу в сети дома.'), null, 'csOffline') +
+        listSectionHtml({
+          key: 'cpanels', icon: 'doorbell', title: 'Какие панели вызывают — ' + (c.scope === 'panels' ? 'выбранные' : scopeText(c)), search: false,
+          footer: '<div class="form-grid" style="margin-top:10px">' +
+            accessWriteLine(c.id, 'Записан в панели', panels, states, 'post-write', busy) + '</div>'
+        });
+      renderAllLists();
+    }
+
+    function showKey(id) {
+      if (!state.accessKeys.some(k => k.id === id)) return;
+      accessUi.keyId = id;
+      showAccessView('key', accessLi('key', id));
+    }
+
+    function showPost(id) {
+      if (!state.concierges.some(c => c.id === id)) return;
+      accessUi.postId = id;
+      showAccessView('post', accessLi('post', id));
+    }
+
+    function showAccessView(view, row) {
+      selectedId = null;
+      selectedView = view;
+      closeAllDropdowns();
+      treeContainer.querySelectorAll('.tree-node.active').forEach(el => el.classList.remove('active'));
+      if (row) {
+        row.classList.add('active');
+        const content = row.querySelector(':scope > .node-content');
+        if (content && content.scrollIntoView) content.scrollIntoView({ block: 'nearest' });
+      }
+      renderCard();
+      updateAddButton();
+      syncSettingsBtn();
+      detailPanel.scrollTop = 0;
+    }
+
+    // Ссылка на ключ или пост из другой карточки: вкладка «Доступ», объект
+    // ключа и такой отбор, чтобы его строка была видна
+    function openAccessItem(view, id) {
+      const item = view === 'key' ? state.accessKeys.find(k => k.id === id) : state.concierges.find(c => c.id === id);
+      if (!item) return;
+      if (state.scopeId && state.scopeId !== item.objectId) setScope(item.objectId, true);
+      accessUi.view = view === 'key' ? 'keys' : 'posts';
+      const shown = view === 'key' ? accessKeysShown() : accessPostsShown();
+      if (!shown.some(x => x.id === id)) { accessUi.filter = 'all'; accessUi.panelId = null; accessUi.premiseId = null; }
+      if (lens !== 'access') setLens('access'); else rebuildTree();
+      if (view === 'key') showKey(id); else showPost(id);
+    }
+
+    // Ссылка «во вкладке «Доступ»» из карточки панели или помещения: отбор
+    // по ним, открытая карточка остаётся
+    function openAccessFiltered(filter) {
+      const n = findNode(filter.panelId || filter.premiseId);
+      if (!n) return;
+      const o = objectOf(n.id);
+      if (state.scopeId && o && state.scopeId !== o.id) setScope(o.id, true);
+      Object.assign(accessUi, { view: filter.view || 'keys', filter: 'all', panelId: filter.panelId || null, premiseId: filter.premiseId || null });
+      if (lens !== 'access') setLens('access'); else rebuildTree();
     }
 
     // ===== МОДАЛЬНОЕ ОКНО =====
@@ -8282,7 +9228,8 @@
     function sipTaken(num, exceptId) {
       const v = String(num).trim();
       return collectAll('panel').some(n => n.id !== exceptId && String(n.meta.sipNumber) === v) ||
-        state.devices.some(d => d.id !== exceptId && String(d.sipNumber) === v);
+        state.devices.some(d => d.id !== exceptId && String(d.sipNumber) === v) ||
+        (state.concierges || []).some(c => c.id !== exceptId && String(c.sipNumber) === v);
     }
 
     // Срок членства: «с» не позже «до»; новое членство с уже истёкшим сроком
@@ -8667,6 +9614,449 @@
       renderCard();
     }
 
+    // ===== ДОСТУП: ВЫДАЧА КЛЮЧЕЙ И КОДОВ, ПОСТЫ КОНСЬЕРЖА =====
+    // Поле «где действует» — общее у ключа и поста: все панели объекта,
+    // панели дома или выбранные (отметками). x — черновик, его правит само
+    // поле; onChange — пересчитать предупреждения
+    function scopeFieldHtml(prefix, x, label) {
+      const obj = findNode(x.objectId);
+      const all = obj ? panelsOf(obj) : [];
+      const options = [{ value: 'object', label: 'Все панели объекта (' + all.length + ')' }]
+        .concat((obj ? housesOf(obj) : []).map(h => ({ value: 'house:' + h.id,
+          label: 'Панели дома: ' + houseShort(h) + ' (' + all.filter(p => (houseOf(p.id) || {}).id === h.id).length + ')' })))
+        .concat([{ value: 'panels', label: 'Выбранные панели' }]);
+      const value = x.scope === 'house' ? 'house:' + x.houseId : x.scope;
+      return modalSelect(prefix + 'Scope', label, options, value) +
+        (x.scope === 'panels'
+          ? '<div class="modal-list" id="' + prefix + 'PanelList" style="margin:-4px 0 12px">' +
+            all.map(p => optionHtml(p.id, (x.panelIds || []).indexOf(p.id) !== -1, 'doorbell', p.name,
+              parentOf(p.id).type === 'object' ? 'территория' : locationText(p.id))).join('') + '</div>'
+          : '');
+    }
+
+    function bindScopeField(box, prefix, x, label, onChange) {
+      box.innerHTML = scopeFieldHtml(prefix, x, label);
+      enhanceSelects(box);
+      document.getElementById(prefix + 'Scope').addEventListener('change', function() {
+        const v = this.value;
+        x.scope = v.indexOf('house:') === 0 ? 'house' : v;
+        x.houseId = x.scope === 'house' ? v.slice(6) : '';
+        bindScopeField(box, prefix, x, label, onChange);
+        onChange();
+      });
+      const list = document.getElementById(prefix + 'PanelList');
+      if (list) {
+        list.querySelectorAll('.modal-option').forEach(o => o.classList.toggle('is-checked', o.querySelector('input').checked));
+        list.addEventListener('change', function() {
+          x.panelIds = Array.from(list.querySelectorAll('input:checked')).map(i => i.value);
+          list.querySelectorAll('.modal-option').forEach(o => o.classList.toggle('is-checked', o.querySelector('input').checked));
+          onChange();
+        });
+      }
+    }
+
+    // Люди с членством (любым) в помещениях объекта — из них выбирают владельца
+    function objectPeople(obj) {
+      const ids = new Set(premisesOf(obj).map(p => p.id));
+      return state.people.filter(p => membersOfPerson(p.id).some(m => ids.has(m.premiseId)));
+    }
+
+    // Объекты, где ключ можно выдать: с панелями; человеку — только те, где
+    // у него есть помещения
+    function keyObjects(person) {
+      let list = scopeObjects().filter(o => panelsOf(o).length);
+      if (person) {
+        const ids = new Set(membersOfPerson(person.id).map(m => (objectOf(m.premiseId) || {}).id));
+        list = state.objects.filter(o => ids.has(o.id) && panelsOf(o).length);
+        const scoped = scopedObject();
+        if (scoped && list.some(o => o.id === scoped.id)) list = [scoped];
+      }
+      return list;
+    }
+
+    const objectFieldHtml = (id, objects, value) => objects.length > 1
+      ? modalSelect(id, 'Объект', objects.map(o => ({ value: o.id, label: o.name })), value)
+      : '<div class="modal-field"><label>Объект</label><div class="modal-hint" style="margin:0">' + escapeHtml(objects[0].name) + '</div></div>';
+
+    // Выдача и правка ключа или кода — одно окно. opts.keyId — правка,
+    // opts.personId — выдача из карточки человека: владелец уже выбран
+    function openKeyModal(opts) {
+      opts = opts || {};
+      const k = opts.keyId ? state.accessKeys.find(x => x.id === opts.keyId) : null;
+      const preset = !k && opts.personId ? findPerson(opts.personId) : null;
+      const objects = k ? [findNode(k.objectId)].filter(Boolean) : keyObjects(preset);
+      if (!objects.length) {
+        showToast(preset ? 'У «' + personName(preset) + '» нет помещений в объектах с панелями — ключ негде применить'
+          : 'В объекте нет панелей — ключ или код негде применить');
+        return;
+      }
+      const d = k ? JSON.parse(JSON.stringify(k)) : {
+        objectId: objects[0].id, kind: 'rfid', value: '', label: '',
+        holder: { type: 'person', personId: preset ? preset.id : '', premiseId: '' },
+        scope: 'object', houseId: '', panelIds: [], from: '', until: '', blocked: false
+      };
+      // Выдача человеку — по его помещению в объекте, если оно одно действующее
+      const premisesIn = (pid) => membersOfPerson(pid).filter(m => (objectOf(m.premiseId) || {}).id === d.objectId);
+      if (preset) {
+        const act = premisesIn(preset.id).filter(isActiveMember);
+        if (act.length === 1) d.holder.premiseId = act[0].premiseId;
+      }
+
+      openModal(k ? 'Изменить: ' + keyTitle(k) : (preset ? 'Выдать ключ или код — ' + personName(preset) : 'Выдать ключ или код'),
+        objectFieldHtml('kObject', objects, d.objectId) +
+        (k ? '<div class="modal-field"><label>Тип</label><div class="modal-hint" style="margin:0">' + KEY_KINDS[k.kind].label + '</div></div>'
+          : modalSelect('kKind', 'Тип', [{ value: 'rfid', label: 'RFID-ключ' }, { value: 'code', label: 'Код доступа' }], d.kind)) +
+        '<div id="kValueBox"></div>' +
+        modalInput('kLabel', 'Название — необязательно', d.label, 'напр. брелок синий', ' maxlength="60"') +
+        (preset ? '' : modalSelect('kHolderType', 'Кому выдан', [{ value: 'person', label: 'Жилец' }, { value: 'service', label: 'Служба' }], d.holder.type)) +
+        '<div id="kHolderBox"></div>' +
+        '<div id="kScopeBox"></div>' +
+        modalDate('kFrom', 'Действует с — пусто: сразу', d.from) +
+        modalDate('kUntil', 'Действует до — пусто: бессрочно', d.until) +
+        '<div class="modal-hint modal-warn" id="kWarn" role="status" aria-live="polite"></div>' +
+        '<div class="modal-hint">Облако запишет ключ или код в панели, где он действует: при обрыве связи дверь откроется по ним. ' +
+          'Истёкший и заблокированный из панелей удаляются.</div>' +
+        '<div class="modal-error sticky" id="kErr" role="alert"></div>',
+        ghostBtn('Отмена') + primaryBtn('kOk', k ? 'Сохранить' : 'Выдать'),
+        'modal-fixed');
+
+      const valueBox = document.getElementById('kValueBox');
+      const holderBox = document.getElementById('kHolderBox');
+      const scopeBox = document.getElementById('kScopeBox');
+      const warn = document.getElementById('kWarn');
+      const kindOf = () => k ? k.kind : document.getElementById('kKind').value;
+      const holderType = () => preset ? 'person' : document.getElementById('kHolderType').value;
+
+      function readDraft() {
+        d.kind = kindOf();
+        d.value = normKeyValue(d.kind, document.getElementById('kValue').value);
+        d.label = document.getElementById('kLabel').value.trim();
+        d.from = document.getElementById('kFrom').value.trim();
+        d.until = document.getElementById('kUntil').value.trim();
+        if (holderType() === 'service') {
+          const svc = document.getElementById('kService');
+          d.holder = { type: 'service', label: svc ? svc.value.trim() : '' };
+        } else {
+          const prem = document.getElementById('kPremise');
+          d.holder = { type: 'person', personId: d.holder.personId || '', premiseId: prem ? prem.value : (d.holder.premiseId || '') };
+        }
+        return d;
+      }
+
+      // Совпадение кода с кодом вызова видно сразу, пока вводят код
+      function syncWarn() {
+        const draft = readDraft();
+        warn.textContent = draft.kind === 'code' && ACCESS_CODE_RE.test(draft.value) ? codeCallWarnings(draft).join(' ') : '';
+      }
+
+      let lastKind = d.kind;
+      function syncValue() {
+        const kind = kindOf();
+        const prev = document.getElementById('kValue');
+        const val = prev ? (kind === lastKind ? prev.value : '') : d.value;
+        lastKind = kind;
+        valueBox.innerHTML = kind === 'rfid'
+          ? modalInput('kValue', 'UID ключа — шестнадцатеричный, 8–14 знаков', val, 'напр. 04A1B2C3D4E5F6',
+            ' maxlength="24" autocomplete="off" spellcheck="false"')
+          : '<div class="modal-field"><label for="kValue">Код доступа — от 4 до 8 цифр</label><div class="form-secret">' +
+            '<input type="password" class="modal-name-input" id="kValue" data-secret="1" inputmode="numeric" maxlength="8" autocomplete="off"' +
+              ' value="' + escapeHtml(val) + '" placeholder="напр. 4826" />' +
+            '<button class="secret-btn" type="button" data-noun="код" title="Показать код" aria-label="Показать код">' +
+              '<span class="material-symbols-outlined">visibility</span></button></div></div>';
+        document.getElementById('kValue').addEventListener('input', syncWarn);
+      }
+
+      function premiseOptions(pid) {
+        return [{ value: '', label: 'не указано' }].concat(premisesIn(pid).map(m => {
+          const f = findNode(m.premiseId);
+          return { value: m.premiseId, label: f.name + ' · ' + locationText(f.id) + ' · ' + roleLabel(m.role).toLowerCase() +
+            (isActiveMember(m) ? '' : ' · ' + (memberState(m) === 'expired' ? 'истекло' : 'ещё не началось')) };
+        }));
+      }
+
+      function syncPremise() {
+        const box = document.getElementById('kPremiseBox');
+        const p = findPerson(d.holder.personId);
+        if (!box) return;
+        box.innerHTML = p ? modalSelect('kPremise', 'По какому помещению', premiseOptions(p.id), d.holder.premiseId || '') : '';
+        enhanceSelects(box);
+        const chosen = document.getElementById('kPersonChosen');
+        if (chosen) chosen.textContent = p ? 'Выбран: ' + personName(p) + (p.name ? ' · ' + p.email : '') : '';
+      }
+
+      function syncPeople() {
+        const list = document.getElementById('kPersonList');
+        const q = document.getElementById('kPersonSearch').value.toLowerCase().trim();
+        if (!q) { list.innerHTML = ''; return; }
+        const found = objectPeople(findNode(d.objectId)).filter(p => (p.name + ' ' + p.email).toLowerCase().includes(q));
+        list.innerHTML = found.slice(0, 6).map(p => '<button type="button" class="modal-option' + (p.id === d.holder.personId ? ' is-checked' : '') +
+          '" data-pick="' + p.id + '"><span class="material-symbols-outlined opt-icon">person</span>' +
+          '<span class="opt-name">' + escapeHtml(personName(p)) + '</span>' +
+          '<span class="opt-sub">' + escapeHtml((p.name ? p.email + ' · ' : '') + countText(premisesIn(p.id).length, 'premise')) + '</span></button>').join('') +
+          (found.length > 6 ? '<div class="modal-hint" style="margin:0">и ещё ' + (found.length - 6) + ' — уточните запрос</div>' : '') +
+          (found.length ? '' : '<div class="modal-empty">Среди жильцов объекта никого не нашли</div>');
+      }
+
+      function syncHolder() {
+        if (holderType() === 'service') {
+          holderBox.innerHTML = modalInput('kService', 'Служба', d.holder.type === 'service' ? d.holder.label : '',
+            'напр. УК, уборка, почта', ' maxlength="40" list="kServiceList" autocomplete="off"') +
+            '<datalist id="kServiceList">' + SERVICE_SUGGEST.map(x => '<option value="' + escapeHtml(x) + '"></option>').join('') + '</datalist>';
+          return;
+        }
+        if (preset) {
+          holderBox.innerHTML = '<div class="modal-field"><label>Жилец</label><div class="modal-hint" style="margin:0">' +
+            escapeHtml(personName(preset) + (preset.name ? ' · ' + preset.email : '')) + '</div></div><div id="kPremiseBox"></div>';
+          syncPremise();
+          return;
+        }
+        holderBox.innerHTML = '<div class="modal-field"><label for="kPersonSearch">Жилец — поиск по имени или email</label>' +
+          '<input type="text" class="modal-name-input" id="kPersonSearch" placeholder="напр. Иванов или ivanov@" autocomplete="off" /></div>' +
+          '<div class="modal-list" id="kPersonList"></div>' +
+          '<div class="modal-hint" id="kPersonChosen" role="status" style="margin:6px 0 12px"></div>' +
+          '<div id="kPremiseBox"></div>';
+        document.getElementById('kPersonSearch').addEventListener('input', syncPeople);
+        document.getElementById('kPersonList').addEventListener('click', function(e) {
+          const b = e.target.closest('[data-pick]');
+          if (!b) return;
+          d.holder = { type: 'person', personId: b.dataset.pick, premiseId: '' };
+          const act = premisesIn(b.dataset.pick).filter(isActiveMember);
+          if (act.length === 1) d.holder.premiseId = act[0].premiseId;
+          syncPeople();
+          syncPremise();
+        });
+        syncPremise();
+      }
+
+      const syncScope = () => bindScopeField(scopeBox, 'k', d, 'Где действует', syncWarn);
+
+      syncValue();
+      syncHolder();
+      syncScope();
+      syncWarn();
+      if (!k) document.getElementById('kKind').addEventListener('change', function() { syncValue(); syncWarn(); });
+      if (!preset) document.getElementById('kHolderType').addEventListener('change', function() {
+        if (this.value === 'person' && d.holder.type !== 'person') d.holder = { type: 'person', personId: '', premiseId: '' };
+        syncHolder();
+      });
+      const objSel = document.getElementById('kObject');
+      if (objSel) objSel.addEventListener('change', function() {
+        d.objectId = this.value;
+        if (!preset) d.holder = { type: d.holder.type, personId: '', premiseId: '', label: d.holder.label || '' };
+        else d.holder.premiseId = '';
+        d.scope = 'object'; d.houseId = ''; d.panelIds = [];
+        syncHolder();
+        syncScope();
+        syncWarn();
+      });
+      document.getElementById('kValue').focus();
+
+      document.getElementById('kOk').addEventListener('click', function() {
+        const draft = readDraft();
+        const res = keyCheck(draft, k ? k.id : null);
+        if (res.error) {
+          const field = { value: 'kValue', holder: holderType() === 'service' ? 'kService' : 'kPersonSearch', term: draft.until ? 'kUntil' : 'kFrom' }[res.field];
+          showModalError('kErr', res.error, field ? document.getElementById(field) : null);
+          return;
+        }
+        closeModal();
+        const fields = { objectId: draft.objectId, kind: draft.kind, value: draft.value, label: draft.label, holder: draft.holder,
+          scope: draft.scope, houseId: draft.houseId, panelIds: draft.scope === 'panels' ? draft.panelIds.slice() : [],
+          from: draft.from, until: draft.until };
+        let key = k;
+        if (key) Object.assign(key, fields);
+        else {
+          key = Object.assign({ id: nid('ak'), blocked: false, blockedAt: '' }, fields);
+          state.accessKeys.push(key);
+        }
+        const waiting = scopePanels(key).filter(p => keyOnPanel(key, p).kind !== 'ok').length;
+        if (!k && !preset) { saveState(); openAccessItem('key', key.id); } else afterAccessChange();
+        showToast(KEY_KINDS[key.kind].label + (k ? ' сохранён' : ' выдан «' + holderText(key) + '»') +
+          (waiting ? ' · ждёт записи в ' + countText(waiting, 'panel') : '') +
+          (res.warnings.length ? ' · совпадает с кодом вызова помещения' : ''));
+      });
+    }
+
+    // Предупреждения о совпадении кода доступа с кодом вызова помещения на
+    // панелях, где код действует: это не запрет — объясняем, чем опасно
+    function codeCallWarnings(draft) {
+      const hits = [];
+      scopePanels(draft).forEach(p => {
+        const hit = callees(p).find(x => String(x.meta.callCode || '').trim() === draft.value);
+        if (hit) hits.push('«' + hit.name + '» на панели «' + p.name + '»');
+      });
+      return hits.length
+        ? ['Код ' + draft.value + ' совпадает с кодом вызова помещения: ' + hits.slice(0, 2).join(', ') +
+          (hits.length > 2 ? ' и ещё на ' + (hits.length - 2) : '') +
+          '. Сохранить можно, но панель может перепутать набор — вместо вызова помещения открыть дверь или наоборот.']
+        : [];
+    }
+
+    // Блокировка — утерян ключ или съехал жилец: из панелей его удалят при
+    // следующей записи. Разблокировка тоже спрашивает подтверждение
+    function toggleKeyBlock(id) {
+      const k = state.accessKeys.find(x => x.id === id);
+      if (!k) return;
+      const blocking = !k.blocked;
+      if (!blocking) {
+        const res = keyCheck(Object.assign({}, k, { blocked: false }), k.id);
+        if (res.error && res.field === 'value') { showToast('Разблокировать нельзя: ' + res.error); return; }
+      }
+      const inPanels = keyPanelsAll(k).filter(p => writtenHas(p, keyToken(k))).length;
+      openConfirm(blocking ? 'Заблокировать ключ?' : 'Разблокировать ключ?',
+        blocking
+          ? '«' + keyTitle(k) + '» (' + holderText(k) + ') перестанет открывать дверь: ключ удалят из панелей при следующей записи.' +
+            (inPanels ? ' Сейчас он записан в ' + countText(inPanels, 'panel') + ' — до записи он там ещё действует.' : '')
+          : '«' + keyTitle(k) + '» снова будет открывать дверь, когда его запишут в панели.' +
+            (keyState(Object.assign({}, k, { blocked: false })) === 'expired' ? ' Срок ключа истёк — без продления он в панели не попадёт.' : ''),
+        blocking ? 'Заблокировать' : 'Разблокировать', blocking,
+        function() {
+          k.blocked = blocking;
+          k.blockedAt = blocking ? demoNow() : '';
+          afterAccessChange();
+          showToast('«' + keyTitle(k) + '» ' + (blocking ? 'заблокирован — запишите панели, чтобы удалить его из них'
+            : 'разблокирован — запишите панели, чтобы он снова открывал дверь'));
+        });
+    }
+
+    function deleteKey(id) {
+      const k = state.accessKeys.find(x => x.id === id);
+      if (!k) return;
+      openConfirm('Удалить ключ?',
+        'Запись «' + keyTitle(k) + '» (' + holderText(k) + ') пропадёт, из панелей ключ удалят при следующей записи. ' +
+          'Если ключ потерян, лучше заблокировать: блокировку видно в списке.',
+        'Удалить', true,
+        function() {
+          state.accessKeys = state.accessKeys.filter(x => x.id !== id);
+          afterAccessChange();
+          showToast('Ключ «' + keyTitle(k) + '» удалён — запишите панели, чтобы удалить его из них');
+        });
+    }
+
+    // Пост консьержа: создание и правка — одно окно. Номер учётки выдаёт
+    // сервер из диапазона устройств, в окне он только для чтения
+    function openPostModal(opts) {
+      opts = opts || {};
+      const c = opts.postId ? state.concierges.find(x => x.id === opts.postId) : null;
+      const objects = c ? [findNode(c.objectId)].filter(Boolean) : keyObjects(null);
+      if (!objects.length) { showToast('В объекте нет панелей — вызывать консьержа неоткуда'); return; }
+      const d = c ? JSON.parse(JSON.stringify(c)) : { objectId: objects[0].id, name: '', host: '', callCode: '', button: false,
+        scope: 'object', houseId: '', panelIds: [] };
+      const next = peekSip('device');
+      openModal(c ? 'Пост консьержа «' + c.name + '»' : 'Новый пост консьержа',
+        objectFieldHtml('cObject', objects, d.objectId) +
+        modalInput('cName', 'Название поста', d.name, 'напр. Пост охраны, корпус 1', ' maxlength="80"') +
+        '<div class="modal-field"><label>SIP-номер консьержа</label><div class="modal-hint" id="cSipNote" style="margin:0">' +
+          (c ? 'Выдал сервер: <span class="mono">' + escapeHtml(c.sipNumber) + '</span>.'
+            : next ? 'Номер выдаст сервер: следующий свободный из диапазона учёток ' + sipRangeText('device') +
+              ' — сейчас это <span class="mono">' + next + '</span>.' : 'Свободных номеров в диапазоне ' + sipRangeText('device') + ' нет.') +
+          ' Консьерж — отдельная SIP-учётка на телефоне или планшете поста.</div></div>' +
+        modalInput('cHost', 'Прямой адрес консьержа — IP или имя устройства в сети дома, необязательно', d.host, 'напр. 192.168.10.20',
+          ' autocomplete="off" spellcheck="false"') +
+        '<div class="modal-hint modal-warn" id="cHostWarn" role="status" aria-live="polite" style="margin:-4px 0 12px"></div>' +
+        modalInput('cCode', 'Код вызова консьержа на клавиатуре панели — необязательно', d.callCode, 'напр. 0', ' inputmode="numeric" maxlength="6"') +
+        '<label class="modal-option" style="margin-bottom:12px"><input type="checkbox" id="cButton"' + (d.button ? ' checked' : '') + ' />' +
+          '<span class="material-symbols-outlined opt-icon">radio_button_checked</span>' +
+          '<span class="opt-name">Кнопка консьержа на панели</span></label>' +
+        '<div id="cScopeBox"></div>' +
+        '<div class="modal-hint">Пока связь есть, вызов консьержа идёт через сервер — как вызов помещения по коду. ' +
+          'При обрыве связи панель звонит консьержу напрямую по его адресу. Одна панель вызывает не больше одного поста.</div>' +
+        '<div class="modal-error sticky" id="cErr" role="alert"></div>',
+        ghostBtn('Отмена') + primaryBtn('cOk', c ? 'Сохранить' : 'Создать'),
+        'modal-fixed');
+
+      const host = document.getElementById('cHost');
+      const syncHost = () => {
+        document.getElementById('cHostWarn').textContent = host.value.trim() ? '' : 'Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.';
+      };
+      host.addEventListener('input', syncHost);
+      syncHost();
+      const scopeBox = document.getElementById('cScopeBox');
+      const syncScope = () => bindScopeField(scopeBox, 'c', d, 'Какие панели вызывают пост', function() {});
+      syncScope();
+      const objSel = document.getElementById('cObject');
+      if (objSel) objSel.addEventListener('change', function() {
+        d.objectId = this.value; d.scope = 'object'; d.houseId = ''; d.panelIds = [];
+        syncScope();
+      });
+      document.getElementById('cName').focus();
+
+      document.getElementById('cOk').addEventListener('click', function() {
+        Object.assign(d, {
+          name: document.getElementById('cName').value.trim(), host: host.value.trim(),
+          callCode: document.getElementById('cCode').value.trim(), button: document.getElementById('cButton').checked
+        });
+        const res = postCheck(d, c ? c.id : null);
+        if (res.error) {
+          const field = { name: 'cName', host: 'cHost', code: 'cCode' }[res.field];
+          showModalError('cErr', res.error, field ? document.getElementById(field) : null);
+          return;
+        }
+        if (!c && !peekSip('device')) { showModalError('cErr', 'Свободных SIP-номеров нет: диапазон ' + sipRangeText('device') + ' исчерпан'); return; }
+        closeModal();
+        const fields = { objectId: d.objectId, name: d.name, host: d.host, callCode: d.callCode, button: d.button,
+          scope: d.scope, houseId: d.houseId, panelIds: d.scope === 'panels' ? d.panelIds.slice() : [] };
+        let post = c;
+        if (post) Object.assign(post, fields);
+        else {
+          post = Object.assign({ id: nid('cg'), sipNumber: issueSip('device'), password: rndPwd() }, fields);
+          state.concierges.push(post);
+        }
+        if (!c) { saveState(); openAccessItem('post', post.id); } else afterAccessChange();
+        showToast('Пост «' + post.name + '» ' + (c ? 'сохранён' : 'создан · SIP-номер ' + post.sipNumber) +
+          (post.host ? '' : ' · прямой адрес не задан') + ' · запишите панели');
+      });
+    }
+
+    function deletePost(id) {
+      const c = state.concierges.find(x => x.id === id);
+      if (!c) return;
+      const n = scopePanels(c).length;
+      openConfirm('Удалить пост консьержа?',
+        countText(n, 'panel') + ' перестанут вызывать «' + c.name + '»: код и кнопка консьержа на них не будут работать, ' +
+          'при обрыве связи консьержа не вызвать. SIP-учётка ' + c.sipNumber + ' будет удалена на сервере, ' +
+          'панели нужно будет записать заново.',
+        'Удалить', true,
+        function() {
+          state.concierges = state.concierges.filter(x => x.id !== id);
+          afterAccessChange();
+          showToast('Пост «' + c.name + '» удалён · SIP-учётка ' + c.sipNumber + ' удалена на сервере');
+        });
+    }
+
+    // «Записать во все панели» из карточки ключа или поста — та же запись,
+    // что кнопкой в карточке панели, для каждой панели, где ещё не записано
+    function writeAccessPanels(panels) {
+      const todo = panels.filter(p => needsWrite(p));
+      if (!todo.length) { showToast('Во всех панелях уже записано'); return; }
+      writePanels(todo.map(p => p.id));
+    }
+
+    // После правки ключей и постов: список вкладки, строка состояния, карточка
+    function afterAccessChange() {
+      saveState();
+      if (lens === 'access') rebuildTree(); else updateStatus();
+      renderCard();
+    }
+
+    function accessAction(act, id) {
+      const key = () => state.accessKeys.find(k => k.id === id);
+      const post = () => state.concierges.find(c => c.id === id);
+      if (act === 'key') openAccessItem('key', id);
+      else if (act === 'post') openAccessItem('post', id);
+      else if (act === 'key-edit') openKeyModal({ keyId: id });
+      else if (act === 'key-add-person') openKeyModal({ personId: id });
+      else if (act === 'key-block') toggleKeyBlock(id);
+      else if (act === 'key-delete') deleteKey(id);
+      else if (act === 'key-write') { if (key()) writeAccessPanels(keyPanelsAll(key())); }
+      else if (act === 'post-edit') openPostModal({ postId: id });
+      else if (act === 'post-delete') deletePost(id);
+      else if (act === 'post-write') { if (post()) writeAccessPanels(scopePanels(post())); }
+      else if (act === 'filter-panel') openAccessFiltered({ panelId: id });
+      else if (act === 'filter-posts') openAccessFiltered({ panelId: id, view: 'posts' });
+      else if (act === 'filter-premise') openAccessFiltered({ premiseId: id });
+    }
+
     // ===== КОГО ВЫЗЫВАЕТ ПАНЕЛЬ =====
     // Окна привязки показывают фактический вызов, а сохраняют исключения:
     // отметка вне зоны становится добавлением, снятая отметка в зоне —
@@ -8902,6 +10292,20 @@
         if (clashes.length) blockers.push('Панель «' + x[0].name + '» получит одинаковые коды вызова: ' + clashText(clashes) + '.');
       });
       if (!zonePanels.length) notes.push('Панелей с зоной «весь объект» нет — кого вызывают панели, не изменится.');
+      // Ключи и посты консьержа переходят в объединённый объект. Пост «все
+      // панели объекта» после слияния захватил бы панели второго — а у
+      // панели может быть только один пост
+      const postsA = state.concierges.filter(c => c.objectId === a.id);
+      const postsB = state.concierges.filter(c => c.objectId === b.id);
+      const wide = postsA.concat(postsB).find(c => c.scope === 'object');
+      if (postsA.length && postsB.length && wide) {
+        blockers.push('Пост консьержа «' + wide.name + '» вызывают все панели объекта: после слияния у части панелей было бы два ' +
+          'поста. Сначала сузьте его до дома или выбранных панелей.');
+      }
+      const keysB = state.accessKeys.filter(k => k.objectId === b.id).length;
+      if (keysB || postsB.length) {
+        notes.push('Ключи и коды второго объекта (' + keysB + ') и посты консьержа (' + postsB.length + ') переходят в объединённый.');
+      }
       return { blockers: blockers, notes: notes };
     }
 
@@ -8958,6 +10362,7 @@
         a.name = name;
         housesOf(b).forEach(h => { h.meta.objectId = a.id; });
         (b.children || []).forEach(p => (a.children = a.children || []).push(p));
+        state.accessKeys.concat(state.concierges).forEach(x => { if (x.objectId === b.id) x.objectId = a.id; });
         collectAll('panel').forEach(p => { if (p.meta.zoneId === b.id) p.meta.zoneId = a.id; });
         state.objects = state.objects.filter(o => o.id !== b.id);
         if (state.scopeId === b.id) state.scopeId = a.id;
@@ -9121,7 +10526,11 @@
         if (!n) return;
         sum += (n.type === 'panel' ? 1 : 0) + collect(n, 'panel').length;
       });
-      orphanObjects(ids).forEach(o => { sum += (o.children || []).filter(c => c.type === 'panel').length; });
+      orphanObjects(ids).forEach(o => {
+        sum += (o.children || []).filter(c => c.type === 'panel').length;
+        // Посты консьержа живут, пока жив объект
+        sum += state.concierges.filter(c => c.objectId === o.id).length;
+      });
       return sum;
     }
 
@@ -9232,7 +10641,7 @@
 
     // Выбранный узел мог уехать внутри удалённого поддерева
     function refreshSelectionAfterDelete() {
-      if (selectedView === 'settings' || selectedView === 'person' || selectedView === 'device' ||
+      if (['settings', 'person', 'device', 'key', 'post'].indexOf(selectedView) !== -1 ||
         (selectedId && findNode(selectedId))) renderCard();
       else showEmptyCard();
     }
@@ -9434,6 +10843,14 @@
           reject('В новой зоне совпадут коды вызова: ' + clashText(clashes) + '. Зона не изменена.');
           return;
         }
+        const post = postOf(n);
+        const hit = post && post.callCode ? callees(n).find(p => String(p.meta.callCode || '').trim() === post.callCode) : null;
+        if (hit) {
+          n.meta.zoneId = prevZone;
+          reject('В новой зоне у «' + hit.name + '» код ' + post.callCode + ' — это код вызова консьержа «' + post.name +
+            '». Зона не изменена.');
+          return;
+        }
         const dead = bindingsOfPanel(id).filter(b => (b.mode === 'exclude') !== inZone(n, b.premiseId));
         if (dead.length) {
           const drop = new Set(dead.map(b => b.id));
@@ -9582,20 +10999,49 @@
         panelBusy.delete(id);
         const node = findNode(id);
         if (!node) return;
-        const m = node.meta;
-        const res = contactPanel(node);
-        noteContact(node, res);
-        if (res === 'ok') {
-          m.written = expectedConfig(node);
-          m.writtenAt = demoNow();
-          m.writeNote = '';
-          m.writeError = null;
-          m.demo.sip = Object.assign({}, m.written);
-        } else {
-          m.writeError = { reason: CONTACT_FAIL[res], at: demoNow() };
-        }
+        const res = writeNow(node);
         afterPanelAction();
         showToast('Панель «' + node.name + '»: ' + (res === 'ok' ? 'настройки записаны' : 'не записано — ' + CONTACT_FAIL[res]));
+      }, PANEL_CALL_MS);
+    }
+
+    // Сама запись: облако обращается к панели и, если она ответила,
+    // запоминает, что записало. Неудача — ошибка с причиной
+    function writeNow(node) {
+      const m = node.meta;
+      const res = contactPanel(node);
+      noteContact(node, res);
+      if (res === 'ok') {
+        m.written = expectedConfig(node);
+        m.writtenAt = demoNow();
+        m.writeNote = '';
+        m.writeError = null;
+        m.demo.sip = Object.assign({}, m.written);
+      } else {
+        m.writeError = { reason: CONTACT_FAIL[res], at: demoNow() };
+      }
+      return res;
+    }
+
+    // Запись нескольких панелей разом (из карточки ключа или поста): каждая —
+    // так же, как кнопкой в её карточке; итог — одним уведомлением
+    function writePanels(ids) {
+      const list = ids.map(findNode).filter(n => n && n.type === 'panel' && !panelBusy.has(n.id));
+      if (!list.length) return;
+      list.forEach(n => panelBusy.set(n.id, 'write'));
+      renderCard();
+      setTimeout(function() {
+        const fails = [];
+        let done = 0;
+        list.forEach(n => {
+          panelBusy.delete(n.id);
+          if (!findNode(n.id)) return;
+          const res = writeNow(n);
+          if (res === 'ok') done++; else fails.push('«' + n.name + '» — ' + CONTACT_FAIL[res]);
+        });
+        afterPanelAction();
+        showToast('Записано в ' + done + ' из ' + countText(list.length, 'panel') +
+          (fails.length ? '; не записано: ' + fails.slice(0, 2).join('; ') + (fails.length > 2 ? ' и ещё ' + (fails.length - 2) : '') : ''));
       }, PANEL_CALL_MS);
     }
 
@@ -10031,6 +11477,9 @@
       if (lens === 'people') {
         return { action: '', text: 'Жильца приглашают в помещение: откройте его в дереве адресов, блок «Члены» — «Пригласить»' };
       }
+      if (lens === 'access') {
+        return { action: '', text: accessUi.view === 'posts' ? 'Добавить пост консьержа' : 'Выдать RFID-ключ или код доступа' };
+      }
       if (lens === 'equip') {
         const place = n && n.type === 'panel' ? parentOf(n.id) : n;
         return { action: 'add-panel', id: place && MOUNT_TYPES.indexOf(place.type) !== -1 ? place.id : null,
@@ -10104,7 +11553,10 @@
     // Отключённое устройство не пропускается, а помечается и уходит на
     // удаление (subscriber/delete), как раньше заблокированная учётка: иначе
     // на сервере осталась бы действующая учётка потерянного телефона.
-    // Устройства людей без помещений не выгружаются — им некуда звонить
+    // Устройства людей без помещений не выгружаются — им некуда звонить.
+    // Пост консьержа — отдельная SIP-учётка на телефоне или планшете поста:
+    // выгружается как учётка, на сервер своего объекта. Ключи и коды
+    // доступа в выгрузку не входят — их значения облако пишет только в панели
     function subscribers() {
       const out = [];
       const seen = new Set();
@@ -10126,6 +11578,12 @@
             note: devicePeople(d).map(personName).join(', ')
           });
         })));
+        state.concierges.filter(c => c.objectId === o.id).forEach(c => out.push({
+          kind: 'консьерж', name: c.name, sipNumber: c.sipNumber,
+          server: o.meta.server, realm: state.cfg.realm, blocked: false,
+          state: 'пост консьержа',
+          note: 'вызывают ' + countText(scopePanels(c).length, 'panel') + (c.host ? '' : ', прямой адрес не задан')
+        }));
       });
       return out;
     }
@@ -10148,6 +11606,7 @@
         '# Realm: ' + state.cfg.realm + '\n' +
         '# Пароли скрыты\n' +
         '# Учётки жильцов — по устройствам; заблокированные панели и отключённые устройства выгружаются на удаление (subscriber/delete)\n' +
+        '# Посты консьержа — отдельные учётки, как устройства. Ключей и кодов доступа здесь нет: их облако пишет в панели\n' +
         servers.map(srv => '\n# ===== Сервер ' + srv + ' =====\n\n' +
           list.filter(s => s.server === srv).map(command).join('\n\n---\n\n')).join('\n');
 
@@ -10156,6 +11615,7 @@
       ).join('\n');
 
       const panels = list.filter(s => s.kind === 'панель').length;
+      const posts = list.filter(s => s.kind === 'консьерж').length;
       openModal('Выгрузка SIP-учёток (демо)',
         '<div class="modal-hint" style="margin:0 0 12px">' +
           'Это демо-выгрузка: так выглядели бы команды Kamailio по текущей структуре. ' +
@@ -10163,7 +11623,8 @@
         '<div class="modal-hint" style="margin:0 0 12px">' +
           (scoped ? 'Объект «' + escapeHtml(scoped.name) + '». ' : 'Все объекты. ') +
           'Всего SIP-учёток: <b>' + list.length + '</b> — ' +
-          countText(panels, 'panel') + ' и ' + devicesText(list.length - panels) + ' жильцов' +
+          countText(panels, 'panel') + ', ' + devicesText(list.length - panels - posts) + ' жильцов и ' +
+          posts + ' ' + pluralRu(posts, 'пост', 'поста', 'постов') + ' консьержа' +
           ', серверов: <b>' + servers.length + '</b>' +
           (blocked ? '. Из них заблокировано или отключено: <b>' + blocked + '</b> — они уходят на удаление' : '') + '.</div>' +
         '<div class="modal-field"><label>Команды HTTP API Kamailio по серверам</label>' +
@@ -10197,6 +11658,7 @@
         selectedView = null;
         searchInput.value = '';
         scopeSig = '';
+        Object.assign(accessUi, { view: 'keys', filter: 'all', panelId: null, premiseId: null, keyId: null, postId: null });
         setLens('addr', true);
         if (selectedId) select(selectedId); else showEmptyCard();
         showToast('Прототип сброшен к демо-набору');
@@ -10216,7 +11678,8 @@
     const LENS_SEARCH = {
       addr: 'Поиск: улица, дом, помещение, код, панель, номер, метка…',
       equip: 'Поиск панелей: название, номер, модель, объект, место…',
-      people: 'Поиск жильцов: имя или email…'
+      people: 'Поиск жильцов: имя или email…',
+      access: 'Поиск: владелец, ключ или код, название…'
     };
 
     function setLens(next, force) {
@@ -10225,15 +11688,16 @@
       document.querySelectorAll('.tree-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === next));
       searchInput.placeholder = LENS_SEARCH[next];
       treePanel.classList.toggle('lens-people', next === 'people');
+      treePanel.classList.toggle('lens-access', next === 'access');
 
       if (next !== 'equip' && selectedView === 'fleet') selectedView = null;
       rebuildTree();
       // Настройки установки и карточки жильца и устройства от линзы не
       // зависят и остаются открытыми
-      if (selectedView === 'settings' || selectedView === 'person' || selectedView === 'device') { updateAddButton(); return; }
-      // Во вкладке «Жильцы» открытая карточка узла остаётся: помещение и
-      // список его жильцов видны рядом
-      if (next === 'people') {
+      if (['settings', 'person', 'device', 'key', 'post'].indexOf(selectedView) !== -1) { updateAddButton(); return; }
+      // Во вкладках «Жильцы» и «Доступ» открытая карточка узла остаётся:
+      // помещение и список его жильцов, панель и её ключи видны рядом
+      if (next === 'people' || next === 'access') {
         if (selectedId && findNode(selectedId)) select(selectedId); else showEmptyCard();
         return;
       }
@@ -10280,6 +11744,9 @@
     function setScope(id, silent) {
       state.scopeId = id || null;
       scopeAddrCache = null;
+      // Отбор вкладки «Доступ» по панели или помещению другого объекта снимается
+      if (accessUi.panelId && !inScope(accessUi.panelId)) accessUi.panelId = null;
+      if (accessUi.premiseId && !inScope(accessUi.premiseId)) accessUi.premiseId = null;
       saveState();
       syncScopeSelect();
       rebuildTree();
@@ -10287,7 +11754,7 @@
       const cur = selectedId ? findNode(selectedId) : null;
       if (selectedView === 'settings') renderSettings();
       else if (selectedView === 'fleet') showFleet();
-      else if (selectedView === 'person' || selectedView === 'device') renderCard();
+      else if (['person', 'device', 'key', 'post'].indexOf(selectedView) !== -1) renderCard();
       else if (cur && inScope(cur.id)) select(selectedId);
       else if (state.scopeId) select(state.scopeId);
       else {
@@ -10306,6 +11773,18 @@
     });
 
     scopeSelect.addEventListener('change', function() { setScope(this.value); });
+
+    // Над списком вкладки «Доступ»: что показать, фильтр статуса, снять отбор
+    document.getElementById('accessBar').addEventListener('click', function(e) {
+      const view = e.target.closest('[data-access-view]');
+      const filter = e.target.closest('[data-access-filter]');
+      if (view) accessUi.view = view.dataset.accessView;
+      else if (filter) accessUi.filter = filter.dataset.accessFilter;
+      else if (e.target.closest('[data-access-clear]')) { accessUi.panelId = null; accessUi.premiseId = null; }
+      else return;
+      rebuildTree();
+      updateAddButton();
+    });
 
     searchInput.addEventListener('input', function() {
       filterTree(this.value);
@@ -10327,6 +11806,7 @@
     addButton.addEventListener('click', function(e) {
       e.stopPropagation();
       closeCombo();
+      if (lens === 'access') { if (accessUi.view === 'posts') openPostModal(); else openKeyModal(); return; }
       if (lens !== 'equip') { openAddMenu(); return; }
       const t = addTarget();
       if (t.id) runAction(t.action, t.id); else openAddPanelModal(null);
@@ -10354,6 +11834,8 @@
 
       if (li.dataset.view === 'fleet') { showFleet(); return; }
       if (li.dataset.person) { showPerson(li.dataset.person); return; }
+      if (li.dataset.key) { showKey(li.dataset.key); return; }
+      if (li.dataset.post) { showPost(li.dataset.post); return; }
       if (!li.dataset.id) return;
 
       if (e.target.closest('.checkbox-custom')) {
@@ -10469,6 +11951,17 @@
       refreshTreeMeta();
     });
 
+    // Секрет открывается по кнопке и только в этой строке или поле
+    function toggleSecret(btn) {
+      const input = btn.parentNode.querySelector('input');
+      const shown = input.type === 'text';
+      const noun = btn.dataset.noun || 'пароль';
+      input.type = shown ? 'password' : 'text';
+      btn.title = (shown ? 'Показать ' : 'Скрыть ') + noun;
+      btn.setAttribute('aria-label', btn.title);
+      btn.querySelector('.material-symbols-outlined').textContent = shown ? 'visibility' : 'visibility_off';
+    }
+
     // Действия с жильцами: открыть человека или устройство, включить и
     // отключить устройство, изменить и удалить членство
     function peopleAction(act, id) {
@@ -10512,6 +12005,14 @@
       if (setBtn) {
         e.stopPropagation();
         settingsAction(setBtn.dataset.set, setBtn.dataset.id);
+        return;
+      }
+
+      // Ключи, коды и посты консьержа: строки, кнопки и ссылки во вкладку «Доступ»
+      const accBtn = e.target.closest('[data-access]');
+      if (accBtn) {
+        e.stopPropagation();
+        accessAction(accBtn.dataset.access, accBtn.dataset.id);
         return;
       }
 
@@ -10559,12 +12060,7 @@
       const secretBtn = e.target.closest('.secret-btn');
       if (secretBtn) {
         e.stopPropagation();
-        const input = secretBtn.parentNode.querySelector('input');
-        const shown = input.type === 'text';
-        input.type = shown ? 'password' : 'text';
-        secretBtn.title = shown ? 'Показать пароль' : 'Скрыть пароль';
-        secretBtn.setAttribute('aria-label', secretBtn.title);
-        secretBtn.querySelector('.material-symbols-outlined').textContent = shown ? 'visibility' : 'visibility_off';
+        toggleSecret(secretBtn);
         return;
       }
 
@@ -10598,6 +12094,11 @@
 
     // Модальное окно
     modalClose.addEventListener('click', closeModal);
+    // Код доступа в окне выдачи скрыт так же, как в карточке
+    modalBody.addEventListener('click', function(e) {
+      const secretBtn = e.target.closest('.secret-btn');
+      if (secretBtn) toggleSecret(secretBtn);
+    });
     modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) closeModal(); });
     document.addEventListener('click', e => { if (e.target.closest('[data-modal-cancel]')) closeModal(); });
     document.addEventListener('keydown', function(e) {
