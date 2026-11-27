@@ -1105,7 +1105,20 @@
     .node-icon.type-floor { color: var(--one-fg-subtle); }
     .node-icon.type-flat { color: var(--one-palette-purple); }
     .node-icon.type-panel { color: var(--one-palette-magenta); }
-    .node-icon.type-account { color: var(--one-palette-teal); }
+    .node-icon.type-person { color: var(--one-palette-teal); }
+
+    /* Вкладка «Жильцы»: строка человека в две строки — имя и под ним email,
+       число помещений и устройств. Выделять и удалять людей пачкой нечего,
+       поэтому панели выделения во вкладке нет */
+    .node-sub {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--one-fg-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tree-panel.lens-people .tree-toolbar { display: none; }
 
     .badge {
       background: var(--one-surface-muted);
@@ -1629,6 +1642,9 @@
     .settings-sub:first-of-type { margin-top: 4px; }
     .settings-sub .material-symbols-outlined { font-size: 18px; color: var(--one-fg-muted); }
     .settings-actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    /* Строка «Вызов уйдёт на …» в блоке «Члены» помещения */
+    .call-line { margin-top: 10px; }
+    .call-line b { color: var(--one-fg); font-weight: 600; }
 
     /* ===== ХЛЕБНЫЙ ПУТЬ ===== */
     .breadcrumb {
@@ -3045,7 +3061,7 @@
     </div>
 
     <!-- Сервер — поле объекта (карточка объекта, выбор из списка серверов
-         установки), realm — часть SIP URI в карточках панели и аккаунта.
+         установки), realm — часть SIP URI в карточках панели и устройства.
          Общих полей установки в шапке нет -->
     <div class="top-bar-spacer"></div>
 
@@ -3084,12 +3100,16 @@
           <span class="material-symbols-outlined">doorbell</span>
           Оборудование
         </button>
+        <button class="tree-tab" data-tab="people" title="Жильцы выбранного объекта: люди с членством в его помещениях и их устройства">
+          <span class="material-symbols-outlined">group</span>
+          Жильцы
+        </button>
       </div>
 
       <div class="tree-search-row">
         <div class="search-wrapper">
           <span class="material-symbols-outlined">search</span>
-          <input type="text" class="search-input" id="searchInput" placeholder="Поиск: улица, дом, помещение, код, панель, номер, email, метка…" />
+          <input type="text" class="search-input" id="searchInput" placeholder="Поиск: улица, дом, помещение, код, панель, номер, метка…" />
           <button class="search-clear" id="searchClear" title="Очистить поиск" aria-label="Очистить поиск">
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -3139,7 +3159,7 @@
       <div class="detail-empty" id="detailEmpty">
         <span class="material-symbols-outlined">apartment</span>
         <div class="title">Ничего не выбрано</div>
-        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение, панель или аккаунт в дереве слева</div>
+        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение или панель в дереве слева, а жильца — во вкладке «Жильцы»</div>
       </div>
 
       <div class="detail-card hidden" id="detailCard">
@@ -3188,20 +3208,26 @@
        выделением и контекстными меню, справа карточка выбранного объекта,
        разрушающие действия обратимы через тост с кнопкой «Отменить».
 
-       Модель — четыре слоя:
+       Модель — пять слоёв:
          профиль страны — справочники и правила как данные (PROFILES), не код;
          адресная часть — country (адресный корень, несёт страну)
            → addr (элемент адреса, вид из профиля) → … → house;
          ядро домофонии — house → [entrance] → floor → premise (тип из
-           справочника) → account; panel стоит на объекте, доме, подъезде,
-           этаже или помещении и вызывает по правилу — зоне обслуживания;
+           справочника); дерево кончается помещением. panel стоит на
+           объекте, доме, подъезде, этаже или помещении и вызывает по
+           правилу — зоне обслуживания;
          обслуживание — object (ЖК, estate или отдельный дом) живёт вне
-           адресного дерева, дом ссылается на него полем objectId.
+           адресного дерева, дом ссылается на него полем objectId;
+         жильцы — вне дерева (40/10 §7): человек (people, email уникален на
+           всю базу), членство «человек — помещение» с ролью и сроком
+           (members) и устройство с SIP-учёткой (devices, с людьми — многие
+           ко многим). Вызов в помещение уходит на все включённые
+           устройства всех людей с действующим членством.
 
        Связки «панель ↔ помещение» — не список вызова, а исключения из
        зоны: панель вызывает зону минус исключённые плюс добавленные.
        Номер помещения — строка, код вызова на панели — число, SIP-номер
-       аккаунта не зависит ни от того, ни от другого. */
+       устройства не зависит ни от того, ни от другого. */
 
     // ===== ТИПЫ УЗЛОВ =====
     // container — у типа есть чекбокс, он участвует в выделении и массовом удалении.
@@ -3248,11 +3274,6 @@
         icon: 'doorbell', label: 'Вызывная панель', short: 'панель', acc: 'панель', newLabel: 'Новая панель',
         created: 'создана', deleted: 'удалена', prefix: 'p', container: false,
         plural: ['панель', 'панели', 'панелей']
-      },
-      account: {
-        icon: 'smartphone', label: 'SIP-аккаунт', short: 'аккаунт', acc: 'аккаунт', newLabel: 'Новый SIP-аккаунт',
-        created: 'создан', deleted: 'удалён', prefix: 'a', container: false,
-        plural: ['аккаунт', 'аккаунта', 'аккаунтов']
       }
     };
 
@@ -3391,11 +3412,25 @@
     };
 
     // SIP-номера выдаёт сервер: следующий свободный из диапазона. Диапазоны
-    // панелей и аккаунтов раздельные и от номера помещения не зависят
+    // панелей и устройств жильцов раздельные и от номера помещения не зависят.
+    // Учётка жильца выдаётся на устройство, а не на помещение и не на человека
     const SIP_RANGES = {
       panel: { from: 9001, to: 9999 },
-      account: { from: 10001, to: 89999 }
+      device: { from: 10001, to: 89999 }
     };
+
+    // «Сегодня» прототипа: «действует» и «истекло» у членств и «был на связи»
+    // у устройств считаются от этой даты, а не от часов компьютера — иначе
+    // демо-данные через неделю показывали бы другое
+    const DEMO_TODAY = '2026-11-27';
+
+    // Роль в помещении. Гость и временный доступ — то же членство со сроком
+    const ROLES = [
+      { value: 'owner', label: 'Владелец' },
+      { value: 'family', label: 'Член семьи' },
+      { value: 'tenant', label: 'Арендатор' },
+      { value: 'guest', label: 'Гость' }
+    ];
 
     // Границы ввода уровня этажа — защита от опечатки, смысла в них нет
     const LEVEL_MIN = -20;
@@ -3408,14 +3443,17 @@
     // каждое открытие начиналось с демо-набора, а не с чужих правок,
     // оставшихся в браузере от прошлого показа.
     const PERSIST = false;
+    // v13: жильцы вне дерева — люди, членства и устройства (people, members,
+    // devices); листа «аккаунт» под помещением больше нет.
     // v12: список серверов SIP — часть состояния (servers), а не константа.
     // v11: без тарифа, подписки, лимитов и приоритета дозвона; производители
     // только Beward и BAS-IP; SIP-номера выдаёт сервер (sipSeq).
-    // Снимок v11 читается по старому ключу, если нового нет, и сводится
-    // normalizeState(): список серверов собирается из демо-набора и серверов
-    // объектов. Снимки старше v11 не читаются
-    const STORAGE_KEY = 'sip-setup-v12';
-    const LEGACY_STORAGE_KEY = 'sip-setup-v11';
+    // Если нового ключа нет, читается самый свежий из старых и сводится
+    // normalizeState(): аккаунты становятся людьми, членствами и устройствами,
+    // список серверов собирается из демо-набора и серверов объектов.
+    // Снимки старше v11 не читаются
+    const STORAGE_KEY = 'sip-setup-v13';
+    const LEGACY_STORAGE_KEYS = ['sip-setup-v12', 'sip-setup-v11'];
 
     // root — адресные деревья (по одному на страну), objects — объекты
     // обслуживания вне адреса, bindings — исключения из зон панелей,
@@ -3424,12 +3462,21 @@
     // scopeId — выбранный объект обслуживания (null = все): это не фильтр
     // дерева, а граница арендатора — от неё зависят счётчики, поиск,
     // кандидаты в привязках и выгрузка.
-    // sipSeq — последние выданные SIP-номера по диапазонам панелей и аккаунтов.
-    let state = {
-      cfg: Object.assign({}, DEFAULT_CFG), root: [], objects: [], bindings: [], customTypes: [],
-      servers: DEFAULT_SERVERS.slice(), scopeId: null,
-      sipSeq: freshSipSeq()
-    };
+    // sipSeq — последние выданные SIP-номера по диапазонам панелей и устройств.
+    // people — люди { id, email, name }; members — членства { id, personId,
+    // premiseId, role, from, until } (пустой срок — бессрочно); devices —
+    // устройства { id, kind, os, model, sipNumber, password, personIds,
+    // pushAt, lastSeen, disabled }.
+    let state = emptyState();
+
+    function emptyState() {
+      return {
+        cfg: Object.assign({}, DEFAULT_CFG), root: [], objects: [], bindings: [], customTypes: [],
+        servers: DEFAULT_SERVERS.slice(), scopeId: null,
+        people: [], members: [], devices: [],
+        sipSeq: freshSipSeq()
+      };
+    }
 
     // Идентификаторы не переиспользуются: счётчик только растёт. Считать максимум
     // по дереву нельзя — узел, ожидающий отмены удаления, оттуда уже вынут,
@@ -3449,6 +3496,8 @@
       // без этого после перезагрузки новая связка получила бы чужой id
       state.bindings.forEach(b => bump(b.id));
       state.customTypes.forEach(t => bump(t.key));
+      // Жильцы тоже живут вне дерева и берут номера из того же счётчика
+      [state.people, state.members, state.devices].forEach(list => (list || []).forEach(x => bump(x.id)));
     }
 
     function saveState() {
@@ -3459,7 +3508,8 @@
     function loadState() {
       if (!PERSIST) return null;
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+        let raw = localStorage.getItem(STORAGE_KEY);
+        LEGACY_STORAGE_KEYS.forEach(k => { if (!raw) raw = localStorage.getItem(k); });
         const data = raw ? JSON.parse(raw) : null;
         if (!data || !Array.isArray(data.root) || !Array.isArray(data.objects)) return null;
         // Корнем адресного дерева может быть только страна: снимок старой
@@ -3474,6 +3524,10 @@
           // В v11 списка нет — его соберёт normalizeState()
           servers: Array.isArray(data.servers) ? data.servers : null,
           scopeId: data.scopeId || null,
+          // До v13 жильцов нет — их соберёт из аккаунтов normalizeState()
+          people: Array.isArray(data.people) ? data.people : null,
+          members: Array.isArray(data.members) ? data.members : null,
+          devices: Array.isArray(data.devices) ? data.devices : null,
           sipSeq: data.sipSeq || null
         };
       } catch (e) {
@@ -3494,13 +3548,15 @@
         .filter(s => SERVER_RE.test(s));
       state.servers = listed.filter((s, i) => listed.indexOf(s) === i);
       if (!state.servers.length) state.servers = DEFAULT_SERVERS.slice();
+      // До v13 жильцов нет: аккаунты под помещениями становятся людьми,
+      // членствами и устройствами, а из дерева уходят
+      if (!Array.isArray(state.people) || !Array.isArray(state.members) || !Array.isArray(state.devices)) {
+        migrateAccounts();
+      }
       (function walk(list) {
         list.forEach(n => {
           if (n.meta && n.meta.realm !== undefined) delete n.meta.realm;
-          if ((n.type === 'panel' || n.type === 'account') && n.meta.blocked === undefined) {
-            n.meta.blocked = false;
-          }
-          if (n.type === 'account') delete n.meta.priority;
+          if (n.type === 'panel' && n.meta.blocked === undefined) n.meta.blocked = false;
           if (n.type === 'panel') {
             if (VENDORS.indexOf(n.meta.vendor) === -1) n.meta.vendor = VENDORS[0];
             n.meta.unlock = unlockValue(n.meta.unlock);
@@ -3518,18 +3574,69 @@
           walk(n.children || []);
         });
       })(state.root.concat(state.objects));
-      // Счётчик выдачи номеров не отстаёт от уже выданных
-      const seq = Object.assign(freshSipSeq(), state.sipSeq || {});
-      collectAll('panel').concat(collectAll('account')).forEach(n => {
-        const v = Number(n.meta.sipNumber);
-        const kind = n.type;
+      // Счётчик выдачи номеров не отстаёт от уже выданных. До v13 номера
+      // жильцов считались по диапазону аккаунтов — это тот же диапазон
+      const old = state.sipSeq || {};
+      const seq = freshSipSeq();
+      seq.panel = Math.max(seq.panel, Number(old.panel) || 0);
+      seq.device = Math.max(seq.device, Number(old.device) || 0, Number(old.account) || 0);
+      const bump = (kind, num) => {
+        const v = Number(num);
         if (v >= SIP_RANGES[kind].from && v <= SIP_RANGES[kind].to) seq[kind] = Math.max(seq[kind], v);
-      });
+      };
+      collectAll('panel').forEach(n => bump('panel', n.meta.sipNumber));
+      state.devices.forEach(d => bump('device', d.sipNumber));
       state.sipSeq = seq;
     }
 
     function freshSipSeq() {
-      return { panel: SIP_RANGES.panel.from - 1, account: SIP_RANGES.account.from - 1 };
+      return { panel: SIP_RANGES.panel.from - 1, device: SIP_RANGES.device.from - 1 };
+    }
+
+    // Миграция v12 → v13. Аккаунт был листом помещения: email, SIP-номер,
+    // пароль, блокировка. Теперь это три вещи:
+    //   человек — по email без учёта регистра и пробелов: один email в
+    //     разных помещениях — одна запись;
+    //   членство — первый аккаунт помещения становится владельцем, остальные
+    //     членами семьи, срок пустой (бессрочно);
+    //   устройство — одно на аккаунт, с его SIP-номером и паролем;
+    //     заблокированный аккаунт — отключённое устройство. ОС и название
+    //     прежняя модель не хранила, поэтому ОС «неизвестна», а не iOS:
+    //     выдуманное значение выглядело бы как настоящее. Узнаем её, когда
+    //     человек снова войдёт в приложение.
+    function migrateAccounts() {
+      state.people = [];
+      state.members = [];
+      state.devices = [];
+      const byEmail = new Map();
+      (function walk(list) {
+        list.forEach(n => {
+          const accs = (n.children || []).filter(c => c.type === 'account');
+          if (accs.length) n.children = n.children.filter(c => c.type !== 'account');
+          if (n.type === 'premise') {
+            accs.forEach(a => {
+              const email = normEmail(a.name);
+              let person = byEmail.get(email);
+              if (!person) {
+                person = { id: nid('pr'), email: email, name: '' };
+                byEmail.set(email, person);
+                state.people.push(person);
+              }
+              if (!state.members.some(m => m.personId === person.id && m.premiseId === n.id)) {
+                const first = !state.members.some(m => m.premiseId === n.id);
+                state.members.push({ id: nid('mb'), personId: person.id, premiseId: n.id,
+                  role: first ? 'owner' : 'family', from: '', until: '' });
+              }
+              state.devices.push({
+                id: nid('dv'), kind: 'phone', os: '', model: '',
+                sipNumber: String((a.meta || {}).sipNumber || ''), password: (a.meta || {}).password || '',
+                personIds: [person.id], pushAt: '', lastSeen: '', disabled: !!(a.meta || {}).blocked
+              });
+            });
+          }
+          walk(n.children || []);
+        });
+      })(state.root.concat(state.objects));
     }
 
     // ===== ДЕМО-ДАННЫЕ =====
@@ -3569,11 +3676,66 @@
       };
     }
 
-    // Пароль аккаунта получает приложение жильца, администратору он не нужен
-    function account(email, online) {
-      return mk(email, 'account', {
-        sipNumber: issueSip('account'), password: rndPwd(),
-        online: !!online, blocked: false, checkedAt: null
+    // --- жильцы демо-набора ---
+    // Всё, что видно в интерфейсе, детерминировано: ОС, модель, даты подписки
+    // на push и последнего контакта считаются от номера устройства и от
+    // DEMO_TODAY. Случайны только пароли — их не показывают.
+    let demoDeviceSeq = 0;
+    const DEMO_MODELS = {
+      iOS: ['iPhone 15', 'iPhone 13', 'iPhone 14 Pro', 'iPhone SE'],
+      Android: ['Samsung Galaxy S23', 'Xiaomi Redmi Note 12', 'Google Pixel 8']
+    };
+    const pad2 = (v) => String(v).padStart(2, '0');
+
+    function demoPerson(email, name) {
+      const p = { id: nid('pr'), email: normEmail(email), name: name || '' };
+      state.people.push(p);
+      return p;
+    }
+
+    function demoJoin(person, premise, role, from, until) {
+      const m = { id: nid('mb'), personId: person.id, premiseId: premise.id, role: role || 'owner',
+        from: from || '', until: until || '' };
+      state.members.push(m);
+      return m;
+    }
+
+    // Устройство появляется само, когда человек входит в приложение: SIP-номер
+    // выдаёт сервер, пароль получает приложение. В демо они заведены заранее
+    function demoDevice(people, spec) {
+      spec = spec || {};
+      const k = ++demoDeviceSeq;
+      const os = spec.os || (k % 3 === 0 ? 'Android' : 'iOS');
+      const models = DEMO_MODELS[os];
+      const d = {
+        id: nid('dv'), kind: spec.kind || 'phone', os: os, model: spec.model || models[k % models.length],
+        sipNumber: issueSip('device'), password: rndPwd(),
+        personIds: people.map(p => p.id),
+        pushAt: spec.pushAt || addDays(DEMO_TODAY, -(20 + (k * 37) % 500)),
+        lastSeen: spec.lastSeen || (addDays(DEMO_TODAY, -(k % 4)) + ' ' + pad2(8 + k % 13) + ':' + pad2((k * 17) % 60)),
+        disabled: !!spec.disabled
+      };
+      state.devices.push(d);
+      return d;
+    }
+
+    // Жилец «по умолчанию»: владелец с одним телефоном
+    function resident(premise, email) {
+      const p = demoPerson(email);
+      demoJoin(p, premise, 'owner');
+      demoDevice([p]);
+      return p;
+    }
+
+    // Помещение освобождается под особый случай демо: его жилец по умолчанию
+    // уходит вместе со своим телефоном, если других помещений у него нет
+    function vacate(premise) {
+      const gone = state.members.filter(m => m.premiseId === premise.id);
+      state.members = state.members.filter(m => m.premiseId !== premise.id);
+      gone.forEach(m => {
+        if (state.members.some(x => x.personId === m.personId)) return;
+        state.people = state.people.filter(p => p.id !== m.personId);
+        state.devices = state.devices.filter(d => d.personIds.join() !== m.personId);
       });
     }
 
@@ -3623,10 +3785,10 @@
       return addTo(place, mk(name, 'panel', panelMeta(ip, cam, online, opts)));
     }
 
-    // Подъезд целиком: этажи, квартиры и по аккаунту в каждой. Номер квартиры,
-    // её код вызова и SIP-номер — разные вещи: нумерация квартир своя в
-    // каждом доме, код набирают на панели, а SIP-номер выдаёт сервер, один
-    // на всю установку.
+    // Подъезд целиком: этажи, квартиры и по жильцу с телефоном в каждой. Номер
+    // квартиры, её код вызова и SIP-номер — разные вещи: нумерация квартир
+    // своя в каждом доме, код набирают на панели, а SIP-номер выдаёт сервер
+    // устройству, один на всю установку.
     function addEntrance(house, code, name, opts) {
       const ent = addTo(house, mk(name, 'entrance'));
       for (let fl = opts.from || 1; fl <= opts.floors; fl++) {
@@ -3635,28 +3797,13 @@
         for (let k = 1; k <= count; k++) {
           const no = opts.flatNo(fl, k);
           const flat = mkPremise(floor, code, 'flat', no, no);
-          flat.children.push(account(opts.email(no), no % 3 === 0));
+          resident(flat, opts.email(no));
         }
       }
       return ent;
     }
 
     const firstFlat = (node) => collect(node, 'premise')[0];
-
-    // Второй аккаунт в квартире: вызов с панели уходит на оба сразу
-    function addSecondAccount(flat, email) {
-      flat.children.push(account(email, false));
-    }
-
-    // Один собственник владеет квартирами в разных домах и даже в разных
-    // объектах. Жилец один, а SIP-аккаунт в каждом помещении свой — поэтому
-    // email повторяется, и уникальным он может быть только внутри помещения.
-    function setOwner(email, flats) {
-      flats.forEach(f => {
-        const acc = (f.children || []).filter(c => c.type === 'account')[0];
-        if (acc) acc.name = email;
-      });
-    }
 
     // Исключение из зоны: панель не вызывает помещение, хотя оно в зоне,
     // или вызывает, хотя оно вне её
@@ -3665,20 +3812,59 @@
     }
 
     function seed() {
-      state = {
-        cfg: Object.assign({}, DEFAULT_CFG), root: [], objects: [], bindings: [], customTypes: [],
-        servers: DEFAULT_SERVERS.slice(), scopeId: null,
-        sipSeq: freshSipSeq()
-      };
+      state = emptyState();
       idSeq = 0;
+      demoDeviceSeq = 0;
       const ru = seedRussia();
       seedBritain();
-      // Собственник с квартирами в трёх домах, трёх объектах и двух субъектах РФ
-      setOwner('ivanov@mail.ru', [ru.flat7a, ru.flat7b, ru.flatCb, ru.flatHimki]);
-      addSecondAccount(ru.flat7a, 'ivanov.mobile@mail.ru');
-      // И собственница двух квартир одного ЖК, но в разных домах
-      setOwner('petrova@mail.ru', [ru.flat7a2, ru.flat7b2]);
-      addSecondAccount(ru.flat7b2, 'petrova.mobile@mail.ru');
+      seedPeople(ru);
+    }
+
+    // Особые случаи модели жильца. Один человек — одна запись, сколько бы у
+    // него ни было помещений, хоть в разных домах и объектах
+    function seedPeople(ru) {
+      // Собственник квартир в трёх домах, трёх объектах и двух субъектах РФ,
+      // у него два телефона — вызов приходит на оба
+      const ivanov = demoPerson('ivanov@mail.ru', 'Иванов Сергей');
+      [ru.flat7a, ru.flat7b, ru.flatCb, ru.flatHimki].forEach(f => { vacate(f); demoJoin(ivanov, f, 'owner'); });
+      demoDevice([ivanov], { os: 'iOS', model: 'iPhone 15' });
+      demoDevice([ivanov], { os: 'Android', model: 'Samsung Galaxy S23' });
+      // В его квартире 111 — гость, чей срок истёк, и приглашённая
+      // родственница, которая ещё не входила в приложение
+      const smirnov = demoPerson('smirnov@mail.ru', 'Смирнов Олег');
+      demoJoin(smirnov, ru.flat7a, 'guest', '2026-11-10', '2026-11-20');
+      demoDevice([smirnov], { os: 'Android', model: 'Xiaomi Redmi Note 12' });
+      const novikova = demoPerson('novikova@mail.ru', 'Новикова Елена');
+      demoJoin(novikova, ru.flat7a, 'family');
+
+      // Собственница двух квартир одного ЖК в разных домах. С мамой в
+      // квартире 112 у неё общий планшет: на нём открыты записи обеих
+      const petrova = demoPerson('petrova@mail.ru', 'Петрова Анна');
+      const galina = demoPerson('petrova.g@mail.ru', 'Петрова Галина');
+      vacate(ru.flat7a2);
+      demoJoin(petrova, ru.flat7a2, 'owner');
+      demoJoin(galina, ru.flat7a2, 'family');
+      vacate(ru.flat7b2);
+      demoJoin(petrova, ru.flat7b2, 'owner');
+      demoDevice([petrova], { os: 'iOS', model: 'iPhone 14' });
+      demoDevice([petrova, galina], { kind: 'tablet', os: 'iOS', model: 'iPad (10-го поколения)' });
+      // Во второй квартире Петровой живёт арендатор — до конца срока аренды
+      const kozlov = demoPerson('kozlov@mail.ru', 'Козлов Дмитрий');
+      demoJoin(kozlov, ru.flat7b2, 'tenant', '2026-06-01', '2027-05-31');
+      demoDevice([kozlov], { os: 'Android', model: 'Google Pixel 8' });
+
+      // Квартира, машиноместо и кладовая одного человека. Старый телефон
+      // потерян и отключён, новый работает
+      const sidorov = demoPerson('sidorov@mail.ru', 'Сидоров Пётр');
+      vacate(ru.flatRp5);
+      [ru.flatRp5, ru.spot118, ru.storage5].forEach(p => demoJoin(sidorov, p, 'owner'));
+      demoDevice([sidorov], { os: 'iOS', model: 'iPhone 13', disabled: true, lastSeen: '2026-11-02 19:40' });
+      demoDevice([sidorov], { os: 'iOS', model: 'iPhone 16' });
+
+      // Арендатор, чей договор начнётся только в декабре
+      const orlova = demoPerson('orlova@mail.ru', 'Орлова Мария');
+      demoJoin(orlova, ru.dachi3, 'tenant', '2026-12-15', '2027-12-14');
+      demoDevice([orlova], { os: 'iOS', model: 'iPhone 15' });
     }
 
     function seedRussia() {
@@ -3743,17 +3929,19 @@
       // вызова у них свой
       const office1 = mkPremise(rpF1, RU, 'office', 1, 901);
       mkPremise(rpF1, RU, 'office', 2, 902);
-      office1.children.push(account('office1@ramenki-park.ru', true));
+      resident(office1, 'office1@ramenki-park.ru');
       addPanel(office1, 'Дверь: Офис 1', '10.50.2.9', '', false, { ptype: 'unitDoor', level: 1 });
       let noRp = 0;
       let flat14 = null;
+      let flatRp5 = null;
       for (let fl = 2; fl <= 9; fl++) {
         const floor = mkFloor(rpEnt, RU, fl);
         for (let k = 1; k <= 4; k++) {
           const no = ++noRp;
           const flat = mkPremise(floor, RU, 'flat', no, no);
-          flat.children.push(account('ramenki' + no + '@mail.ru', no % 4 === 0));
+          resident(flat, 'ramenki' + no + '@mail.ru');
           if (no === 14) flat14 = flat;
+          if (no === 5) flatRp5 = flat;
         }
         if (fl === 5) {
           addPanel(floor, 'Тамбурная дверь 5-го этажа', '10.50.5.9', '', false, { ptype: 'floorDoor', level: 5 });
@@ -3769,7 +3957,11 @@
         if (s === 118) spot118 = spot;
       }
       // У кладовых цифры номера заняты квартирами 5–8 — код берётся другой
-      for (let s = 5; s <= 8; s++) mkPremise(rpMinus1, RU, 'storage', s, 200 + s);
+      let storage5 = null;
+      for (let s = 5; s <= 8; s++) {
+        const room = mkPremise(rpMinus1, RU, 'storage', s, 200 + s);
+        if (s === 5) storage5 = room;
+      }
 
       // Жилец квартиры 14 просил не звонить ему с двери подъезда, а
       // владелец машиноместа 118 хочет вызов с неё, хотя паркинг вне подъезда
@@ -3851,7 +4043,7 @@
       const sadHouse = mkHouse(sad, RU, { num: '12' }, sadObj, true);
       const sadFloor = mkFloor(sadHouse, RU, 1);
       const sadHome = mkPremise(sadFloor, RU, 'dwelling', 1, 1);
-      sadHome.children.push(account('sadovaya12@mail.ru', true));
+      resident(sadHome, 'sadovaya12@mail.ru');
       addPanel(sadObj, 'Калитка', '10.40.2.10', '', true, { ptype: 'wicket', level: 1 });
 
       return {
@@ -3860,7 +4052,9 @@
         flat7b: firstFlat(ent7b[0]),
         flat7b2: collect(ent7b[0], 'premise')[1],
         flatCb: firstFlat(cbSections[0]),
-        flatHimki: firstFlat(himkiEnts[0])
+        flatHimki: firstFlat(himkiEnts[0]),
+        flatRp5: flatRp5, spot118: spot118, storage5: storage5,
+        dachi3: collect(dachiEnt, 'premise')[2]
       };
     }
 
@@ -3880,14 +4074,14 @@
         { ptype: 'entry', level: 0, vendor: 'BAS-IP', unlock: 'dtmf' });
       const ground = mkFloor(house, GB, 0, 'Ground floor');
       const first = mkFloor(house, GB, 1, 'First floor');
-      [[ground, '1', 1], [ground, '2', 2], [first, '3A', 302], [first, '3B', 303]].forEach((spec, i) => {
+      [[ground, '1', 1], [ground, '2', 2], [first, '3A', 302], [first, '3B', 303]].forEach(spec => {
         const flat = mkPremise(spec[0], GB, 'flat', spec[1], spec[2]);
-        flat.children.push(account('flat' + spec[1].toLowerCase() + '@bakerstreet.co.uk', i === 3));
+        resident(flat, 'flat' + spec[1].toLowerCase() + '@bakerstreet.co.uk');
       });
     }
 
     // ===== ИНДЕКС ДЕРЕВА =====
-    // Дерево большое (сотни помещений и аккаунтов), поэтому поиск узла и
+    // Дерево большое (сотни помещений), поэтому поиск узла и
     // родителя идёт по индексу, а не рекурсией: иначе карточка панели с сотнями
     // вызываемых помещений пересчитывалась бы заметно долго.
     // Объекты обслуживания в адресное дерево не входят, но индексируются так же:
@@ -3929,6 +4123,7 @@
       });
 
       reindexBindings();
+      reindexPeople();
       scopeAddrCache = null;
       // Объект мог исчезнуть вместе с последним домом — иначе экран остался бы
       // привязанным к несуществующему арендатору и показывал бы пустоту
@@ -3946,6 +4141,120 @@
         bindsByPanel.get(b.panelId).push(b);
         bindByPair.set(b.panelId + '|' + b.premiseId, b);
       });
+    }
+
+    // ===== ЖИЛЬЦЫ: ЛЮДИ, ЧЛЕНСТВА, УСТРОЙСТВА =====
+    // Человек — тот, кто входит в приложение; email уникален на всю базу без
+    // учёта регистра и пробелов. Членство связывает человека с помещением:
+    // роль и срок. Устройство — телефон или планшет со своей SIP-учёткой; с
+    // людьми оно связано многие ко многим: на общем планшете открыты записи
+    // нескольких людей, у человека бывает несколько телефонов.
+    // Массивы из индексов отдаются как есть — правка идёт только через
+    // state.people / members / devices + reindexPeople()
+    const personIndex = new Map();
+    const deviceIndex = new Map();
+    const membersByPremise = new Map();
+    const membersByPerson = new Map();
+    const devicesByPerson = new Map();
+
+    function reindexPeople() {
+      [personIndex, deviceIndex, membersByPremise, membersByPerson, devicesByPerson].forEach(m => m.clear());
+      const push = (map, key, v) => { if (!map.has(key)) map.set(key, []); map.get(key).push(v); };
+      state.people.forEach(p => personIndex.set(p.id, p));
+      state.members.forEach(m => { push(membersByPremise, m.premiseId, m); push(membersByPerson, m.personId, m); });
+      state.devices.forEach(d => {
+        deviceIndex.set(d.id, d);
+        d.personIds.forEach(id => push(devicesByPerson, id, d));
+      });
+    }
+
+    const findPerson = (id) => personIndex.get(id) || null;
+    const findDevice = (id) => deviceIndex.get(id) || null;
+    const membersOfPremise = (id) => membersByPremise.get(id) || [];
+    const membersOfPerson = (id) => membersByPerson.get(id) || [];
+    const devicesOfPerson = (id) => devicesByPerson.get(id) || [];
+    const normEmail = (v) => String(v == null ? '' : v).trim().toLowerCase();
+    const findPersonByEmail = (email) => state.people.find(p => p.email === normEmail(email)) || null;
+    const personName = (p) => p ? (p.name || p.email) : '—';
+    const roleLabel = (r) => (ROLES.find(x => x.value === r) || ROLES[1]).label;
+
+    // Даты — строки ГГГГ-ММ-ДД: сравниваются как строки и не зависят от
+    // часового пояса браузера
+    const fmtDate = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
+    function addDays(iso, n) {
+      const d = new Date(iso + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() + n);
+      return d.toISOString().slice(0, 10);
+    }
+
+    // Состояние членства на DEMO_TODAY: дата окончания включается в срок
+    function memberState(m) {
+      if (m.from && m.from > DEMO_TODAY) return 'future';
+      if (m.until && m.until < DEMO_TODAY) return 'expired';
+      return 'active';
+    }
+    const isActiveMember = (m) => memberState(m) === 'active';
+
+    function termText(m) {
+      if (!m.from && !m.until) return 'бессрочно';
+      return [m.from ? 'с ' + fmtDate(m.from) : '', m.until ? 'до ' + fmtDate(m.until) : ''].filter(Boolean).join(' ');
+    }
+
+    function memberStatusHtml(m) {
+      const st = memberState(m);
+      if (st === 'future') return '<span class="pill pri" title="Срок ещё не начался — вызовы пока не приходят">с ' + fmtDate(m.from) + '</span>';
+      if (st === 'expired') return '<span class="pill off" title="Срок закончился — вызовы не приходят">истекло</span>';
+      return '<span class="pill on">' + (m.until ? 'действует до ' + fmtDate(m.until) : 'действует') + '</span>';
+    }
+
+    // «Был на связи» вместо онлайн/офлайн: телефон жильца большую часть
+    // времени спит и просыпается по push, поэтому «офлайн» ничего не значит
+    function lastSeenText(d) {
+      if (!d.lastSeen) return 'нет данных о связи';
+      const day = d.lastSeen.slice(0, 10);
+      const time = d.lastSeen.slice(11, 16);
+      if (day === DEMO_TODAY) return 'был на связи сегодня в ' + time;
+      if (day === addDays(DEMO_TODAY, -1)) return 'был на связи вчера в ' + time;
+      return 'был на связи ' + fmtDate(day) + (time ? ' в ' + time : '');
+    }
+
+    const deviceTitle = (d) => d.model || ('Устройство ' + d.sipNumber);
+    const osLabel = (d) => d.os || 'ОС неизвестна';
+    function deviceIcon(d) {
+      if (d.kind === 'tablet') return d.os === 'Android' ? 'tablet_android' : 'tablet_mac';
+      return d.os === 'iOS' ? 'phone_iphone' : (d.os === 'Android' ? 'phone_android' : 'smartphone');
+    }
+    const devicePeople = (d) => d.personIds.map(findPerson).filter(Boolean);
+
+    const devicesText = (n) => n + ' ' + pluralRu(n, 'устройство', 'устройства', 'устройств');
+    const peopleText = (n) => n + ' ' + pluralRu(n, 'жилец', 'жильца', 'жильцов');
+
+    // Куда уйдёт вызов в помещение: включённые устройства всех людей с
+    // действующим членством. Устройство считается один раз, даже если на нём
+    // открыты записи двух членов помещения — звонит-то один планшет.
+    // noDevice — люди в сроке, которым вызов не придёт: устройств нет или все
+    // отключены
+    function callTargets(premiseId) {
+      const people = [];
+      const devices = [];
+      const noDevice = [];
+      const seen = new Set();
+      membersOfPremise(premiseId).filter(isActiveMember).forEach(m => {
+        const p = findPerson(m.personId);
+        if (!p) return;
+        const devs = devicesOfPerson(p.id).filter(d => !d.disabled);
+        if (!devs.length) { noDevice.push(p); return; }
+        people.push(p);
+        devs.forEach(d => { if (!seen.has(d.id)) { seen.add(d.id); devices.push(d); } });
+      });
+      return { people: people, devices: devices, noDevice: noDevice };
+    }
+
+    // Люди с действующим членством хотя бы в одном из помещений
+    function activePeopleIn(premises) {
+      const ids = new Set();
+      premises.forEach(p => membersOfPremise(p.id).forEach(m => { if (isActiveMember(m)) ids.add(m.personId); }));
+      return ids.size;
     }
 
     const findNode = (id) => nodeIndex.get(id) || null;
@@ -4116,6 +4425,25 @@
       return out;
     }
 
+    // Жильцы объекта — люди с членством (любым, и истёкшим) в его помещениях;
+    // без выбранного объекта — все люди установки. Человек с помещениями в
+    // двух объектах виден в обоих
+    function peopleInScope() {
+      const o = scopedObject();
+      if (!o) return state.people.slice();
+      const ids = new Set(premisesOf(o).map(p => p.id));
+      return state.people.filter(p => membersOfPerson(p.id).some(m => ids.has(m.premiseId)));
+    }
+
+    function devicesInScope(people) {
+      const seen = new Set();
+      const out = [];
+      (people || peopleInScope()).forEach(p => devicesOfPerson(p.id).forEach(d => {
+        if (!seen.has(d.id)) { seen.add(d.id); out.push(d); }
+      }));
+      return out;
+    }
+
     // При выбранном объекте адресное дерево показывает только пути к его домам
     let scopeAddrCache = null;
 
@@ -4199,9 +4527,10 @@
     // 'addr' показывает всё, 'equip' оставляет только ветки с панелями
     let lens = 'addr';
     let selectedId = null;
-    // 'fleet' — сводная таблица парка, 'settings' — настройки установки
-    // вместо карточки узла
+    // 'fleet' — сводная таблица парка, 'settings' — настройки установки,
+    // 'person' и 'device' — карточки жильца и устройства вместо карточки узла
     let selectedView = null;
+    const peopleUi = { personId: null, deviceId: null };
     let openDropdown = null;
     let activeDropdownBtn = null;
 
@@ -4399,12 +4728,12 @@
           ', ' + premises() + ', ' + countText(collect(n, 'panel').length, 'panel') + '.';
       }
       if (n.type === 'floor') {
+        const flats = kids.filter(c => c.type === 'premise');
         return n.name + ' — уровень ' + fmtLevel(n.meta.level) + ': ' +
-          countText(kids.filter(c => c.type === 'premise').length, 'premise') +
-          ', ' + countText(collect(n, 'account').length, 'account') + '.';
+          countText(flats.length, 'premise') + ', ' + peopleText(activePeopleIn(flats)) + '.';
       }
       if (n.type === 'premise') {
-        return n.name + ' — ' + countText(kids.filter(c => c.type === 'account').length, 'account') +
+        return n.name + ' — вызов уйдёт на ' + devicesText(callTargets(n.id).devices.length) +
           ', вызывают ' + countText(callersOf(n.id).length, 'panel') + '.';
       }
       return '';
@@ -4416,10 +4745,6 @@
         return TYPES.panel.label + ' · SIP ' + (n.meta.sipNumber || '—') +
           ' · ' + [n.meta.vendor, n.meta.model].filter(Boolean).join(' ') +
           ' · ' + reg(n) + ' · ' + locationText(n.id) + ' · зона: ' + zoneLabel(n);
-      }
-      if (n.type === 'account') {
-        return TYPES.account.label + ' · ' + n.name + ' · ' + n.meta.sipNumber + '@' + state.cfg.realm +
-          ' · ' + reg(n);
       }
       if (n.type === 'premise') {
         return nodeDescription(n) + (n.meta.callCode ? ' Код вызова ' + n.meta.callCode + '.' : ' Кода вызова нет.');
@@ -4435,9 +4760,6 @@
     function badgeInfo(n) {
       if (n.type === 'panel') {
         return n.meta.sipNumber ? { text: n.meta.sipNumber, title: 'SIP-номер панели', mono: true } : null;
-      }
-      if (n.type === 'account') {
-        return n.meta.sipNumber ? { text: n.meta.sipNumber, title: 'SIP-номер аккаунта', mono: true } : null;
       }
       // В линзе оборудования у контейнера показано то, ради чего он остался
       // в дереве: сколько панелей внутри, а не сколько подъездов
@@ -4462,9 +4784,6 @@
           o ? o.name : '', o && houseOf(n.id) ? printAddress(houseOf(n.id)) : '']
           .filter(Boolean).join(' ').toLowerCase();
       }
-      if (n.type === 'account') {
-        return [n.name, n.meta.sipNumber].filter(Boolean).join(' ').toLowerCase();
-      }
       if (n.type === 'premise') {
         return [n.name, n.meta.callCode ? 'код ' + n.meta.callCode : ''].join(' ').toLowerCase();
       }
@@ -4477,9 +4796,10 @@
       return String(n.name).toLowerCase();
     }
 
-    // Регистрация — производное состояние из таблицы location Kamailio,
+    // Регистрация панели — производное состояние из таблицы location Kamailio,
     // а блокировка — решение администратора: заблокированная учётка
-    // не регистрируется независимо от последнего опроса
+    // не регистрируется независимо от последнего опроса. У устройств жильцов
+    // вместо этого «был на связи» и «отключено» — см. lastSeenText
     const isBlocked = (n) => !!n.meta.blocked;
     const isOnline = (n) => !!n.meta.online && !n.meta.blocked;
 
@@ -4638,8 +4958,7 @@
     }
 
     // ===== РЕНДЕР ДЕРЕВА =====
-    // Сначала контейнеры, потом панели, затем аккаунты в порядке заведения.
-    // Порядок задаётся здесь,
+    // Сначала контейнеры, потом панели. Порядок задаётся здесь,
     // а не порядком в массиве: новый подъезд дописывается в конец children,
     // но показать его нужно всё равно до панелей. Этажи идут по уровню:
     // −1 ниже первого, а не после девятого.
@@ -4801,7 +5120,54 @@
         '</div></li>';
     }
 
+    // ===== ВКЛАДКА «ЖИЛЬЦЫ» =====
+    // Не дерево, а список людей выбранного объекта: имя, email, число
+    // помещений и устройств, пометки. Строки — те же .tree-node, поэтому
+    // поиск по вкладке работает общим filterTree по имени и email
+    function personFlags(p) {
+      const ms = membersOfPerson(p.id);
+      const flags = [];
+      if (!devicesOfPerson(p.id).length) {
+        flags.push({ cls: 'mute', text: 'приглашён', title: 'Приглашён, ещё не вошёл в приложение' });
+      }
+      if (!ms.length) {
+        flags.push({ cls: 'mute', text: 'нет помещений', title: 'Членств нет — звонить на устройства человека неоткуда' });
+      } else if (ms.every(m => memberState(m) === 'expired')) {
+        flags.push({ cls: 'warn', text: 'все сроки истекли', title: 'Все членства истекли — вызовы на устройства не приходят' });
+      }
+      return flags;
+    }
+
+    const personSummary = (p) => countText(membersOfPerson(p.id).length, 'premise') + ' · ' +
+      devicesText(devicesOfPerson(p.id).length);
+
+    function personRowHtml(p) {
+      const sub = (p.name ? p.email + ' · ' : '') + personSummary(p);
+      return '<li class="tree-node tree-person level-1" data-person="' + p.id + '"' +
+        ' data-search="' + escapeHtml([p.name, p.email].join(' ').toLowerCase()) + '" role="treeitem">' +
+        '<div class="node-content" title="' + escapeHtml(personName(p) + ' · ' + personSummary(p)) + '">' +
+          '<span class="material-symbols-outlined node-icon type-person">person</span>' +
+          '<span class="node-text">' + escapeHtml(personName(p)) + '<span class="node-sub">' + escapeHtml(sub) + '</span></span>' +
+          personFlags(p).map(f => '<span class="node-chip ' + f.cls + '" title="' + escapeHtml(f.title) + '">' +
+            escapeHtml(f.text) + '</span>').join('') +
+        '</div></li>';
+    }
+
+    function peopleListHtml() {
+      return peopleInScope()
+        .sort((a, b) => personName(a).localeCompare(personName(b), 'ru'))
+        .map(personRowHtml).join('');
+    }
+
+    const personLi = (id) => Array.from(treeContainer.querySelectorAll('.tree-person')).find(li => li.dataset.person === id) || null;
+
     function emptyTreeHtml() {
+      if (lens === 'people') {
+        return '<div class="empty-state">' +
+          '<span class="material-symbols-outlined">group</span>' +
+          '<div class="title">Жильцов нет</div>' +
+          '<div class="sub">В помещениях объекта никого нет. Пригласить жильца можно из карточки помещения — блок «Члены»</div></div>';
+      }
       if (lens === 'equip') {
         return '<div class="empty-state">' +
           '<span class="material-symbols-outlined">doorbell</span>' +
@@ -4840,7 +5206,7 @@
       panelCountCache.clear();
       syncScopeSelect();
 
-      const body = treeRoots().map(b => nodeHtml(b, 0)).join('');
+      const body = lens === 'people' ? peopleListHtml() : treeRoots().map(b => nodeHtml(b, 0)).join('');
       const html = body ? (lens === 'equip' ? fleetRowHtml() : '') + body : '';
 
       treeContainer.innerHTML = html || emptyTreeHtml();
@@ -4861,6 +5227,9 @@
         if (node) node.classList.add('active');
       } else if (selectedView === 'fleet') {
         const row = treeContainer.querySelector('.tree-view-row');
+        if (row) row.classList.add('active');
+      } else if (selectedView === 'person') {
+        const row = personLi(peopleUi.personId);
         if (row) row.classList.add('active');
       }
 
@@ -4940,6 +5309,18 @@
           '<span class="sep">·</span><span title="SIP-сервер объекта">' + escapeHtml(scoped.meta.server) + '</span>'
         : '<span title="Всего объектов обслуживания в установке">' + countText(state.objects.length, 'object') + '</span>';
 
+      if (lens === 'people') {
+        const people = peopleInScope();
+        const devices = devicesInScope(people);
+        const off = devices.filter(d => d.disabled).length;
+        const invited = people.filter(p => !devicesOfPerson(p.id).length).length;
+        treeStatus.innerHTML = head + sep +
+          '<span title="Люди с членством в помещениях">' + peopleText(people.length) + '</span>' + sep +
+          '<span title="Телефоны и планшеты этих людей">' + devicesText(devices.length) + '</span>' + sep +
+          '<span title="Отключённые устройства не получают звонки и push">' + off + ' отключено</span>' + sep +
+          '<span title="Приглашены, ещё не вошли в приложение — устройств нет">' + invited + ' без устройств</span>';
+        return;
+      }
       if (lens === 'equip') {
         const panels = collectScope('panel');
         const online = panels.filter(isOnline).length;
@@ -4954,7 +5335,8 @@
       treeStatus.innerHTML = head + sep +
         '<span>' + countText(collectScope('house').length, 'house') + '</span>' + sep +
         '<span>' + countText(collectScope('premise').length, 'premise') + '</span>' + sep +
-        '<span>' + countText(collectScope('account').length, 'account') + '</span>' + sep +
+        '<span title="Люди с членством в помещениях — во вкладке «Жильцы»">' + peopleText(peopleInScope().length) + '</span>' + sep +
+        '<span title="Телефоны и планшеты жильцов">' + devicesText(devicesInScope().length) + '</span>' + sep +
         '<span>' + countText(collectScope('panel').length, 'panel') + '</span>';
     }
 
@@ -5135,6 +5517,7 @@
             '</button>' +
           '</div>') +
         '<div class="item-list' + (cfg.scroll ? ' scroll' : '') + '" data-list-body="' + cfg.key + '"></div>' +
+        (cfg.footer || '') +
         '</div>';
     }
 
@@ -5176,13 +5559,13 @@
         '</div></div>';
     }
 
-    function statusHtml(online, blocked, masc) {
+    function statusHtml(online, blocked) {
       const cls = blocked ? ' blocked' : (online ? '' : ' offline');
-      const text = blocked ? (masc ? 'Заблокирован' : 'Заблокирована') : (online ? 'Онлайн' : 'Офлайн');
+      const text = blocked ? 'Заблокирована' : (online ? 'Онлайн' : 'Офлайн');
       return '<span class="status' + cls + '"><span class="dot"></span>' + text + '</span>';
     }
 
-    const statusOf = (n) => statusHtml(isOnline(n), isBlocked(n), n.type === 'account');
+    const statusOf = (n) => statusHtml(isOnline(n), isBlocked(n));
 
     // --- кирпичи форм карточки ---
     function fieldHtml(label, key, value, opts) {
@@ -5266,6 +5649,48 @@
       syncSettingsBtn();
     }
 
+    // Карточки жильца и устройства — виды вне дерева, как настройки: у людей
+    // и устройств нет места в адресе. Строка человека во вкладке «Жильцы»
+    // подсвечивается, если она видна
+    function showPerson(id) {
+      if (!findPerson(id)) return;
+      peopleUi.personId = id;
+      selectedId = null;
+      selectedView = 'person';
+      closeAllDropdowns();
+      treeContainer.querySelectorAll('.tree-node.active').forEach(el => el.classList.remove('active'));
+      const row = personLi(id);
+      if (row) {
+        row.classList.add('active');
+        const content = row.querySelector(':scope > .node-content');
+        if (content && content.scrollIntoView) content.scrollIntoView({ block: 'nearest' });
+      }
+      renderCard();
+      updateAddButton();
+      syncSettingsBtn();
+      detailPanel.scrollTop = 0;
+    }
+
+    function showDevice(id) {
+      if (!findDevice(id)) return;
+      peopleUi.deviceId = id;
+      selectedId = null;
+      selectedView = 'device';
+      closeAllDropdowns();
+      treeContainer.querySelectorAll('.tree-node.active').forEach(el => el.classList.remove('active'));
+      renderCard();
+      updateAddButton();
+      syncSettingsBtn();
+      detailPanel.scrollTop = 0;
+    }
+
+    // Ссылка на человека из карточки помещения или устройства открывает его
+    // карточку и вкладку «Жильцы»: слева видно, где он в списке
+    function openPerson(id) {
+      if (lens !== 'people') setLens('people');
+      showPerson(id);
+    }
+
     function showFleet() {
       selectedId = null;
       selectedView = 'fleet';
@@ -5295,9 +5720,11 @@
       if (state.scopeId && !inScope(id)) setScope(home ? home.id : null, true);
       // Объекта в адресном дереве нет — он открывается карточкой, линза не
       // меняется. Из оборудования в адреса уходит только то, чего в
-      // оборудовании нет: ветка без единой панели, помещение, аккаунт
+      // оборудовании нет: ветка без единой панели или помещение. Во вкладке
+      // «Жильцы» дерева нет вовсе — переход ведёт в адреса
       panelCountCache.clear();
       const inEquip = n.type === 'panel' || (TYPES[n.type].container && panelsInside(n) > 0);
+      if (lens === 'people' && n.type !== 'object') setLens('addr', true);
       if (lens === 'equip' && !inEquip) setLens('addr', true);
 
       const li = treeLi(id);
@@ -5330,6 +5757,8 @@
       // перерисовки после правок связок и статусов
       if (selectedView === 'fleet') { renderFleet(); return; }
       if (selectedView === 'settings') { renderSettings(); return; }
+      if (selectedView === 'person') { renderPerson(findPerson(peopleUi.personId)); return; }
+      if (selectedView === 'device') { renderDevice(findDevice(peopleUi.deviceId)); return; }
 
       const n = findNode(selectedId);
       if (!n) { showEmptyCard(); return; }
@@ -5347,7 +5776,7 @@
       cardStaticName.classList.toggle('hidden', !derived);
       cardName.value = n.name;
       cardStaticName.textContent = n.name;
-      cardName.placeholder = n.type === 'account' ? 'Email жильца' : 'Название';
+      cardName.placeholder = 'Название';
 
       const hasDesc = t.container;
       cardDesc.classList.toggle('hidden', !hasDesc);
@@ -5363,7 +5792,6 @@
       else if (n.type === 'floor') renderFloor(n);
       else if (n.type === 'premise') renderPremise(n);
       else if (n.type === 'panel') renderPanel(n);
-      else if (n.type === 'account') renderAccount(n);
 
       renderAllLists();
       enhanceSelects(cardSections);
@@ -5417,34 +5845,90 @@
         '</div>';
     }
 
+    // Сколько устройств зазвонит: это и есть ответ «дозвонятся ли сюда»
     function premiseRow(n, extraHtml) {
-      const accounts = (n.children || []).filter(c => c.type === 'account');
-      const online = accounts.some(isOnline);
+      const devs = callTargets(n.id).devices.length;
       return '<div class="list-item" data-goto="' + n.id + '">' +
         '<span class="material-symbols-outlined">' + nodeIcon(n) + '</span>' +
         '<div class="grow"><div class="name">' + escapeHtml(n.name) + '</div>' +
         '<div class="sub">' + escapeHtml(locationText(n.id)) + '</div></div>' +
         (n.meta.callCode ? '<span class="mono" title="Код вызова на панели">' + escapeHtml(n.meta.callCode) + '</span>' : '') +
-        '<span class="meta">' + countText(accounts.length, 'account') + '</span>' +
-        statusHtml(online) +
+        (devs
+          ? '<span class="meta" title="Включённые устройства людей с действующим членством">' + devicesText(devs) + '</span>'
+          : '<span class="pill warn" title="Нет действующих членов с включёнными устройствами">вызов никуда</span>') +
         (extraHtml || '') +
         '</div>';
     }
 
     // Маска пароля: экран смотрят с чужих ноутбуков и проекторов.
-    // Пароль аккаунта жильца не показывается вовсе — его получает приложение
+    // Пароль устройства жильца не показывается вовсе — его получает приложение
     const PWD_MASK = '••••••••';
 
-    function accountRow(a) {
-      return '<div class="list-item" data-goto="' + a.id + '">' +
-        '<div class="grow"><div class="name">' + escapeHtml(a.name) + '</div>' +
-        '<div class="sub">' + escapeHtml('sip:' + a.meta.sipNumber + '@' + state.cfg.realm) + '</div></div>' +
-        statusOf(a) +
-        '<button class="item-action" data-act="toggle-blocked" data-id="' + a.id + '" title="' +
-          (a.meta.blocked ? 'Разблокировать аккаунт' : 'Заблокировать аккаунт') + '">' +
-          '<span class="material-symbols-outlined">' + (a.meta.blocked ? 'lock_open' : 'block') + '</span></button>' +
-        '<button class="item-action danger" data-act="delete-node" data-id="' + a.id + '" title="Удалить аккаунт">' +
-          '<span class="material-symbols-outlined">close</span></button>' +
+    // --- строки жильцов ---
+    // Кнопки строки — настоящие <button> с подписью для чтения с экрана
+    const peopleBtn = (act, id, icon, title, danger) =>
+      '<button class="item-action' + (danger ? ' danger' : '') + '" type="button" data-people="' + act + '" data-id="' + id +
+        '" title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title) + '">' +
+        '<span class="material-symbols-outlined">' + icon + '</span></button>';
+
+    // Член помещения в его карточке: человек, роль, срок, статус
+    function memberRow(m) {
+      const p = findPerson(m.personId);
+      if (!p) return '';
+      const noDevices = !devicesOfPerson(p.id).length;
+      return '<div class="list-item" data-people="person" data-id="' + p.id + '" title="Открыть карточку человека">' +
+        '<span class="material-symbols-outlined">person</span>' +
+        '<div class="grow"><div class="name">' + escapeHtml(personName(p)) + '</div>' +
+        '<div class="sub">' + escapeHtml((p.name ? p.email + ' · ' : '') + roleLabel(m.role) + ' · ' + termText(m)) + '</div></div>' +
+        (noDevices
+          ? '<span class="pill mute" title="Устройство появится, когда человек войдёт в приложение">приглашён, ещё не вошёл в приложение</span>'
+          : '<span class="meta">' + devicesText(devicesOfPerson(p.id).length) + '</span>') +
+        memberStatusHtml(m) +
+        peopleBtn('member-edit', m.id, 'edit', 'Изменить роль и срок') +
+        peopleBtn('member-delete', m.id, 'close', 'Удалить членство', true) +
+        '</div>';
+    }
+
+    // Помещение в карточке человека: клик открывает его в дереве
+    function membershipRow(m) {
+      const f = findNode(m.premiseId);
+      if (!f) return '';
+      const o = objectOf(f.id);
+      return '<div class="list-item" data-goto="' + f.id + '" title="Открыть помещение в дереве">' +
+        '<span class="material-symbols-outlined">' + nodeIcon(f) + '</span>' +
+        '<div class="grow"><div class="name">' + escapeHtml(f.name) + '</div>' +
+        '<div class="sub">' + escapeHtml((o ? o.name + ' › ' : '') + locationText(f.id)) + '</div></div>' +
+        '<span class="meta">' + escapeHtml(roleLabel(m.role) + ' · ' + termText(m)) + '</span>' +
+        memberStatusHtml(m) +
+        peopleBtn('member-edit', m.id, 'edit', 'Изменить роль и срок') +
+        peopleBtn('member-delete', m.id, 'close', 'Удалить членство', true) +
+        '</div>';
+    }
+
+    // Устройство: ОС, название, SIP-номер, push, последний контакт.
+    // exceptPersonId — в карточке человека; остальные записи на общем
+    // устройстве перечисляются в подписи
+    function deviceRow(d, exceptPersonId) {
+      const others = devicePeople(d).filter(p => p.id !== exceptPersonId);
+      const sub = [osLabel(d), 'SIP ' + d.sipNumber, d.pushAt ? 'push с ' + fmtDate(d.pushAt) : 'push: нет данных', lastSeenText(d)]
+        .concat(others.length && exceptPersonId ? ['общее: ещё ' + others.map(personName).join(', ')] : []).join(' · ');
+      return '<div class="list-item" data-people="device" data-id="' + d.id + '" title="Открыть карточку устройства">' +
+        '<span class="material-symbols-outlined">' + deviceIcon(d) + '</span>' +
+        '<div class="grow"><div class="name">' + escapeHtml(deviceTitle(d)) + '</div>' +
+        '<div class="sub">' + escapeHtml(sub) + '</div></div>' +
+        (d.disabled ? '<span class="pill off" title="Звонки и push не приходят, SIP-учётка заблокирована">отключено</span>' : '') +
+        '<button class="readout-btn" type="button" data-people="device-toggle" data-id="' + d.id + '">' +
+          '<span class="material-symbols-outlined">' + (d.disabled ? 'power_settings_new' : 'block') + '</span>' +
+          (d.disabled ? 'Включить' : 'Отключить') + '</button>' +
+        '</div>';
+    }
+
+    // Человек в карточке устройства: чья запись открыта на нём
+    function devicePersonRow(p) {
+      return '<div class="list-item" data-people="person" data-id="' + p.id + '" title="Открыть карточку человека">' +
+        '<span class="material-symbols-outlined">person</span>' +
+        '<div class="grow"><div class="name">' + escapeHtml(personName(p)) + '</div>' +
+        '<div class="sub">' + escapeHtml((p.name ? p.email + ' · ' : '') + personSummary(p)) + '</div></div>' +
         '</div>';
     }
 
@@ -6135,7 +6619,7 @@
       cardStats.innerHTML =
         statHtml('layers', floors.length, 'Этажей', 'Этажи в подъезде') +
         statHtml('home', collect(n, 'premise').length, 'Помещений', 'Помещения на всех этажах подъезда') +
-        statHtml('smartphone', collect(n, 'account').length, 'Аккаунтов', 'SIP-аккаунты жильцов подъезда') +
+        statHtml('group', activePeopleIn(collect(n, 'premise')), 'Жильцов', 'Люди с действующим членством в помещениях подъезда') +
         statHtml('doorbell', collect(n, 'panel').length, 'Панелей', 'Панели подъезда и его этажей');
 
       defineList('fl', {
@@ -6174,7 +6658,7 @@
       cardStats.innerHTML =
         statHtml('height', fmtLevel(n.meta.level), 'Уровень', 'Координата этажа: −1 ниже входа, 0 или 1 — вход по профилю страны', true) +
         statHtml('home', premises.length, 'Помещений', 'Помещения на этаже') +
-        statHtml('smartphone', collect(n, 'account').length, 'Аккаунтов', 'SIP-аккаунты помещений этажа') +
+        statHtml('group', activePeopleIn(premises), 'Жильцов', 'Люди с действующим членством в помещениях этажа') +
         statHtml('doorbell', panels.length, 'Панелей', 'Панели на этом этаже: этажная дверь, дверь лифтового холла');
 
       defineList('flp', {
@@ -6217,24 +6701,43 @@
         });
     }
 
+    // Строка «Вызов уйдёт на N устройств M человек»: считается по
+    // действующим членствам и включённым устройствам, общее устройство — один
+    // раз. Ноль — предупреждение: звонок с панели не услышит никто
+    function callLineHtml(n, living) {
+      const t = callTargets(n.id);
+      const lost = t.noDevice.length
+        ? ' Не получат: ' + t.noDevice.map(personName).join(', ') + ' — нет включённых устройств.'
+        : '';
+      if (!t.devices.length) {
+        return '<div class="card-alert call-line" id="callLine"><span class="material-symbols-outlined">warning</span><div>' +
+          'Вызов никуда не уйдёт: нет людей с действующим членством и включённым устройством.' +
+          (living ? '' : ' Для нежилого помещения это бывает нормой.') + escapeHtml(lost) + '</div></div>';
+      }
+      return '<div class="note-row call-line" id="callLine"><span class="material-symbols-outlined">call</span><div>' +
+        'Вызов уйдёт на <b>' + devicesText(t.devices.length) + '</b> ' + t.people.length + ' ' +
+        pluralRu(t.people.length, 'человека', 'человек', 'человек') + ' — одновременно на все.' +
+        ' Истёкшие и будущие членства и отключённые устройства не считаются.' + escapeHtml(lost) + '</div></div>';
+    }
+
     function renderPremise(n) {
       const code = profileOf(n.id).code;
       const t = premiseType(code, n.meta.ptype);
-      const accounts = (n.children || []).filter(c => c.type === 'account');
+      const members = membersOfPremise(n.id).slice();
       const callers = callersOf(n.id);
       const doorPanels = (n.children || []).filter(c => c.type === 'panel');
 
       cardStats.innerHTML =
-        statHtml('smartphone', accounts.length, 'Аккаунтов', 'SIP-аккаунты помещения') +
+        statHtml('group', members.filter(isActiveMember).length, 'Членов', 'Люди с действующим членством в помещении') +
+        statHtml('smartphone', callTargets(n.id).devices.length, 'Устройств на вызов', 'Включённые устройства людей с действующим членством') +
         statHtml('doorbell', callers.length, 'Вызывают панелей', 'Панели, звонок с которых приходит сюда: по зоне и добавленные вручную') +
-        statHtml('dialpad', n.meta.callCode || '—', 'Код вызова', 'Что набирают на клавиатуре панели', true) +
-        statHtml('wifi_tethering', accounts.filter(isOnline).length, 'Онлайн', 'Аккаунты, зарегистрированные на SIP-сервере');
+        statHtml('dialpad', n.meta.callCode || '—', 'Код вызова', 'Что набирают на клавиатуре панели', true);
 
-      defineList('acc', {
-        items: accounts,
-        text: (x) => x.name + ' ' + x.meta.sipNumber,
-        renderItem: accountRow,
-        empty: t.living ? 'Аккаунтов нет — жильцу некуда звонить' : 'Аккаунтов нет — нежилому помещению они не обязательны'
+      defineList('members', {
+        items: members,
+        text: (m) => { const p = findPerson(m.personId); return p ? personName(p) + ' ' + p.email : ''; },
+        renderItem: memberRow,
+        empty: t.living ? 'Членов нет — звонить с панели некому' : 'Членов нет — нежилому помещению они не обязательны'
       });
       defineList('fpanels', {
         items: callers,
@@ -6267,11 +6770,14 @@
               '<span class="readout-sub">по типу «' + escapeHtml(t.label) + '»</span>') +
           '</div>' +
           noteHtml('info', 'Номер — то, что написано на двери, строка. Код вызова — то, что набирают на панели; он уникален ' +
-            'среди помещений, которые вызывает каждая панель. SIP-номер у каждого аккаунта свой и от номера не зависит. ' +
+            'среди помещений, которые вызывает каждая панель. SIP-номер у каждого устройства жильца свой и от номера не зависит. ' +
             'Помещение на двух уровнях крепится к этажу входа, остальные уровни — справочно.')) +
         listSectionHtml({
-          key: 'acc', icon: 'smartphone', title: 'SIP-аккаунты', placeholder: 'Поиск по email или номеру...',
-          actions: [{ action: 'add-account', icon: 'add', title: 'Добавить SIP-аккаунт' }]
+          key: 'members', icon: 'group', title: 'Члены', placeholder: 'Поиск по имени или email...',
+          footer: '<div class="settings-actions">' +
+            '<button class="readout-btn" type="button" data-action="add-member" id="inviteBtn">' +
+              '<span class="material-symbols-outlined">person_add</span>Пригласить</button></div>' +
+            callLineHtml(n, t.living)
         }) +
         listSectionHtml({
           key: 'fpanels', icon: 'doorbell', title: 'Какие панели вызывают', placeholder: 'Поиск панелей...',
@@ -6281,9 +6787,7 @@
         (doorPanels.length ? listSectionHtml({
           key: 'dpanels', icon: 'door_front', title: 'Панель у двери', search: false,
           actions: [{ action: 'add-panel', icon: 'add', title: 'Поставить панель у двери помещения' }]
-        }) : '') +
-        sectionHtml('call', 'Вызов',
-          noteHtml('info', 'Вызов с панели уходит одновременно на все аккаунты помещения.'));
+        }) : '');
     }
 
     // Пароль панели выдаёт сервер, ручного ввода нет. Он скрыт точками и
@@ -6322,13 +6826,9 @@
         '</div></div>';
     }
 
-    // А вот это управляемо: заблокированная панель не может позвонить,
-    // на заблокированный аккаунт вызовы не приходят
-    function blockedText(n) {
-      return n.type === 'account'
-        ? 'Заблокирован — вызовы на этот аккаунт не приходят'
-        : 'Заблокирована — вызовы с этой панели не проходят';
-    }
+    // А вот это управляемо: заблокированная панель не может позвонить.
+    // Устройство жильца не блокируют, а отключают — см. toggleDevice
+    const PANEL_BLOCKED_TEXT = 'Заблокирована — вызовы с этой панели не проходят';
 
     function blockFieldHtml(n) {
       const blocked = isBlocked(n);
@@ -6336,7 +6836,7 @@
         '<button class="form-toggle' + (blocked ? ' off' : '') + '" data-action="toggle-blocked">' +
         '<span class="material-symbols-outlined" style="color:inherit;font-size:18px">' +
         (blocked ? 'lock_open' : 'block') + '</span>' +
-        (blocked ? blockedText(n) + '. Разблокировать' : 'Действует — заблокировать') + '</button></div>';
+        (blocked ? PANEL_BLOCKED_TEXT + '. Разблокировать' : 'Действует — заблокировать') + '</button></div>';
     }
 
     // «Где стоит» и «кого вызывает» — разные вещи: калитка стоит на −1,
@@ -6443,42 +6943,135 @@
             'помещения. Чтобы перенести её в другой объект, создайте панель там или объедините объекты.'));
     }
 
-    function renderAccount(n) {
-      const m = n.meta;
-      const premise = parentOf(n.id);
-      const siblings = premise ? (premise.children || []).filter(c => c.type === 'account') : [];
-      const others = otherFlatsOfOwner(n);
+    // --- карточка жильца ---
+    // Человек — тот, кто входит в приложение. Email — его вход, уникален на
+    // всю базу и правится самим человеком, а не администратором; имя
+    // администратор может поправить. Ниже — его помещения (членства) и
+    // устройства: потерянный телефон отключают отдельно, остальные работают
+    function renderPerson(p) {
+      if (!p) { showEmptyCard(); return; }
+      detailEmpty.classList.add('hidden');
+      detailCard.classList.remove('hidden');
+      lists.clear();
+      const ms = membersOfPerson(p.id).slice();
+      const devs = devicesOfPerson(p.id).slice();
+
+      cardIcon.textContent = 'person';
+      cardType.textContent = 'Жилец';
+      cardName.classList.add('hidden');
+      cardStaticName.classList.remove('hidden');
+      cardStaticName.textContent = personName(p);
+      cardSub.classList.toggle('hidden', !p.name);
+      cardSub.textContent = p.email;
+      cardDesc.classList.add('hidden');
+      cardBreadcrumb.innerHTML = '<span class="crumb-current">Жильцы</span><span class="crumb-sep">›</span>' +
+        '<span class="crumb-current">' + escapeHtml(personName(p)) + '</span>';
 
       cardStats.innerHTML =
-        statHtml('dialpad', m.sipNumber, 'SIP-номер', 'Номер SIP-учётки: его выдал сервер', true) +
-        statHtml('wifi_tethering', isBlocked(n) ? 'Заблокирован' : (isOnline(n) ? 'Онлайн' : 'Офлайн'),
-          'Регистрация', 'Состояние регистрации приходит из Kamailio, из интерфейса не переключается', true) +
-        statHtml('home_work', others.length + 1, 'Помещений у жильца',
-          'Помещения, где встречается этот email: собственность может быть в разных домах и объектах');
+        statHtml('home_work', ms.length, 'Помещений', 'Членства человека: помещения могут быть в разных домах и объектах') +
+        statHtml('event_available', ms.filter(isActiveMember).length, 'Действуют', 'Членства в сроке на ' + fmtDate(DEMO_TODAY)) +
+        statHtml('smartphone', devs.length, 'Устройств', 'Телефоны и планшеты, с которых человек входил в приложение') +
+        statHtml('ring_volume', devs.filter(d => !d.disabled).length, 'Включено', 'Устройства, которые получают звонки и push');
 
-      // Собственник нескольких помещений — норма, и в каждом у него свой
-      // аккаунт со своим номером. Список нужен, чтобы это было видно.
-      defineList('owner', {
-        items: others,
-        text: (x) => x.name + ' ' + locationText(x.id),
-        renderItem: (x) => premiseRow(x),
-        empty: 'Других помещений у этого жильца нет'
+      defineList('pmembers', {
+        items: ms,
+        text: (m) => { const f = findNode(m.premiseId); return f ? f.name + ' ' + locationText(f.id) : ''; },
+        renderItem: membershipRow,
+        empty: 'Помещений нет — звонить на устройства человека неоткуда'
+      });
+      defineList('pdevices', {
+        items: devs,
+        text: deviceTitle,
+        renderItem: (d) => deviceRow(d, p.id),
+        empty: 'Устройств нет — человек ещё не входил в приложение'
+      });
+
+      const flags = personFlags(p);
+      cardSections.innerHTML =
+        sectionHtml('badge', 'Человек',
+          '<div class="form-grid">' +
+            readoutHtml('Email — вход в приложение', '<span class="mono" id="personEmail">' + escapeHtml(p.email) + '</span>' +
+              '<span class="readout-sub">уникален на всю базу</span>') +
+            '<div class="form-field"><label for="personName">Имя</label>' +
+              '<input class="form-input" id="personName" data-person-field="name" maxlength="80" value="' + escapeHtml(p.name) + '"' +
+              ' placeholder="необязательно, напр. Иванова Мария" /></div>' +
+          '</div>' +
+          (flags.length ? noteHtml('info', flags.map(f => escapeHtml(f.title)).join('. ') + '.') : '')) +
+        listSectionHtml({ key: 'pmembers', icon: 'home_work', title: 'Помещения', search: false }) +
+        listSectionHtml({
+          key: 'pdevices', icon: 'smartphone', title: 'Устройства', search: false,
+          footer: noteHtml('info', 'Устройство появляется само, когда человек входит в приложение; администратор его не ' +
+            'добавляет. SIP-учётка выдаётся на устройство. Отключённое устройство не получает звонки и push, остальные ' +
+            'устройства человека работают.')
+        });
+      renderAllLists();
+    }
+
+    // --- карточка устройства ---
+    // SIP-номер выдал сервер, пароль получило приложение — в карточке их не
+    // правят. У общего устройства видно, чьи записи на нём открыты
+    function renderDevice(d) {
+      if (!d) { showEmptyCard(); return; }
+      detailEmpty.classList.add('hidden');
+      detailCard.classList.remove('hidden');
+      lists.clear();
+      const people = devicePeople(d);
+
+      cardIcon.textContent = deviceIcon(d);
+      cardType.textContent = d.kind === 'tablet' ? 'Планшет жильца' : 'Телефон жильца';
+      cardName.classList.add('hidden');
+      cardStaticName.classList.remove('hidden');
+      cardStaticName.textContent = deviceTitle(d);
+      cardSub.classList.remove('hidden');
+      cardSub.textContent = osLabel(d) + ' · ' + lastSeenText(d);
+      cardDesc.classList.add('hidden');
+      cardBreadcrumb.innerHTML = '<span class="crumb-current">Жильцы</span><span class="crumb-sep">›</span>' +
+        people.map(p => '<a class="crumb-link" data-people="person" data-id="' + p.id + '">' + escapeHtml(personName(p)) + '</a>')
+          .join('<span class="crumb-sep">·</span>');
+
+      cardStats.innerHTML =
+        statHtml('dialpad', d.sipNumber, 'SIP-номер', 'Номер SIP-учётки устройства: его выдал сервер', true) +
+        statHtml('ring_volume', d.disabled ? 'Отключено' : 'Включено', 'Звонки и push',
+          'Отключённое устройство не получает звонки и push, его SIP-учётка заблокирована', true) +
+        statHtml('group', people.length, 'Записей на устройстве', 'Чьи записи открыты в приложении на этом устройстве');
+
+      defineList('dpeople', {
+        items: people,
+        text: personName,
+        renderItem: devicePersonRow,
+        empty: 'Записей на устройстве нет'
       });
 
       cardSections.innerHTML =
         '<div class="detail-section"><div class="section-title">' +
-          '<span class="material-symbols-outlined">settings</span>Параметры аккаунта' +
+          '<span class="material-symbols-outlined">settings</span>Параметры устройства' +
         '</div>' +
         '<div class="form-grid">' +
-          sipFieldsHtml(n) +
+          readoutHtml('ОС', readoutText(osLabel(d))) +
+          readoutHtml('Название', readoutText(deviceTitle(d))) +
+          sipFieldsHtml({ meta: d }) +
           readoutHtml('Пароль', '<span class="readout-sub" data-readonly="password">пароль получает приложение</span>') +
-          registrationFieldHtml(n) +
-          blockFieldHtml(n) +
+          readoutHtml('Подписка на push', readoutText(d.pushAt ? 'с ' + fmtDate(d.pushAt) : 'нет данных')) +
+          readoutHtml('Последний контакт', readoutText(lastSeenText(d))) +
+          '<div class="form-field wide"><label>Звонки и push</label>' +
+            '<button class="form-toggle' + (d.disabled ? ' off' : '') + '" type="button" data-people="device-toggle" data-id="' + d.id + '">' +
+            '<span class="material-symbols-outlined" style="color:inherit;font-size:18px">' +
+            (d.disabled ? 'power_settings_new' : 'block') + '</span>' +
+            (d.disabled ? 'Отключено — звонки и push не приходят, SIP-учётка заблокирована. Включить'
+              : 'Включено — отключить') + '</button></div>' +
         '</div></div>' +
-        listSectionHtml({ key: 'owner', icon: 'home_work', title: 'Другие помещения жильца', search: false }) +
-        sectionHtml('call', 'Вызов в помещении',
-          noteHtml('info', 'В помещении ' + countText(siblings.length, 'account') + '; вызов с панели уходит на все сразу. ' +
-            'Один и тот же email может быть в нескольких помещениях: это один собственник, но учётки и номера у них разные.'));
+        listSectionHtml({
+          key: 'dpeople', icon: 'group', title: 'Чьи записи открыты', search: false,
+          footer: people.length > 1
+            ? noteHtml('devices', 'Общее устройство: на нём открыты записи ' + people.length + ' ' +
+              pluralRu(people.length, 'человека', 'человек', 'человек') + '. Вызов в помещение любого из них придёт ' +
+              'на это устройство; отключение касается их всех.')
+            : ''
+        }) +
+        sectionHtml('info', 'Откуда устройство',
+          noteHtml('login', 'Устройство появилось само, когда человек вошёл в приложение: сервер выдал ему SIP-номер, ' +
+            'приложение подписалось на push. Удалить его из кабинета нельзя — только отключить.'));
+      renderAllLists();
     }
 
     // ===== МОДАЛЬНОЕ ОКНО =====
@@ -6701,17 +7294,23 @@
     }
 
     function modalInput(id, label, value, placeholder, extra) {
-      return '<div class="modal-field"><label>' + escapeHtml(label) + '</label>' +
+      return '<div class="modal-field"><label for="' + id + '">' + escapeHtml(label) + '</label>' +
         '<input type="text" class="modal-name-input" id="' + id + '" value="' + escapeHtml(value == null ? '' : value) + '"' +
         (placeholder ? ' placeholder="' + escapeHtml(placeholder) + '"' : '') + (extra || '') + ' /></div>';
     }
 
     function modalSelect(id, label, options, value) {
-      return '<div class="modal-field"><label>' + escapeHtml(label) + '</label>' +
+      return '<div class="modal-field"><label for="' + id + '">' + escapeHtml(label) + '</label>' +
         '<select class="modal-select" id="' + id + '">' +
         options.map(o => '<option value="' + escapeHtml(o.value) + '"' + (String(o.value) === String(value) ? ' selected' : '') + '>' +
           escapeHtml(o.label) + '</option>').join('') +
         '</select></div>';
+    }
+
+    // Дата ГГГГ-ММ-ДД; пустое поле — без границы
+    function modalDate(id, label, value) {
+      return '<div class="modal-field"><label for="' + id + '">' + escapeHtml(label) + '</label>' +
+        '<input type="date" class="modal-name-input" id="' + id + '" value="' + escapeHtml(value || '') + '" /></div>';
     }
 
     function openCreateCountryModal() {
@@ -6974,42 +7573,25 @@
 
     // ===== ПРОВЕРКИ, КОТОРЫЕ ДЕЛАЕТ БЭКЕНД =====
     // В realm одна SIP-учётка на номер, поэтому SIP-номер уникален на всю
-    // установку. Номер выдаёт сервер, руками его не вводят. С email иначе: один собственник владеет
-    // помещениями в разных домах и объектах, у каждого свой аккаунт, и запрет
-    // повтора email просто закрыл бы такому жильцу второе помещение.
-    // Бессмысленен только дубль внутри одного помещения — его и ловим.
+    // установку — среди панелей и устройств жильцов. Номер выдаёт сервер,
+    // руками его не вводят. Email человека уникален на всю базу без учёта
+    // регистра и пробелов: собственник нескольких помещений — одна запись и
+    // несколько членств, а не несколько учёток
     const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     function sipTaken(num, exceptId) {
       const v = String(num).trim();
-      return collectAll('panel').concat(collectAll('account'))
-        .some(n => n.id !== exceptId && String(n.meta.sipNumber) === v);
+      return collectAll('panel').some(n => n.id !== exceptId && String(n.meta.sipNumber) === v) ||
+        state.devices.some(d => d.id !== exceptId && String(d.sipNumber) === v);
     }
 
-    const sameEmail = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-
-    function emailTakenInPremise(email, premiseId, exceptId) {
-      const premise = findNode(premiseId);
-      if (!premise) return false;
-      return (premise.children || []).some(a => a.type === 'account' && a.id !== exceptId && sameEmail(a.name, email));
-    }
-
-    // Другие помещения того же жильца: в карточке это единственный способ
-    // увидеть, что человек владеет несколькими
-    function otherFlatsOfOwner(account) {
-      const premise = parentOf(account.id);
-      return collectAll('account')
-        .filter(a => a.id !== account.id && sameEmail(a.name, account.name))
-        .map(a => parentOf(a.id))
-        .filter(f => f && (!premise || f.id !== premise.id))
-        .filter((f, i, arr) => arr.findIndex(x => x.id === f.id) === i);
-    }
-
-    function emailError(email, exceptId, premiseId) {
-      if (!EMAIL_RE.test(String(email).trim())) return 'Нужен корректный email: по нему SIPManager находит push-подписки';
-      if (emailTakenInPremise(email, premiseId, exceptId)) {
-        return 'В этом помещении уже есть аккаунт с таким email';
-      }
+    // Срок членства: «с» не позже «до»; новое членство с уже истёкшим сроком
+    // смысла не имеет. Пустые даты — без границы
+    function termError(from, until, isNew) {
+      const re = /^\d{4}-\d{2}-\d{2}$/;
+      if ((from && !re.test(from)) || (until && !re.test(until))) return 'Дата — в виде ГГГГ-ММ-ДД';
+      if (from && until && until < from) return 'Дата окончания раньше даты начала';
+      if (isNew && until && until < DEMO_TODAY) return 'Срок уже истёк: дата окончания раньше сегодняшней (' + fmtDate(DEMO_TODAY) + ')';
       return '';
     }
 
@@ -7021,7 +7603,7 @@
     }
 
     // Выдача номера сервером: следующий свободный из диапазона панелей или
-    // аккаунтов. Счётчик только растёт — номер удалённой учётки новой
+    // устройств жильцов. Счётчик только растёт — номер удалённой учётки новой
     // не достаётся, как у последовательности в БД
     function issueSip(kind) {
       const range = SIP_RANGES[kind];
@@ -7042,13 +7624,15 @@
 
     const sipRangeText = (kind) => SIP_RANGES[kind].from + '–' + SIP_RANGES[kind].to;
 
-    function sipIssueHtml(kind) {
-      const next = peekSip(kind);
+    // Номер в окне создания нужен только панели: устройство жильца
+    // администратор не заводит, оно получает номер само при входе в приложение
+    function sipIssueHtml() {
+      const next = peekSip('panel');
       return '<div class="modal-field"><label>SIP-номер</label>' +
-        '<div class="modal-hint" id="' + (kind === 'panel' ? 'pSipNote' : 'aSipNote') + '" style="margin:0">' +
-          (next ? 'Номер выдаст сервер: следующий свободный из диапазона ' + (kind === 'panel' ? 'панелей' : 'аккаунтов') +
-            ' ' + sipRangeText(kind) + ' — сейчас это <span class="mono">' + next + '</span>.'
-            : 'Свободных номеров в диапазоне ' + sipRangeText(kind) + ' нет.') +
+        '<div class="modal-hint" id="pSipNote" style="margin:0">' +
+          (next ? 'Номер выдаст сервер: следующий свободный из диапазона панелей ' + sipRangeText('panel') +
+            ' — сейчас это <span class="mono">' + next + '</span>.'
+            : 'Свободных номеров в диапазоне ' + sipRangeText('panel') + ' нет.') +
         '</div></div>';
     }
 
@@ -7110,7 +7694,7 @@
         modalSelect('pType', 'Тип панели', PROFILES[code].panelTypes.map(t => ({ value: t.key, label: t.label })), defType) +
         '<div id="pLevelBox"></div>' +
         '<div id="pZoneBox"></div>' +
-        sipIssueHtml('panel') +
+        sipIssueHtml() +
         modalSelect('pVendor', 'Производитель', VENDORS.map(v => ({ value: v, label: v })), VENDORS[0]) +
         modalInput('pModel', 'Модель', '', 'напр. Beward DKS-15374 или BAS-IP AV-03BD') +
         modalInput('pRtsp', 'RTSP-поток камеры', '', 'rtsp://…/av0_0') +
@@ -7203,33 +7787,150 @@
       });
     }
 
-    function openAddAccountModal(premiseId) {
+    // ===== ЧЛЕНСТВА: ПРИГЛАШЕНИЕ, ПРАВКА, УДАЛЕНИЕ =====
+    // Одно окно на оба случая. Приглашение: email, имя, роль, срок. Email уже
+    // есть в базе — это тот же человек: ему добавляется помещение, новой
+    // записи нет. Повторное членство того же человека в том же помещении
+    // запрещено — роль и срок меняются в его строке. Правка: тот же человек,
+    // новые роль и срок
+    function openMemberModal(premiseId, memberId) {
       const premise = findNode(premiseId);
       if (!premise) return;
-      openModal('Новый SIP-аккаунт в «' + premise.name + '»',
-        '<div class="modal-field"><label>Email жильца</label>' +
-          '<input type="text" class="modal-name-input" id="aEmail" placeholder="resident@mail.ru" /></div>' +
-        sipIssueHtml('account') +
-        '<div class="modal-hint">Вызов с панели уходит одновременно на все аккаунты помещения. ' +
-          'Номер и пароль выдаёт сервер; пароль получает приложение жильца.</div>' +
-        '<div class="modal-error" id="aErr"></div>',
-        ghostBtn('Отмена') + primaryBtn('aOk', 'Создать')
-      );
+      const m = memberId ? state.members.find(x => x.id === memberId) : null;
+      const who = m ? findPerson(m.personId) : null;
+      openModal(m ? 'Членство в «' + premise.name + '»' : 'Пригласить в «' + premise.name + '»',
+        (m
+          ? '<div class="modal-field"><label>Человек</label><div class="modal-hint" style="margin:0">' +
+            escapeHtml(personName(who) + (who && who.name ? ' · ' + who.email : '')) + '</div></div>'
+          : modalInput('iEmail', 'Email — по нему человек входит в приложение', '', 'resident@mail.ru',
+              ' maxlength="120" inputmode="email" autocomplete="off"') +
+            modalInput('iName', 'Имя — необязательно', '', 'напр. Иванова Мария', ' maxlength="80"') +
+            '<div class="modal-hint" id="iKnown" role="status" style="margin:-4px 0 12px;color:var(--one-info-text)"></div>') +
+        modalSelect('iRole', 'Роль', ROLES, m ? m.role : 'family') +
+        modalDate('iFrom', 'Действует с — пусто: сразу', m ? m.from : '') +
+        modalDate('iUntil', 'Действует до — пусто: бессрочно', m ? m.until : '') +
+        '<div class="modal-hint">Гость и временный доступ — то же членство со сроком. Вызов с панели уходит на включённые ' +
+          'устройства всех людей с действующим членством. ' +
+          (m ? '' : 'Новый человек получит приглашение на email; устройство появится, когда он войдёт в приложение.') + '</div>' +
+        '<div class="modal-error" id="iErr"></div>',
+        ghostBtn('Отмена') + primaryBtn('iOk', m ? 'Сохранить' : 'Пригласить'),
+        'modal-fixed');
 
-      const email = document.getElementById('aEmail');
-      email.focus();
-      document.getElementById('aOk').addEventListener('click', function() {
-        const value = email.value.trim();
+      const email = document.getElementById('iEmail');
+      const name = document.getElementById('iName');
+      const known = document.getElementById('iKnown');
+      // Email уже в базе — в окне сразу видно, что это тот же человек
+      function syncKnown() {
+        const p = findPersonByEmail(email.value);
+        const here = p && membersOfPerson(p.id).some(x => x.premiseId === premise.id);
+        known.textContent = !p ? ''
+          : here ? '«' + personName(p) + '» уже член этого помещения — повторно не добавить.'
+          : 'Этот человек уже есть: «' + personName(p) + '», ' + countText(membersOfPerson(p.id).length, 'premise') +
+            ' — добавим ему помещение.';
+        name.disabled = !!p;
+        if (p) name.value = p.name;
+        else if (name.dataset.known) name.value = '';
+        name.dataset.known = p ? '1' : '';
+      }
+      if (email) {
+        email.focus();
+        email.addEventListener('input', syncKnown);
+      }
 
-        const mailErr = emailError(value, null, premise.id);
-        if (mailErr) { showModalError('aErr', mailErr, email); return; }
-        if (!peekSip('account')) { showModalError('aErr', 'Свободных SIP-номеров для аккаунтов нет: диапазон ' + sipRangeText('account') + ' исчерпан'); return; }
-        clearModalError('aErr', [email]);
+      document.getElementById('iOk').addEventListener('click', function() {
+        const role = document.getElementById('iRole').value;
+        const from = document.getElementById('iFrom').value.trim();
+        const until = document.getElementById('iUntil').value.trim();
+        const termErr = termError(from, until, !m);
+        if (termErr) { showModalError('iErr', termErr, document.getElementById(until ? 'iUntil' : 'iFrom')); return; }
+
+        if (m) {
+          closeModal();
+          Object.assign(m, { role: role, from: from, until: until });
+          afterPeopleChange();
+          showToast('Членство «' + personName(who) + '» в «' + premise.name + '»: ' + roleLabel(role).toLowerCase() +
+            ', ' + termText(m));
+          return;
+        }
+
+        const value = normEmail(email.value);
+        if (!EMAIL_RE.test(value)) { showModalError('iErr', 'Нужен корректный email: по нему человек входит в приложение', email); return; }
+        const existing = findPersonByEmail(value);
+        if (existing && membersOfPerson(existing.id).some(x => x.premiseId === premise.id)) {
+          showModalError('iErr', '«' + personName(existing) + '» уже член помещения «' + premise.name + '». Второе членство ' +
+            'того же человека в том же помещении не заводится — роль и срок меняются в его строке.', email);
+          return;
+        }
         closeModal();
-        const acc = account(value, false);
-        (premise.children = premise.children || []).push(acc);
-        finishCreate(acc, premiseId, 'Аккаунт «' + value + '» создан · SIP-номер ' + acc.meta.sipNumber);
+        const person = existing || { id: nid('pr'), email: value, name: name.value.trim() };
+        if (!existing) state.people.push(person);
+        state.members.push({ id: nid('mb'), personId: person.id, premiseId: premise.id, role: role, from: from, until: until });
+        afterPeopleChange();
+        showToast(existing
+          ? 'Этот человек уже есть: «' + personName(person) + '» — добавили ему помещение «' + premise.name + '»'
+          : 'Приглашение отправлено на ' + value + ': устройство появится, когда человек войдёт в приложение');
       });
+    }
+
+    function deleteMember(memberId) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m) return;
+      const p = findPerson(m.personId);
+      const f = findNode(m.premiseId);
+      const last = membersOfPerson(m.personId).length === 1;
+      openConfirm('Удалить членство?',
+        '«' + personName(p) + '» больше не будет членом «' + (f ? f.name : '—') + '»: вызовы из этого помещения перестанут ' +
+          'приходить на его устройства. Другие помещения и устройства человека не меняются.' +
+          (last ? ' Других помещений у него нет — запись человека и устройства останутся, но звонить на них будет неоткуда.' : ''),
+        'Удалить', true,
+        function() {
+          state.members = state.members.filter(x => x.id !== memberId);
+          afterPeopleChange();
+          showToast('Членство удалено: «' + personName(p) + '» в «' + (f ? f.name : '—') + '»');
+        });
+    }
+
+    // Отключение устройства — решение администратора: потерянный телефон не
+    // должен получать звонки. Отключается само устройство, а не человек:
+    // остальные его устройства работают
+    function toggleDevice(id) {
+      const d = findDevice(id);
+      if (!d) return;
+      const off = !d.disabled;
+      const people = devicePeople(d);
+      const shared = people.length > 1
+        ? ' На устройстве открыты записи: ' + people.map(personName).join(', ') + ' — это касается их всех.'
+        : '';
+      openConfirm(off ? 'Отключить устройство?' : 'Включить устройство?',
+        off
+          ? '«' + deviceTitle(d) + '» перестанет получать звонки и push, его SIP-учётка ' + d.sipNumber +
+            ' будет заблокирована. Остальные устройства человека продолжат работать.' + shared
+          : '«' + deviceTitle(d) + '» снова будет получать звонки и push, SIP-учётка ' + d.sipNumber + ' разблокируется.' + shared,
+        off ? 'Отключить' : 'Включить', off,
+        function() {
+          d.disabled = off;
+          afterPeopleChange();
+          showToast('Устройство «' + deviceTitle(d) + '» ' + (off
+            ? 'отключено: звонки и push не приходят, SIP-учётка заблокирована'
+            : 'включено: звонки и push снова приходят'));
+        });
+    }
+
+    function setPersonName(id, value) {
+      const p = findPerson(id);
+      if (!p) return;
+      p.name = String(value || '').trim();
+      afterPeopleChange();
+    }
+
+    // После правки жильцов: индекс, список во вкладке и подсказки дерева
+    // (в них число устройств на вызов), строка состояния и карточка
+    function afterPeopleChange() {
+      reindexPeople();
+      saveState();
+      if (lens === 'people') rebuildTree();
+      else { refreshTreeMeta(); updateStatus(); }
+      renderCard();
     }
 
     // ===== КОГО ВЫЗЫВАЕТ ПАНЕЛЬ =====
@@ -7586,7 +8287,7 @@
     }
 
     // ===== УДАЛЕНИЕ С ОТЛОЖЕННОЙ ФИКСАЦИЕЙ =====
-    // Удаление панели или аккаунта удаляет её SIP-учётку в Kamailio,
+    // Удаление панели удаляет её SIP-учётку в Kamailio,
     // а outbox и повторов там нет ([[06 - Устройство SIPManager]]): вернуть
     // учётку «отменой» после фиксации уже нельзя. Поэтому окно на раздумье
     // даётся ДО удаления: узел остаётся на месте и помечен, наружу не ушло
@@ -7676,14 +8377,15 @@
       return state.objects.filter(o => housesOf(o).length && housesOf(o).every(h => gone.has(h.id)));
     }
 
-    // Сколько SIP-учёток уйдёт вместе с узлами: это и есть цена фиксации
+    // Сколько SIP-учёток уйдёт вместе с узлами: это и есть цена фиксации.
+    // Учётки устройств жильцов с помещением не уходят — они принадлежат
+    // устройству; уходят только членства (см. detachNode)
     function countSubscribers(ids) {
       let sum = 0;
       ids.forEach(id => {
         const n = findNode(id);
         if (!n) return;
-        const own = (n.type === 'panel' || n.type === 'account') ? 1 : 0;
-        sum += own + collect(n, 'panel').length + collect(n, 'account').length;
+        sum += (n.type === 'panel' ? 1 : 0) + collect(n, 'panel').length;
       });
       orphanObjects(ids).forEach(o => { sum += (o.children || []).filter(c => c.type === 'panel').length; });
       return sum;
@@ -7750,8 +8452,9 @@
         : 'Удалено ' + removed.length + ' ' + pluralRu(removed.length, 'объект', 'объекта', 'объектов') + tail);
     }
 
-    // Поддерево вынимается вместе со своими связками: исключение для
-    // удалённого помещения или панели ни на что не указывает
+    // Поддерево вынимается вместе со своими связками и членствами: исключение
+    // и членство в удалённом помещении ни на что не указывают. Человек и его
+    // устройства остаются — у него могут быть другие помещения
     function detachNode(id) {
       const node = findNode(id);
       if (!node) return null;
@@ -7762,7 +8465,9 @@
 
       const ids = new Set(subtreeIds(node));
       state.bindings = state.bindings.filter(b => !ids.has(b.panelId) && !ids.has(b.premiseId));
+      state.members = state.members.filter(m => !ids.has(m.premiseId));
       reindexBindings();
+      reindexPeople();
       return node;
     }
 
@@ -7793,7 +8498,8 @@
 
     // Выбранный узел мог уехать внутри удалённого поддерева
     function refreshSelectionAfterDelete() {
-      if (selectedView === 'settings' || (selectedId && findNode(selectedId))) renderCard();
+      if (selectedView === 'settings' || selectedView === 'person' || selectedView === 'device' ||
+        (selectedId && findNode(selectedId))) renderCard();
       else showEmptyCard();
     }
 
@@ -7954,22 +8660,18 @@
       if (note) showToast(note);
     }
 
-    // Блокировка — решение администратора: заблокированная панель не может
-    // позвонить, на заблокированный аккаунт вызовы не приходят. И то и
-    // другое сразу касается жильцов, поэтому спрашивает подтверждение
+    // Блокировка панели — решение администратора: заблокированная панель не
+    // может позвонить. Это сразу касается жильцов, поэтому спрашивает
+    // подтверждение. Устройство жильца не блокируют, а отключают — toggleDevice
     function toggleBlocked(id) {
       const n = findNode(id);
-      if (!n) return;
-      const isAcc = n.type === 'account';
-      const what = (isAcc ? 'аккаунт' : 'панель') + ' «' + n.name + '»';
+      if (!n || n.type !== 'panel') return;
       const blocking = !n.meta.blocked;
       openConfirm(
-        blocking ? (isAcc ? 'Заблокировать аккаунт?' : 'Заблокировать панель?') : (isAcc ? 'Разблокировать аккаунт?' : 'Разблокировать панель?'),
+        blocking ? 'Заблокировать панель?' : 'Разблокировать панель?',
         blocking
-          ? (isAcc ? 'Вызовы на ' + what + ' перестанут приходить, пока аккаунт не разблокируют.'
-                   : 'Вызовы с панели «' + n.name + '» перестанут проходить, пока панель не разблокируют.')
-          : (isAcc ? 'Вызовы на ' + what + ' снова будут приходить.'
-                   : 'Вызовы с панели «' + n.name + '» снова будут проходить.'),
+          ? 'Вызовы с панели «' + n.name + '» перестанут проходить, пока панель не разблокируют.'
+          : 'Вызовы с панели «' + n.name + '» снова будут проходить.',
         blocking ? 'Заблокировать' : 'Разблокировать',
         blocking,
         function() {
@@ -7978,9 +8680,9 @@
           refreshTreeMeta();
           updateStatus();
           renderCard();
-          showToast(TYPES[n.type].label + ' «' + n.name + '»: ' + (blocking
-            ? blockedText(n).toLowerCase()
-            : (isAcc ? 'разблокирован — вызовы снова приходят' : 'разблокирована — вызовы снова проходят')));
+          showToast(TYPES.panel.label + ' «' + n.name + '»: ' + (blocking
+            ? PANEL_BLOCKED_TEXT.toLowerCase()
+            : 'разблокирована — вызовы снова проходят'));
         });
     }
 
@@ -8137,15 +8839,15 @@
         add('add-panel', 'doorbell', 'Добавить панель', 'на этаж');
       }
       if (n.type === 'premise') {
-        add('add-account', 'smartphone', 'Добавить SIP-аккаунт');
+        add('add-member', 'person_add', 'Пригласить жильца', 'в члены помещения');
         add('bind-panels', 'link', 'Выбрать вызывающие панели');
         add('add-panel', 'doorbell', 'Поставить панель у двери');
       }
-      if (n.type === 'panel') add('bind-flats', 'link', 'Выбрать вызываемые помещения');
-      if (n.type === 'panel' || n.type === 'account') {
+      if (n.type === 'panel') {
+        add('bind-flats', 'link', 'Выбрать вызываемые помещения');
         add('check-status', 'refresh', 'Опросить статус', 'на SIP-сервере');
         add('toggle-blocked', n.meta.blocked ? 'lock_open' : 'block',
-          (n.meta.blocked ? 'Разблокировать ' : 'Заблокировать ') + (n.type === 'account' ? 'аккаунт' : 'панель'));
+          (n.meta.blocked ? 'Разблокировать' : 'Заблокировать') + ' панель');
       }
       if (n.type !== 'object') {
         items.push({ divider: true });
@@ -8376,7 +9078,7 @@
       else if (action === 'add-floor') openCreateFloorModal(n.id);
       else if (action === 'add-premise') openCreatePremiseModal(n.id);
       else if (action === 'add-panel') openAddPanelModal(n.id);
-      else if (action === 'add-account') openAddAccountModal(n.id);
+      else if (action === 'add-member') openMemberModal(n.id);
       else if (action === 'bind-panels') openBindPanelsModal(n.id);
       else if (action === 'bind-flats') openBindFlatsModal(n.id);
       else if (action === 'merge') openMergeModal(n.id);
@@ -8388,25 +9090,30 @@
     }
 
     // «Добавить» действует в контексте выбранного узла: выбрана улица —
-    // создаётся дом, выбран дом — подъезд, помещение — аккаунт. Без выбора
-    // в адресах создаётся страна, в оборудовании — панель.
+    // создаётся дом, выбран дом — подъезд, в помещение приглашается жилец.
+    // Без выбора в адресах создаётся страна, в оборудовании — панель.
+    // Во вкладке «Жильцы» добавлять некого: человека приглашают в помещение,
+    // а устройство появляется само
     function addTarget() {
       let n = selectedId ? findNode(selectedId) : null;
+      if (lens === 'people') {
+        return { action: '', text: 'Жильца приглашают в помещение: откройте его в дереве адресов, блок «Члены» — «Пригласить»' };
+      }
       if (lens === 'equip') {
         const place = n && n.type === 'panel' ? parentOf(n.id) : n;
         return { action: 'add-panel', id: place && MOUNT_TYPES.indexOf(place.type) !== -1 ? place.id : null,
           text: 'Добавить вызывную панель' + (place && MOUNT_TYPES.indexOf(place.type) !== -1 ? ' в «' + nodeLabel(place) + '»' : '') };
       }
-      if (n && (n.type === 'panel' || n.type === 'account')) n = parentOf(n.id);
+      if (n && n.type === 'panel') n = parentOf(n.id);
       if (!n) return { action: 'add-country', text: 'Добавить страну' };
       let action = { country: 'add-addr', object: 'add-panel', house: 'add-entrance', entrance: 'add-floor',
-        floor: 'add-premise', premise: 'add-account' }[n.type];
+        floor: 'add-premise', premise: 'add-member' }[n.type];
       if (n.type === 'addr') {
         const code = profileOf(n.id).code;
         action = n.meta.kind === 'street' || !allowedKinds(code, n, null).length ? 'add-house' : 'add-addr';
       }
       const what = { 'add-addr': 'элемент адреса', 'add-house': 'дом', 'add-panel': 'панель', 'add-entrance': 'подъезд',
-        'add-floor': 'этаж', 'add-premise': 'помещение', 'add-account': 'SIP-аккаунт' }[action];
+        'add-floor': 'этаж', 'add-premise': 'помещение', 'add-member': 'жильца' }[action];
       return { action: action, id: n.id, text: 'Добавить ' + what + ' в «' + nodeLabel(n) + '»' };
     }
 
@@ -8421,8 +9128,9 @@
     // делала одно действие от выделения, и при выбранной стране завести
     // другую страну было нечем. Один вариант выполняется сразу, без списка
     function addMenuItems() {
+      if (lens === 'people') return { node: null, items: [] };
       let n = selectedId ? findNode(selectedId) : null;
-      if (n && (n.type === 'panel' || n.type === 'account')) n = parentOf(n.id);
+      if (n && n.type === 'panel') n = parentOf(n.id);
       const items = n
         ? menuItems(n)
           .filter(it => it.action && it.action.indexOf('add-') === 0 && it.action !== 'add-country')
@@ -8456,23 +9164,36 @@
     // по серверам. Зоны, исключения и коды вызова в выгрузку не входят.
     // Вызов по коду помещения: панель шлёт код на сервер как номер, Kamailio
     // находит учётки устройств по таблице «панель + код», которую готовит
-    // sipmanager (решение 20/04); в эту выгрузку таблица не входит
+    // sipmanager (решение 20/04); в эту выгрузку таблица не входит.
+    // SIP-учётки жильцов берутся с устройств: устройство попадает на сервер
+    // каждого выгружаемого объекта, где у его людей есть помещение, — один
+    // раз на сервер, даже если помещений там несколько. Так в прототипе;
+    // как sipmanager раскладывает учётки устройств по серверам, не проверено.
+    // Отключённое устройство не пропускается, а помечается и уходит на
+    // удаление (subscriber/delete), как раньше заблокированная учётка: иначе
+    // на сервере осталась бы действующая учётка потерянного телефона.
+    // Устройства людей без помещений не выгружаются — им некуда звонить
     function subscribers() {
       const out = [];
+      const seen = new Set();
       scopeObjects().forEach(o => {
         panelsOf(o).forEach(p => out.push({
-          kind: 'панель', name: p.name, sipNumber: p.meta.sipNumber, password: p.meta.password,
-          server: o.meta.server, realm: state.cfg.realm, online: isOnline(p), blocked: isBlocked(p),
+          kind: 'панель', name: p.name, sipNumber: p.meta.sipNumber,
+          server: o.meta.server, realm: state.cfg.realm, blocked: isBlocked(p),
+          state: isBlocked(p) ? 'заблокирована' : (isOnline(p) ? 'онлайн' : 'офлайн'),
           note: locationText(p.id) + ', вызывает ' + countText(callees(p).length, 'premise')
         }));
-        premisesOf(o).forEach(f => {
-          (f.children || []).filter(c => c.type === 'account')
-            .forEach(a => out.push({
-              kind: 'аккаунт', name: a.name, sipNumber: a.meta.sipNumber, password: a.meta.password,
-              server: o.meta.server, realm: state.cfg.realm, online: isOnline(a), blocked: isBlocked(a),
-              note: f.name
-            }));
-        });
+        premisesOf(o).forEach(f => membersOfPremise(f.id).forEach(m => devicesOfPerson(m.personId).forEach(d => {
+          const key = o.meta.server + '|' + d.id;
+          if (seen.has(key)) return;
+          seen.add(key);
+          out.push({
+            kind: 'устройство', name: deviceTitle(d), sipNumber: d.sipNumber,
+            server: o.meta.server, realm: state.cfg.realm, blocked: d.disabled,
+            state: d.disabled ? 'отключено' : lastSeenText(d),
+            note: devicePeople(d).map(personName).join(', ')
+          });
+        })));
       });
       return out;
     }
@@ -8494,13 +9215,12 @@
         '# Область выгрузки: ' + (scoped ? 'объект «' + scoped.name + '»' : 'все объекты') + '\n' +
         '# Realm: ' + state.cfg.realm + '\n' +
         '# Пароли скрыты\n' +
-        '# Заблокированные учётки выгружаются на удаление (subscriber/delete)\n' +
+        '# Учётки жильцов — по устройствам; заблокированные панели и отключённые устройства выгружаются на удаление (subscriber/delete)\n' +
         servers.map(srv => '\n# ===== Сервер ' + srv + ' =====\n\n' +
           list.filter(s => s.server === srv).map(command).join('\n\n---\n\n')).join('\n');
 
       const summary = list.map(s =>
-        s.sipNumber + '@' + s.realm + '  ' + s.kind + ' «' + s.name + '»  ' + s.note + '  [' + s.server + ']  → ' +
-        (s.blocked ? 'заблокирована' : (s.online ? 'онлайн' : 'офлайн'))
+        s.sipNumber + '@' + s.realm + '  ' + s.kind + ' «' + s.name + '»  ' + s.note + '  [' + s.server + ']  → ' + s.state
       ).join('\n');
 
       const panels = list.filter(s => s.kind === 'панель').length;
@@ -8511,9 +9231,9 @@
         '<div class="modal-hint" style="margin:0 0 12px">' +
           (scoped ? 'Объект «' + escapeHtml(scoped.name) + '». ' : 'Все объекты. ') +
           'Всего SIP-учёток: <b>' + list.length + '</b> — ' +
-          countText(panels, 'panel') + ' и ' + countText(list.length - panels, 'account') +
+          countText(panels, 'panel') + ' и ' + devicesText(list.length - panels) + ' жильцов' +
           ', серверов: <b>' + servers.length + '</b>' +
-          (blocked ? '. Из них заблокировано: <b>' + blocked + '</b> — они уходят на удаление' : '') + '.</div>' +
+          (blocked ? '. Из них заблокировано или отключено: <b>' + blocked + '</b> — они уходят на удаление' : '') + '.</div>' +
         '<div class="modal-field"><label>Команды HTTP API Kamailio по серверам</label>' +
           '<textarea class="code-area" id="provCommands" readonly>' + escapeHtml(commands) + '</textarea></div>' +
         '<div class="modal-field"><label>Сводка</label>' +
@@ -8535,13 +9255,13 @@
 
     function openResetModal() {
       openModal('Сбросить прототип?',
-        '<div class="modal-hint" style="margin:0">Все правки адресов, объектов, панелей, аккаунтов и исключений будут потеряны, ' +
+        '<div class="modal-hint" style="margin:0">Все правки адресов, объектов, панелей, жильцов и исключений будут потеряны, ' +
           'а данные вернутся к демо-набору: Москва (ЖК «Отрадное», «Раменки-парк», CityBay), Московская область ' +
           '(Химки, село Ивановское с частным домом) и Лондон (Baker Street). Это действие нельзя отменить.</div>',
         ghostBtn('Отмена') + '<button class="modal-btn modal-btn-danger" id="resetOk">Сбросить</button>');
       document.getElementById('resetOk').addEventListener('click', function() {
         closeModal();
-        try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(LEGACY_STORAGE_KEY); } catch (e) { /* ignore */ }
+        try { [STORAGE_KEY].concat(LEGACY_STORAGE_KEYS).forEach(k => localStorage.removeItem(k)); } catch (e) { /* ignore */ }
         seed();
         reindex();
         saveState();
@@ -8561,11 +9281,14 @@
     // территории → дома, подъезды, этажи и помещения, где стоят панели.
     // Ниже дома оба одинаковы. Списка объектов в дереве нет: объект
     // выбирается переключателем в шапке и открывается своей карточкой.
+    // Третья вкладка, «Жильцы», — не дерево, а список людей выбранного
+    // объекта: у людей и устройств нет места в адресе.
     // force нужен сбросу: он возвращает линзу «Адреса», уже будучи на ней,
     // но дерево при этом обязано перерисоваться на новых данных
     const LENS_SEARCH = {
-      addr: 'Поиск: улица, дом, помещение, код, панель, номер, email, метка…',
-      equip: 'Поиск панелей: название, номер, модель, объект, место…'
+      addr: 'Поиск: улица, дом, помещение, код, панель, номер, метка…',
+      equip: 'Поиск панелей: название, номер, модель, объект, место…',
+      people: 'Поиск жильцов: имя или email…'
     };
 
     function setLens(next, force) {
@@ -8573,13 +9296,21 @@
       lens = next;
       document.querySelectorAll('.tree-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === next));
       searchInput.placeholder = LENS_SEARCH[next];
+      treePanel.classList.toggle('lens-people', next === 'people');
 
       if (next !== 'equip' && selectedView === 'fleet') selectedView = null;
       rebuildTree();
-      // Настройки установки от линзы не зависят и остаются открытыми
-      if (selectedView === 'settings') { updateAddButton(); return; }
+      // Настройки установки и карточки жильца и устройства от линзы не
+      // зависят и остаются открытыми
+      if (selectedView === 'settings' || selectedView === 'person' || selectedView === 'device') { updateAddButton(); return; }
+      // Во вкладке «Жильцы» открытая карточка узла остаётся: помещение и
+      // список его жильцов видны рядом
+      if (next === 'people') {
+        if (selectedId && findNode(selectedId)) select(selectedId); else showEmptyCard();
+        return;
+      }
 
-      // Помещение или аккаунт в линзе оборудования не показываются — вместо
+      // Помещение без панели в линзе оборудования не показывается — вместо
       // пустой правой панели открывается сводка по парку
       const stillThere = selectedId && treeLi(selectedId);
       if (next === 'equip' && !stillThere) { selectedId = null; selectedView = 'fleet'; }
@@ -8628,6 +9359,7 @@
       const cur = selectedId ? findNode(selectedId) : null;
       if (selectedView === 'settings') renderSettings();
       else if (selectedView === 'fleet') showFleet();
+      else if (selectedView === 'person' || selectedView === 'device') renderCard();
       else if (cur && inScope(cur.id)) select(selectedId);
       else if (state.scopeId) select(state.scopeId);
       else {
@@ -8693,6 +9425,7 @@
       }
 
       if (li.dataset.view === 'fleet') { showFleet(); return; }
+      if (li.dataset.person) { showPerson(li.dataset.person); return; }
       if (!li.dataset.id) return;
 
       if (e.target.closest('.checkbox-custom')) {
@@ -8767,11 +9500,6 @@
         this.classList.add('invalid');
         showToast(err);
       };
-      // Имя аккаунта — это его email, ключ учётки в SIPManager
-      if (n.type === 'account') {
-        const err = emailError(this.value, n.id, (parentOf(n.id) || {}).id);
-        if (err) { revert(err); return; }
-      }
       const name = this.value.trim() || 'Без названия';
       if (n.type === 'addr') {
         const err = addrNameError(parentOf(n.id), n.meta.kind, name, n.id);
@@ -8813,9 +9541,24 @@
       refreshTreeMeta();
     });
 
+    // Действия с жильцами: открыть человека или устройство, включить и
+    // отключить устройство, изменить и удалить членство
+    function peopleAction(act, id) {
+      if (act === 'person') openPerson(id);
+      else if (act === 'device') showDevice(id);
+      else if (act === 'device-toggle') toggleDevice(id);
+      else if (act === 'member-delete') deleteMember(id);
+      else if (act === 'member-edit') {
+        const m = state.members.find(x => x.id === id);
+        if (m) openMemberModal(m.premiseId, m.id);
+      }
+    }
+
     cardBreadcrumb.addEventListener('click', function(e) {
       const jump = e.target.closest('[data-set]');
       if (jump) { settingsAction(jump.dataset.set, jump.dataset.id); return; }
+      const who = e.target.closest('[data-people]');
+      if (who) { peopleAction(who.dataset.people, who.dataset.id); return; }
       const link = e.target.closest('[data-goto]');
       if (link) reveal(link.dataset.goto);
     });
@@ -8841,6 +9584,14 @@
       if (setBtn) {
         e.stopPropagation();
         settingsAction(setBtn.dataset.set, setBtn.dataset.id);
+        return;
+      }
+
+      // Строки и кнопки жильцов: кнопка внутри строки ближе, чем сама строка
+      const pplBtn = e.target.closest('[data-people]');
+      if (pplBtn) {
+        e.stopPropagation();
+        peopleAction(pplBtn.dataset.people, pplBtn.dataset.id);
         return;
       }
 
@@ -8899,8 +9650,6 @@
         if (act === 'stop-call') stopCalling(itemAction.dataset.panel, itemAction.dataset.premise);
         else if (act === 'drop-exception') dropException(itemAction.dataset.id);
         else if (act === 'split-house') openSplitModal(itemAction.dataset.id);
-        else if (act === 'toggle-blocked') toggleBlocked(itemAction.dataset.id);
-        else if (act === 'delete-node') deleteNode(itemAction.dataset.id);
         return;
       }
 
@@ -8909,6 +9658,7 @@
     });
 
     cardSections.addEventListener('change', function(e) {
+      if (e.target.dataset.personField === 'name') { setPersonName(peopleUi.personId, e.target.value); return; }
       const field = e.target.closest('[data-meta]');
       if (!field) return;
       setMeta(selectedId, field.dataset.meta, field.value);

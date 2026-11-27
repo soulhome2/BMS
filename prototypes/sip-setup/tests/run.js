@@ -123,6 +123,87 @@ const optionTexts = (sel) => sel ? Array.from(sel.options).map(o => o.textConten
 const peekSipText = (id) => { const el = d.querySelector('#' + id + ' .mono'); return el ? el.textContent : ''; };
 const readonlySip = () => { const el = d.querySelector('#cardSections [data-readonly="sipNumber"]'); return el ? el.textContent : ''; };
 const RP = inside('дом 14, корп. 2');
+// Вкладка «Жильцы»: строки людей, карточки человека и устройства
+const peopleTab = () => click(d.querySelector('.tree-tab[data-tab="people"]'), 'вкладка «Жильцы»');
+const personRows = () => Array.from(d.querySelectorAll('#treeContainer .tree-person'));
+const visiblePeople = () => personRows().filter(li => !li.classList.contains('hidden'));
+const personRow = (name) => personRows().find(li => li.querySelector('.node-text').firstChild.textContent === name) || null;
+const openPerson = (name) => {
+  const li = personRow(name);
+  if (!li) { fail('нет жильца «' + name + '»'); return null; }
+  click(li.querySelector('.node-content'), name);
+  return li;
+};
+const rowIn = (key, text) => Array.from(d.querySelectorAll('[data-list-body="' + key + '"] .list-item')).find(x => x.textContent.includes(text)) || null;
+const callLine = () => { const el = d.getElementById('callLine'); return el ? el.textContent : ''; };
+
+// Снимок v12: аккаунты — листья помещений. Страница с включённым хранением
+// должна свести его к людям, членствам и устройствам и записать по ключу v13
+async function migrationCheck() {
+  const v12 = {
+    cfg: { realm: 'integrator-123.axxoncloud.local' },
+    root: [{ id: 'cn-1', type: 'country', name: 'Россия', meta: { code: 'RU' }, children: [
+      { id: 'ad-2', type: 'addr', name: 'Москва', meta: { kind: 'subject', ref: '', atd: [] }, children: [
+        { id: 'h-3', type: 'house', name: 'дом 1', meta: { num: '1', ref: '', objectId: 'ob-9' }, children: [
+          { id: 'fl-4', type: 'floor', name: 'Этаж 1', meta: { level: 1, title: '' }, children: [
+            { id: 'pm-5', type: 'premise', name: 'Квартира 1', meta: { ptype: 'flat', number: '1', callCode: '1', alsoLevels: '' }, children: [
+              { id: 'a-6', type: 'account', name: 'Owner@Mail.ru', meta: { sipNumber: '10001', password: 'p1', online: true, blocked: false } },
+              { id: 'a-7', type: 'account', name: 'second@mail.ru', meta: { sipNumber: '10002', password: 'p2', online: false, blocked: true } }
+            ] },
+            { id: 'pm-8', type: 'premise', name: 'Квартира 2', meta: { ptype: 'flat', number: '2', callCode: '2', alsoLevels: '' }, children: [
+              { id: 'a-10', type: 'account', name: ' owner@mail.ru ', meta: { sipNumber: '10007', password: 'p3', online: false, blocked: false } }
+            ] }
+          ] }
+        ] }
+      ] }
+    ] }],
+    objects: [{ id: 'ob-9', type: 'object', name: 'Тестовый', meta: { server: 'sip1.axxonnet.test', auto: false, company: '', contract: '' },
+      children: [{ id: 'p-11', type: 'panel', name: 'Дверь', meta: { sipNumber: '9001', password: 'z', vendor: 'Beward', model: '', rtsp: '',
+        unlock: 'http', ip: '', camId: '', door: '', ptype: 'entry', level: 1, zoneId: 'h-3', online: true, blocked: false, checkedAt: null } }] }],
+    bindings: [], customTypes: [], servers: ['sip1.axxonnet.test'], scopeId: null,
+    sipSeq: { panel: 9001, account: 10007 }
+  };
+  const page = html.replace('const PERSIST = false;', 'const PERSIST = true;');
+  if (page === html) { fail('в странице нет «const PERSIST = false;» — миграцию не проверить'); return; }
+  const mErrors = [];
+  const dom2 = new JSDOM(page, {
+    runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/',
+    beforeParse(win) {
+      win.Element.prototype.scrollIntoView = function() {};
+      win.addEventListener('error', e => mErrors.push(e.message));
+      win.localStorage.setItem('sip-setup-v12', JSON.stringify(v12));
+    }
+  });
+  await sleep(300);
+  const w2 = dom2.window;
+  const d2 = w2.document;
+  const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
+  assert(!mErrors.length, 'снимок v12 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
+  assert(!d2.querySelector('#treeContainer .tree-node[data-type="account"]') &&
+    d2.querySelectorAll('#treeContainer .tree-node[data-type="premise"]').length === 2, 'аккаунтов в дереве нет, помещения на месте');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v13') || 'null');
+  assert(!!saved && Array.isArray(saved.people) && !JSON.stringify(saved.root).includes('"account"'),
+    'сведённый снимок записан по ключу sip-setup-v13, без аккаунтов');
+  if (!saved) return;
+  assert(saved.people.length === 2 && saved.people.map(p => p.email).sort().join(',') === 'owner@mail.ru,second@mail.ru',
+    'одинаковый email без учёта регистра и пробелов — один человек: ' + saved.people.map(p => p.email).join(', '));
+  const owner = saved.people.find(p => p.email === 'owner@mail.ru');
+  const roles = saved.members.map(m => m.premiseId + ':' + (m.personId === owner.id ? 'owner@' : 'second@') + m.role + ':' + (m.until || '∞')).sort();
+  assert(roles.join(',') === 'pm-5:owner@owner:∞,pm-5:second@family:∞,pm-8:owner@owner:∞',
+    'первый в помещении — владелец, второй — член семьи, бессрочно: ' + roles.join(', '));
+  const devs = saved.devices.map(x => x.sipNumber + (x.disabled ? '-off' : '') + ':' + x.os).sort();
+  assert(devs.join(',') === '10001:,10002-off:,10007:',
+    'устройство на каждый аккаунт, SIP-номер сохранён, блокировка стала отключением, ОС неизвестна: ' + devs.join(', '));
+  assert(saved.sipSeq.device === 10007 && saved.sipSeq.account === undefined, 'счётчик номеров перешёл на устройства: ' + JSON.stringify(saved.sipSeq));
+  c2(d2.querySelector('.tree-tab[data-tab="people"]'));
+  assert(d2.querySelectorAll('#treeContainer .tree-person').length === 2, 'во вкладке «Жильцы» два человека');
+  const ownerRow = Array.from(d2.querySelectorAll('#treeContainer .tree-person')).find(li => li.textContent.includes('owner@mail.ru'));
+  assert(!!ownerRow && ownerRow.textContent.includes('2 помещения') && ownerRow.textContent.includes('2 устройства'),
+    'у owner@mail.ru два помещения и два устройства: ' + (ownerRow ? ownerRow.textContent : '—'));
+  c2(ownerRow && ownerRow.querySelector('.node-content'));
+  assert(d2.getElementById('cardSections').textContent.includes('ОС неизвестна'), 'в карточке сказано, что ОС неизвестна');
+  w2.close();
+}
 
 (async function main() {
   const t0 = Date.now();
@@ -130,16 +211,20 @@ const RP = inside('дом 14, корп. 2');
   const scopeSelect = d.getElementById('scopeSelect');
 
   console.log('— стартовое состояние —');
-  assert(nodes() === 2001, 'адресное дерево отрисовано: ' + nodes() + ' узлов (1980 узлов + 21 полка панелей)');
+  assert(nodes() === 1196, 'адресное дерево отрисовано: ' + nodes() + ' узлов (1175 узлов + 21 полка панелей)');
   assert(byType('country') === 2 && byType('addr') === 19, 'две страны и 19 элементов адреса: ' + byType('country') + '/' + byType('addr'));
   assert(byType('object') === 0, 'объекты обслуживания в адресное дерево не входят');
-  assert(count('.tree-tab') === 2, 'вкладок две — «Адреса» и «Оборудование»: список объектов — переключатель в шапке');
+  const tabs = Array.from(d.querySelectorAll('.tree-tab')).map(b => b.textContent.trim().split(/\s+/).pop());
+  assert(tabs.join(',') === 'Адреса,Оборудование,Жильцы' && Array.from(d.querySelectorAll('.tree-tab')).every(b => b.tagName === 'BUTTON'),
+    'вкладок три — «Адреса», «Оборудование» и «Жильцы»: ' + tabs.join(', '));
   assert(byType('house') === 9 && byType('entrance') === 16, 'девять домов и 16 подъездов');
-  assert(byType('premise') === 814 && byType('account') === 805, 'помещений 814, аккаунтов 805: ' + byType('premise') + '/' + byType('account'));
+  assert(byType('premise') === 814 && byType('account') === 0, 'помещений 814, дерево кончается помещением — листа «аккаунт» нет: ' +
+    byType('premise') + '/' + byType('account'));
   assert(byType('panel') === 21, 'в адресах 21 панель — панели территории живут на объектах: ' + byType('panel'));
   assert(cardType() === 'Страна · профиль RU' && cardTitle() === 'Россия', 'сверху дерева страна — адресный корень: ' + cardType());
-  assert(status().includes('7 объектов') && status().includes('814 помещений') && status().includes('26 панелей'),
-    'статус-бар считает объекты, помещения и все панели: ' + status());
+  assert(status().includes('7 объектов') && status().includes('814 помещений') && status().includes('26 панелей') &&
+    status().includes('804 жильца') && status().includes('805 устройств') && !/аккаунт/i.test(status()),
+    'статус-бар считает объекты, помещения, жильцов, устройства и панели: ' + status());
 
   console.log('— шапка и служебное меню —');
   const topBar = d.querySelector('.top-bar');
@@ -175,13 +260,134 @@ const RP = inside('дом 14, корп. 2');
   console.log('— демо-данные: SIP-номера без дублей —');
   service('service-export');
   const demoLines = d.querySelectorAll('#modalBody textarea')[1].value.split('\n').filter(Boolean);
-  const demoNums = demoLines.map(l => l.split('@')[0]);
-  const demoDupes = demoNums.filter((v, i) => demoNums.indexOf(v) !== i);
-  assert(demoNums.length === 26 + 805 && demoDupes.length === 0,
-    'в демо ' + demoNums.length + ' SIP-номеров, дублей ' + demoDupes.length + (demoDupes.length ? ': ' + demoDupes.slice(0, 5).join(', ') : ''));
-  assert(!demoNums.includes('7101') && !demoNums.includes('4401') && !demoNums.includes('4402'),
+  // Строка сводки: «номер@realm  вид «имя»  …  [сервер]». Устройство человека с
+  // помещениями на двух серверах выгружается на оба — это одна учётка, не дубль
+  const owners = new Map();
+  demoLines.forEach(l => {
+    const num = l.split('@')[0];
+    const who = l.split('  ')[1];
+    if (!owners.has(num)) owners.set(num, new Set());
+    owners.get(num).add(who);
+  });
+  const demoDupes = Array.from(owners.entries()).filter(e => e[1].size > 1).map(e => e[0]);
+  assert(owners.size === 26 + 805 && demoDupes.length === 0,
+    'в демо ' + owners.size + ' SIP-номеров (26 панелей и 805 устройств), чужих дублей ' + demoDupes.length +
+    (demoDupes.length ? ': ' + demoDupes.slice(0, 5).join(', ') : ''));
+  assert(!owners.has('7101') && !owners.has('4401') && !owners.has('4402'),
     'прежние дубли 7101 и 4401/4402 ушли: номера выданы из диапазонов');
+  const devLines = demoLines.filter(l => l.includes(' устройство «'));
+  assert(devLines.length && devLines.every(l => { const v = Number(l.split('@')[0]); return v >= 10001 && v <= 89999; }) &&
+    !demoLines.some(l => /аккаунт/i.test(l)), 'учётки жильцов — устройства из диапазона 10001–89999, аккаунтов нет');
+  const iphone = devLines.filter(l => l.includes('«iPhone 15»') && l.includes('Иванов Сергей'));
+  assert(iphone.length === 2 && iphone.some(l => l.includes('[sip1.axxonnet.test]')) && iphone.some(l => l.includes('[sip2.axxonnet.test]')),
+    'телефон Иванова — на обоих серверах его помещений: ' + iphone.length);
   cancelModal();
+
+  console.log('— вкладка «Жильцы»: люди объекта, поиск, пометки —');
+  peopleTab();
+  assert(d.querySelector('.tree-tab.active').dataset.tab === 'people' && byType('premise') === 0 && personRows().length === 804,
+    'вкладка «Жильцы» — список людей вместо дерева: ' + personRows().length);
+  assert(d.getElementById('treePanel').classList.contains('lens-people') &&
+    w.getComputedStyle(d.querySelector('.tree-toolbar')).display === 'none', 'панели выделения во вкладке нет — людей пачкой не удаляют');
+  assert(status().includes('804 жильца') && status().includes('805 устройств') && status().includes('1 отключено') &&
+    status().includes('1 без устройств'), 'строка состояния вкладки — жильцы и устройства: ' + status());
+  const ivRow = personRow('Иванов Сергей');
+  assert(!!ivRow && ivRow.textContent.includes('ivanov@mail.ru') && ivRow.textContent.includes('4 помещения') &&
+    ivRow.textContent.includes('2 устройства'), 'у человека — email, число помещений и устройств: ' + (ivRow ? ivRow.textContent : '—'));
+  assert(personRow('Смирнов Олег').textContent.includes('все сроки истекли'), 'гость с истёкшим сроком помечен');
+  assert(personRow('Новикова Елена').textContent.includes('приглашён') && personRow('Новикова Елена').textContent.includes('0 устройств'),
+    'приглашённая без устройств помечена');
+  assert(!personRow('Иванов Сергей').querySelector('.node-chip'), 'у действующего жильца пометок нет');
+  type(search, 'иванов');
+  assert(visiblePeople().length === 1 && visiblePeople()[0] === personRow('Иванов Сергей'), 'поиск по имени: ' + visiblePeople().length);
+  type(search, 'PETROVA');
+  assert(visiblePeople().length === 2, 'поиск по email без учёта регистра — обе Петровы: ' + visiblePeople().length);
+  click(d.getElementById('searchClear'), 'searchClear');
+  assert(search.placeholder.includes('имя или email'), 'подсказка поиска — по имени и email');
+
+  console.log('— вкладка «Жильцы» учитывает объект —');
+  const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
+  scopeTo('Отрадное');
+  assert(d.querySelector('.tree-tab.active').dataset.tab === 'people' && personRows().length === 247,
+    'в «Отрадном» 247 жильцов: ' + personRows().length);
+  assert(!!personRow('Иванов Сергей') && !!personRow('Козлов Дмитрий') && !personRow('Сидоров Пётр'),
+    'Иванов и арендатор Козлов здесь, Сидоров из «Раменки-парк» — нет');
+  assert(status().includes('Отрадное') && status().includes('247 жильцов'), 'строка состояния — по объекту: ' + status());
+  scopeTo('Раменки-парк');
+  assert(!!personRow('Сидоров Пётр') && !personRow('Иванов Сергей') && personRows().length === 33,
+    'в «Раменки-парк» Сидоров, Иванова нет: ' + personRows().length);
+  scopeTo('CityBay (Сити Бэй)');
+  assert(!!personRow('Иванов Сергей'), 'Иванов виден и в CityBay — одна запись в двух объектах');
+  change(scopeSelect, '');
+  assert(personRows().length === 804, 'все объекты — все жильцы');
+
+  console.log('— карточка человека: членства и устройства —');
+  openPerson('Сидоров Пётр');
+  assert(cardType() === 'Жилец' && cardTitle() === 'Сидоров Пётр' && d.getElementById('cardSub').textContent === 'sidorov@mail.ru',
+    'карточка жильца: имя и email');
+  assert(personRow('Сидоров Пётр').classList.contains('active'), 'строка человека подсвечена');
+  assert(d.getElementById('personEmail').textContent === 'sidorov@mail.ru' && !d.querySelector('#cardSections input[data-meta]'),
+    'email только для чтения — это вход в приложение');
+  assert(listNames('pmembers').sort().join(',') === 'Квартира 5,Кладовая 5,Машиноместо 118',
+    'один человек — квартира, машиноместо и кладовая: ' + listNames('pmembers').join(', '));
+  assert(statValue('Помещений') === '3' && statValue('Действуют') === '3' && statValue('Устройств') === '2' && statValue('Включено') === '1',
+    'счётчики: 3 помещения, 2 устройства, включено одно');
+  const lost = rowIn('pdevices', 'iPhone 13');
+  assert(!!lost && lost.textContent.includes('отключено') && lost.textContent.includes('iOS') && /SIP 1\d{4}/.test(lost.textContent) &&
+    lost.textContent.includes('push с') && lost.textContent.includes('был на связи 02.11.2026 в 19:40'),
+    'отключённый телефон: ОС, SIP, push, последний контакт: ' + (lost ? lost.textContent : '—'));
+  assert(!/онлайн|офлайн/i.test(sections()), 'у устройств «был на связи», а не онлайн/офлайн');
+  assert(!d.querySelector('#cardSections [data-action="add-device"]') && sections().includes('администратор его не добавляет'),
+    'устройство администратор не добавляет — оно появляется само');
+  const nameInput = d.getElementById('personName');
+  assert(!!nameInput && !!d.querySelector('label[for="personName"]'), 'у поля имени есть label');
+  change(nameInput, 'Сидоров Пётр Ильич');
+  assert(cardTitle() === 'Сидоров Пётр Ильич' && !!personRow('Сидоров Пётр Ильич'), 'имя правится, список обновился');
+  change(d.getElementById('personName'), 'Сидоров Пётр');
+  click(rowIn('pmembers', 'Машиноместо 118'), 'машиноместо');
+  assert(d.querySelector('.tree-tab.active').dataset.tab === 'addr' && cardType() === 'Помещение' && cardTitle() === 'Машиноместо 118' &&
+    !!d.querySelector('#treeContainer .tree-node.active[data-type="premise"]'), 'помещение из карточки человека открывается в дереве');
+  assert(rowIn('members', 'Сидоров Пётр') && callLine().includes('Вызов уйдёт на 1 устройство 1 человека'),
+    'на машиноместо звонят только на включённый телефон: ' + callLine());
+
+  console.log('— отключение и включение устройства —');
+  click(rowIn('members', 'Сидоров Пётр'), 'к человеку');
+  assert(d.querySelector('.tree-tab.active').dataset.tab === 'people' && cardTitle() === 'Сидоров Пётр', 'ссылка на человека открывает его карточку');
+  const lostBtn = rowIn('pdevices', 'iPhone 13').querySelector('[data-people="device-toggle"]');
+  assert(lostBtn.tagName === 'BUTTON' && lostBtn.textContent.includes('Включить'), 'у отключённого — кнопка «Включить»');
+  click(lostBtn, 'включить');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Включить устройство?' &&
+    d.getElementById('confirmText').textContent.includes('снова будет получать звонки и push'), 'включение спрашивает подтверждение');
+  confirmOk();
+  assert(!rowIn('pdevices', 'iPhone 13').textContent.includes('отключено') && statValue('Включено') === '2' &&
+    lastToast().textContent.includes('включено'), 'устройство включено');
+  click(rowIn('pdevices', 'iPhone 13').querySelector('[data-people="device-toggle"]'), 'отключить');
+  const offText = d.getElementById('confirmText').textContent;
+  assert(d.getElementById('modalTitle').textContent === 'Отключить устройство?' && offText.includes('перестанет получать звонки и push') &&
+    offText.includes('SIP-учётка') && offText.includes('Остальные устройства человека продолжат работать'),
+    'отключение объясняет последствия: ' + offText);
+  cancelModal();
+  assert(statValue('Включено') === '2', 'отмена — устройство работает');
+  click(rowIn('pdevices', 'iPhone 13').querySelector('[data-people="device-toggle"]'), 'отключить');
+  confirmOk();
+  assert(rowIn('pdevices', 'iPhone 13').textContent.includes('отключено') && statValue('Включено') === '1' &&
+    !rowIn('pdevices', 'iPhone 16').textContent.includes('отключено'), 'потерянный отключён, второй телефон работает');
+
+  console.log('— общий планшет —');
+  openPerson('Петрова Анна');
+  const ipad = rowIn('pdevices', 'iPad');
+  assert(!!ipad && ipad.textContent.includes('общее: ещё Петрова Галина'), 'в карточке человека видно, что планшет общий');
+  click(ipad, 'планшет');
+  assert(cardType() === 'Планшет жильца' && statValue('Записей на устройстве') === '2' &&
+    listNames('dpeople').join(',') === 'Петрова Анна,Петрова Галина', 'в карточке устройства — чьи записи открыты: ' + listNames('dpeople').join(', '));
+  assert(sections().includes('Общее устройство') && readonlySip().startsWith('1') && !meta('sipNumber'),
+    'SIP-номер устройства только для чтения, сказано, что устройство общее');
+  click(Array.from(d.querySelectorAll('#cardBreadcrumb [data-people="person"]')).find(a => a.textContent === 'Петрова Галина'), 'к Галине');
+  assert(cardTitle() === 'Петрова Галина' && listItems('pdevices') === 1, 'по ссылке — карточка второй хозяйки планшета');
+  click(rowIn('pmembers', 'Квартира 112'), 'кв. 112');
+  assert(listItems('members') === 2 && callLine().includes('Вызов уйдёт на 2 устройства 2 человек'),
+    'в кв. 112 две Петровы: телефон Анны и общий планшет — планшет считается один раз: ' + callLine());
+  openByName('country', 'Россия');
 
   console.log('— профиль страны: данные, а не код —');
   assert(sections().includes('Профиль страны · RU'), 'в карточке страны показан профиль');
@@ -370,54 +576,117 @@ const RP = inside('дом 14, корп. 2');
   click(undoToast(), 'undo');
   assert(statValue('Вызывают панелей') === '2', 'отмена убрала добавление');
 
-  console.log('— аккаунты: вызов на всех, номер от сервера, пароль не показывается —');
-  assert(listItems('acc') === 2, 'в кв. 111 два аккаунта');
-  assert(!d.querySelector('[data-list-body="acc"] [data-act="reveal-pwd"]') && !d.querySelector('[data-list-body="acc"] .pwd') &&
-    !d.querySelector('[data-list-body="acc"]').textContent.includes('пароль'), 'пароля аккаунта в списке нет вовсе');
-  assert(!d.querySelector('[data-list-body="acc"] .pill.pri'), 'метки приоритета «п1/п2» в списке нет');
-  assert(sections().includes('одновременно на все аккаунты помещения'), 'подсказка: вызов уходит на все аккаунты сразу');
-  assert(!/приоритет|Дозвон|последовательн/i.test(sections()), 'ни блока «Дозвон», ни слов о приоритете и обходе');
-  click(action('add-account'), 'add-account');
-  assert(!d.getElementById('aSip') && !d.getElementById('aPri'), 'в окне нет полей SIP-номера и приоритета');
-  assert(modalText().includes('Номер выдаст сервер') && modalText().includes('10001–89999'),
-    'вместо поля — текст «номер выдаст сервер» с диапазоном аккаунтов: ' + modalText());
-  assert(!/номер квартиры|номер помещения/i.test(modalText()), 'подсказки «номер = номер квартиры» нет');
-  const nextAcc = peekSipText('aSipNote');
-  d.getElementById('aEmail').value = 'ivanov@mail.ru';
-  click(d.getElementById('aOk'), 'дубль email');
-  assert(d.getElementById('aErr').textContent.toLowerCase().includes('в этом помещении'), 'email уникален внутри помещения: ' + d.getElementById('aErr').textContent);
-  d.getElementById('aEmail').value = 'petrova@mail.ru';
-  click(d.getElementById('aOk'), 'aOk');
-  assert(cardType() === 'SIP-аккаунт' && byType('account') === 806, 'аккаунт создан: ' + byType('account'));
-  assert(readonlySip() === nextAcc && Number(nextAcc) >= 10001 && lastToast().textContent.includes(nextAcc),
-    'номер назначен автоматически — тот, что обещало окно: ' + readonlySip());
-  assert(!meta('sipNumber') && !meta('password') && !meta('priority'), 'в карточке аккаунта номер только для чтения, пароля и приоритета нет');
-  assert(sections().includes('пароль получает приложение') && !action('regen-password'), 'пароль получает приложение, перевыпуска у аккаунта нет');
-  const realmLabels = Array.from(d.querySelectorAll('#cardSections .form-field > label')).map(l => l.textContent);
-  assert(realmLabels.filter(l => l === 'SIP URI').length === 1 && !realmLabels.some(l => l.startsWith('Realm')),
-    'одна строка «SIP URI», отдельного поля Realm нет: ' + realmLabels.join(', '));
-  assert(statValue('Помещений у жильца') === '3', 'у Петровой три помещения: ' + statValue('Помещений у жильца'));
-  click(d.querySelector('.readout-btn[data-action="check-status"]'), 'check-status');
-  assert(d.querySelector('.readout-btn[data-action="check-status"]').parentNode.querySelector('.readout-sub').textContent.includes('опрошено'),
-    'опрос статуса отмечает время');
-  click(d.querySelector('.form-toggle[data-action="toggle-blocked"]'), 'block');
-  assert(modalVisible() && d.getElementById('confirmText').textContent.includes('перестанут приходить'),
-    'блокировка спрашивает подтверждение: ' + modalText());
+  console.log('— члены помещения и строка вызова —');
+  assert(cardTitle() === 'Квартира 111' && listItems('members') === 3, 'в кв. 111 трое членов: ' + listItems('members'));
+  assert(!kidNames(d.querySelector('#treeContainer .tree-node.active'), 'account').length &&
+    !d.querySelector('#treeContainer .tree-node.active > ul'), 'под помещением в дереве ничего не висит');
+  assert(rowIn('members', 'Иванов Сергей').textContent.includes('Владелец') && rowIn('members', 'Иванов Сергей').textContent.includes('действует'),
+    'владелец, бессрочно, действует');
+  assert(rowIn('members', 'Смирнов Олег').textContent.includes('Гость') && rowIn('members', 'Смирнов Олег').textContent.includes('истекло'),
+    'гость с истёкшим сроком');
+  assert(rowIn('members', 'Новикова Елена').textContent.includes('приглашён, ещё не вошёл в приложение'),
+    'приглашённая без устройств помечена');
+  assert(callLine().includes('Вызов уйдёт на 2 устройства 1 человека'),
+    'вызов — на два телефона Иванова: у гостя срок истёк, у приглашённой устройств нет: ' + callLine());
+  assert(callLine().includes('одновременно на все') && callLine().includes('Новикова Елена'),
+    'вызов сразу на все, и видно, кому он не придёт');
+  assert(statValue('Членов') === '2' && statValue('Устройств на вызов') === '2', 'счётчики членов и устройств на вызов');
+  assert(!/приоритет|Дозвон|последовательн|аккаунт/i.test(sections()), 'ни приоритета, ни обхода, ни слова «аккаунт»');
+  menu(d.querySelector('#treeContainer .tree-node.active'), 'add-member');
+  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Пригласить в «Квартира 111»', 'в меню помещения — «Пригласить жильца»');
   cancelModal();
-  assert(!stats().includes('Заблокирован'), 'отмена — аккаунт не заблокирован');
-  click(d.querySelector('.form-toggle[data-action="toggle-blocked"]'), 'block');
-  confirmOk();
-  assert(stats().includes('Заблокирован') && sections().includes('Заблокирован — вызовы на этот аккаунт не приходят'),
-    'аккаунт заблокирован, сказано доменно — проверим выгрузку');
-  assert(!/subscriber/i.test(sections() + lastToast().textContent), 'слова subscriber в карточке и тосте нет');
+  click(d.querySelector('#treeContainer .tree-node.active .btn-more'), 'меню помещения');
+  assert(!d.querySelector('.node-dropdown.open [data-action="add-account"]') && !/аккаунт/i.test(d.querySelector('.node-dropdown.open').textContent),
+    'пункта «Добавить SIP-аккаунт» в меню нет');
+  click(d.body, 'закрыть меню');
 
-  console.log('— собственник нескольких помещений —');
-  click(Array.from(d.querySelectorAll('#treeContainer .tree-node[data-type="account"] .node-text'))
-    .find(el => el.textContent === 'ivanov@mail.ru'), 'аккаунт Иванова');
-  assert(listItems('owner') === 3, 'у Иванова ещё три помещения — другой дом, объект и субъект: ' + listItems('owner'));
-  const ownerSubs = Array.from(d.querySelectorAll('[data-list-body="owner"] .list-item .sub')).map(x => x.textContent);
-  assert(ownerSubs.some(s => s.includes('дом 7Б')) && ownerSubs.some(s => s.includes('улица Молодёжная')),
-    'в списке видно, где они: ' + ownerSubs.join(' | '));
+  console.log('— приглашение: email уникален, повтор запрещён —');
+  const invite = d.getElementById('inviteBtn');
+  assert(!!invite && invite.tagName === 'BUTTON' && invite.textContent.includes('Пригласить'), 'кнопка «Пригласить» — настоящая кнопка');
+  click(invite, 'Пригласить');
+  ['iEmail', 'iName', 'iRole', 'iFrom', 'iUntil'].forEach(id => {
+    if (!d.querySelector('#modalBody label[for="' + id + '"]')) fail('у поля ' + id + ' нет label');
+  });
+  assert(!!d.getElementById('iEmail') && d.getElementById('iFrom').type === 'date' && d.getElementById('iUntil').type === 'date' &&
+    optionTexts(d.getElementById('iRole')).join(',') === 'Владелец,Член семьи,Арендатор,Гость',
+    'окно: email, имя, роль (владелец, член семьи, арендатор, гость) и срок; у полей есть label');
+  assert(!d.getElementById('aSip') && !/SIP-номер/.test(modalText()), 'SIP-номера в окне нет — устройство появится само');
+  const iEmail = d.getElementById('iEmail');
+  type(iEmail, 'не-email');
+  click(d.getElementById('iOk'), 'плохой email');
+  assert(d.getElementById('iErr').textContent.includes('корректный email'), 'нужен корректный email');
+  type(iEmail, '  IVANOV@Mail.RU ');
+  assert(d.getElementById('iKnown').textContent.includes('уже член этого помещения'), 'окно сразу говорит, что Иванов уже здесь');
+  click(d.getElementById('iOk'), 'повтор');
+  assert(modalVisible() && d.getElementById('iErr').textContent.includes('уже член помещения') &&
+    d.getElementById('iErr').textContent.includes('не заводится'), 'повторное членство того же человека запрещено: ' + d.getElementById('iErr').textContent);
+  type(iEmail, ' Petrova@MAIL.ru');
+  assert(d.getElementById('iKnown').textContent.includes('Этот человек уже есть') && d.getElementById('iKnown').textContent.includes('добавим ему помещение'),
+    'email без учёта регистра и пробелов узнан: ' + d.getElementById('iKnown').textContent);
+  assert(d.getElementById('iName').disabled && d.getElementById('iName').value === 'Петрова Анна', 'имя берётся у существующего человека');
+  change(d.getElementById('iRole'), 'guest');
+  d.getElementById('iFrom').value = '2026-12-10';
+  d.getElementById('iUntil').value = '2026-12-01';
+  click(d.getElementById('iOk'), 'срок наоборот');
+  assert(d.getElementById('iErr').textContent.includes('раньше даты начала'), 'дата окончания не раньше начала');
+  d.getElementById('iFrom').value = '';
+  d.getElementById('iUntil').value = '2026-01-31';
+  click(d.getElementById('iOk'), 'истёкший срок');
+  assert(d.getElementById('iErr').textContent.includes('Срок уже истёк'), 'новое членство с истёкшим сроком не заводится');
+  d.getElementById('iUntil').value = '2026-12-31';
+  click(d.getElementById('iOk'), 'пригласить Петрову');
+  assert(!modalVisible() && lastToast().textContent.includes('Этот человек уже есть') && lastToast().textContent.includes('добавили ему помещение'),
+    'существующему человеку добавлено членство: ' + lastToast().textContent);
+  assert(listItems('members') === 4 && rowIn('members', 'Петрова Анна').textContent.includes('Гость') &&
+    rowIn('members', 'Петрова Анна').textContent.includes('действует до 31.12.2026'), 'Петрова — гость до 31.12.2026');
+  assert(status().includes('804 жильца'), 'новой записи человека нет: ' + status());
+  assert(callLine().includes('Вызов уйдёт на 4 устройства 2 человек'), 'плюс её телефон и общий планшет: ' + callLine());
+  click(d.getElementById('inviteBtn'), 'Пригласить Галину');
+  type(d.getElementById('iEmail'), 'petrova.g@mail.ru');
+  click(d.getElementById('iOk'), 'пригласить Галину');
+  assert(callLine().includes('Вызов уйдёт на 4 устройства 3 человек'),
+    'Галина добавила человека, но не устройство: общий планшет считается один раз: ' + callLine());
+  click(d.getElementById('inviteBtn'), 'Пригласить нового');
+  type(d.getElementById('iEmail'), 'New.Tenant@mail.ru');
+  assert(!d.getElementById('iKnown').textContent && !d.getElementById('iName').disabled, 'новый email — новый человек');
+  d.getElementById('iName').value = 'Новый Жилец';
+  change(d.getElementById('iRole'), 'tenant');
+  click(d.getElementById('iOk'), 'пригласить нового');
+  assert(lastToast().textContent.includes('Приглашение отправлено на new.tenant@mail.ru') && status().includes('805 жильцов'),
+    'новый человек заведён, email сведён к нижнему регистру: ' + lastToast().textContent);
+  assert(rowIn('members', 'Новый Жилец').textContent.includes('приглашён, ещё не вошёл в приложение') &&
+    rowIn('members', 'Новый Жилец').textContent.includes('Арендатор'), 'новый — арендатор, приглашён, ещё не вошёл');
+  assert(callLine().includes('на 4 устройства 3 человек'), 'без устройств вызов ему не уходит');
+
+  console.log('— правка и удаление членства —');
+  click(rowIn('members', 'Смирнов Олег').querySelector('[data-people="member-edit"]'), 'изменить Смирнова');
+  assert(modalVisible() && d.getElementById('iRole').value === 'guest' && d.getElementById('iUntil').value === '2026-11-20' &&
+    !d.getElementById('iEmail'), 'окно правки: роль и срок, email не меняется');
+  d.getElementById('iUntil').value = '2026-12-31';
+  click(d.getElementById('iOk'), 'продлить');
+  assert(rowIn('members', 'Смирнов Олег').textContent.includes('действует до 31.12.2026') &&
+    callLine().includes('Вызов уйдёт на 5 устройств 4 человек'), 'продлённый гость снова получает вызов: ' + callLine());
+  click(rowIn('members', 'Новый Жилец').querySelector('[data-people="member-delete"]'), 'удалить нового');
+  assert(modalVisible() && d.getElementById('confirmText').textContent.includes('Других помещений у него нет'),
+    'удаление членства спрашивает подтверждение: ' + d.getElementById('confirmText').textContent);
+  cancelModal();
+  assert(listItems('members') === 6, 'отмена — членство на месте');
+  click(rowIn('members', 'Новый Жилец').querySelector('[data-people="member-delete"]'), 'удалить нового');
+  confirmOk();
+  assert(listItems('members') === 5 && lastToast().textContent.includes('Членство удалено'), 'членство удалено');
+  click(rowIn('members', 'Петрова Анна'), 'к Петровой');
+  assert(cardTitle() === 'Петрова Анна' && listItems('pmembers') === 3 && statValue('Помещений') === '3',
+    'одна запись — три помещения в двух домах: ' + listNames('pmembers').join(', '));
+
+  console.log('— один человек в нескольких домах и объектах —');
+  openPerson('Иванов Сергей');
+  const ivSubs = Array.from(d.querySelectorAll('[data-list-body="pmembers"] .list-item .sub')).map(x => x.textContent);
+  assert(listItems('pmembers') === 4 && ivSubs.some(x => x.includes('дом 7Б')) && ivSubs.some(x => x.includes('CityBay')) &&
+    ivSubs.some(x => x.includes('улица Молодёжная')), 'у Иванова четыре помещения в трёх объектах: ' + ivSubs.join(' | '));
+  assert(listItems('pdevices') === 2 && !!rowIn('pdevices', 'iPhone 15') && !!rowIn('pdevices', 'Samsung Galaxy S23'),
+    'и два телефона — iOS и Android');
+  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
+  assert(cardTitle() === 'Иванов Сергей', 'смена вкладки карточку жильца не закрывает');
 
   console.log('— частный дом: объект вместе с домом, этаж свёрнут —');
   assert(kidNames(liByName('house', 'дом 12'), 'premise').length === 1 && !kidNames(liByName('house', 'дом 12'), 'floor').length,
@@ -493,13 +762,13 @@ const RP = inside('дом 14, корп. 2');
   click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
   assert(byType('country') === 1 && byType('addr') === 3 && byType('house') === 2,
     'адресное дерево — только пути к домам объекта: ' + byType('addr'));
-  assert(byType('premise') === 245 && byType('account') === 248,
-    'помещения и аккаунты своего объекта, с аккаунтом, заведённым выше: ' + byType('account'));
-  assert(status().includes('Отрадное') && status().includes('sip1.axxonnet.test') && !status().includes('подписка'),
-    'статус-бар назван по объекту, рядом его сервер: ' + status());
+  assert(byType('premise') === 245 && byType('account') === 0, 'помещения своего объекта, листов «аккаунт» нет: ' + byType('premise'));
+  assert(status().includes('Отрадное') && status().includes('sip1.axxonnet.test') && !status().includes('подписка') &&
+    status().includes('247 жильцов') && status().includes('247 устройств'),
+    'статус-бар назван по объекту, рядом его сервер, жильцы и устройства объекта: ' + status());
   service('service-export');
   const scopedCmds = d.getElementById('provCommands').value.split('subscriber/create').length - 1;
-  assert(scopedCmds === 257, 'выгружены только subscriber\'ы объекта, с панелью въезда: ' + scopedCmds);
+  assert(scopedCmds === 257, 'выгружены только учётки объекта: 10 панелей и 247 устройств его жильцов: ' + scopedCmds);
   cancelModal();
   change(scopeSelect, '');
   assert(byType('premise') === 815, 'возврат ко всем объектам: ' + byType('premise'));
@@ -605,7 +874,8 @@ const RP = inside('дом 14, корп. 2');
   assert(pending() === 0 && byType('premise') === 815, 'отмена оставила всё как было');
 
   console.log('— выгрузка SIP-учёток (демо) по серверам —');
-  const subs = byType('panel') + d.querySelectorAll('#treeContainer .tree-node[data-type="account"]').length + 5;
+  const panelSubs = byType('panel') + 5;
+  const deviceSubs = Number((/(\d+) устройств/.exec(status()) || [])[1]);
   service('service-export');
   assert(d.getElementById('modalTitle').textContent === 'Выгрузка SIP-учёток (демо)' &&
     modalText().includes('демо-выгрузка') && modalText().includes('sipmanager'),
@@ -613,22 +883,36 @@ const RP = inside('дом 14, корп. 2');
   const text = d.getElementById('provCommands').value;
   const creates = text.split('/api/subscriber/create').length - 1;
   const deletes = text.split('/api/subscriber/delete').length - 1;
-  assert(creates + deletes === subs, 'команд по числу SIP-учёток (с панелями территории): ' + (creates + deletes) + ' из ' + subs);
-  assert(deletes === 1, 'заблокированная учётка выгружается на удаление');
+  const summary = d.querySelectorAll('#modalBody textarea')[1].value.split('\n').filter(Boolean);
+  assert(creates + deletes === summary.length, 'команд по числу строк сводки: ' + (creates + deletes));
+  const panelLines = summary.filter(l => l.includes(' панель «'));
+  const deviceLines = summary.filter(l => l.includes(' устройство «'));
+  const deviceNums = new Set(deviceLines.map(l => l.split('@')[0]));
+  assert(panelLines.length === panelSubs && deviceNums.size === deviceSubs && panelLines.length + deviceLines.length === summary.length,
+    'учётки — панели (с панелями территории) и устройства жильцов, без аккаунтов: ' + panelLines.length + ' панелей, ' +
+    deviceNums.size + ' устройств из ' + deviceSubs);
+  const offLines = summary.filter(l => l.endsWith('→ отключено'));
+  assert(deletes === 1 && offLines.length === 1 && offLines[0].includes('«iPhone 13»') && offLines[0].includes('Сидоров Пётр'),
+    'отключённое устройство помечено и выгружается на удаление: ' + offLines.join(' | '));
   assert(text.includes('# ===== Сервер sip2.axxonnet.test') && text.includes('http://sip-uk-1.axxoncloud.com:8080') &&
     !text.includes('sip-test'), 'команды сгруппированы по серверам объектов, sip-test нет');
   assert(modalText().includes('серверов: 3'), 'в сводке три сервера');
   const pwds = (text.match(/"password":"[^"]*"/g) || []);
   assert(pwds.length === creates && pwds.every(p => p === '"password":"••••••••"'), 'пароли в выгрузке замаскированы: ' + pwds.length);
   assert(!/priority|приоритет|по док/i.test(text), 'ни priority, ни отсылок к документам в выгрузке');
-  const summary = d.querySelectorAll('#modalBody textarea')[1].value.split('\n').filter(Boolean);
-  const nums = summary.map(l => l.split('@')[0]);
-  const dupes = nums.filter((v, i) => nums.indexOf(v) !== i);
-  assert(nums.length === subs && dupes.length === 0, 'SIP-номера уникальны во всей установке: ' + nums.length + ' номеров, дублей ' + dupes.length + (dupes.length ? ' (' + dupes.slice(0, 5).join(', ') + ')' : ''));
+  const byNum = new Map();
+  summary.forEach(l => {
+    const num = l.split('@')[0];
+    if (!byNum.has(num)) byNum.set(num, new Set());
+    byNum.get(num).add(l.split('  ')[1]);
+  });
+  const dupes = Array.from(byNum.entries()).filter(e => e[1].size > 1).map(e => e[0]);
+  assert(dupes.length === 0, 'SIP-номер в установке у одной учётки: ' + byNum.size + ' номеров, чужих дублей ' + dupes.length +
+    (dupes.length ? ' (' + dupes.slice(0, 5).join(', ') + ')' : ''));
   const inRange = (l, lo, hi) => { const v = Number(l.split('@')[0]); return v >= lo && v <= hi; };
-  assert(summary.filter(l => l.includes(' панель ')).every(l => inRange(l, 9001, 9999)) &&
-    summary.filter(l => l.includes(' аккаунт ')).every(l => inRange(l, 10001, 89999)),
-    'номера панелей и аккаунтов — из своих диапазонов');
+  assert(panelLines.every(l => inRange(l, 9001, 9999)) && deviceLines.every(l => inRange(l, 10001, 89999)),
+    'номера панелей и устройств — из своих диапазонов');
+  assert(text.includes('# Учётки жильцов — по устройствам'), 'в шапке выгрузки сказано, что учётки жильцов — по устройствам');
   cancelModal();
 
   console.log('— объект без тарифа и подписки —');
@@ -884,9 +1168,12 @@ const RP = inside('дом 14, корп. 2');
   console.log('— сброс —');
   service('service-reset');
   click(d.getElementById('resetOk'), 'resetOk');
-  assert(nodes() === 2001 && byType('premise') === 814, 'после сброса вернулся демо-набор: ' + nodes());
+  assert(nodes() === 1196 && byType('premise') === 814 && status().includes('804 жильца'), 'после сброса вернулся демо-набор: ' + nodes());
   assert(scopeSelect.options.length === 8, 'после сброса семь объектов');
   assert(d.querySelectorAll('.tree-tab.active')[0].dataset.tab === 'addr', 'линза «Адреса»');
+
+  console.log('— миграция снимка v12 → v13 —');
+  await migrationCheck();
 
   console.log('\nвсего за', Date.now() - t0, 'ms');
   if (errors.length) {
