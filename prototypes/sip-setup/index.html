@@ -1642,6 +1642,29 @@
     .settings-sub:first-of-type { margin-top: 4px; }
     .settings-sub .material-symbols-outlined { font-size: 18px; color: var(--one-fg-muted); }
     .settings-actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    /* Карточка панели: длинный итог действия переносится, а не обрезается */
+    .readout-sub.wrap { white-space: normal; overflow: visible; }
+    .form-readout .pill { flex-shrink: 0; }
+    .rtsp-url { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* Превью камеры панели: заглушка-кадр и кнопка снимка */
+    .cam-box { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .cam-preview {
+      width: 320px;
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: var(--one-radius-container);
+      overflow: hidden;
+      border: 1px solid var(--one-editor-border);
+      background: var(--one-editor-readonly);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cam-frame { display: block; width: 100%; height: 100%; }
+    .cam-empty { font-size: 12px; color: var(--one-fg-muted); padding: 12px; text-align: center; }
+    .card-alert.lost { background: var(--one-danger-bg); color: var(--one-danger-text); }
+    .card-alert.lost .material-symbols-outlined { color: var(--one-danger); }
+
     /* Строка «Вызов уйдёт на …» в блоке «Члены» помещения */
     .call-line { margin-top: 10px; }
     .call-line b { color: var(--one-fg); font-weight: 600; }
@@ -2164,9 +2187,18 @@
       border-color: var(--one-border);
     }
 
+    /* Поле с моноширинным текстом остаётся полем: общий .mono (плашка
+       в тексте) не должен менять ему отступы и фон */
     .form-input.mono {
       font-family: var(--one-font-mono);
+      font-size: 13px;
+      padding: 9px 13px;
+      background: var(--one-editor-bg);
+      border-radius: var(--one-radius-container);
+      white-space: normal;
     }
+    .form-input.mono:disabled { background: var(--one-editor-disabled); }
+    .form-readout .mono { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
     .form-toggle {
       display: flex;
@@ -2195,7 +2227,8 @@
     }
 
     /* Показание, а не орган управления: регистрацию нельзя «включить» из UI,
-       её отдаёт Kamailio. Поэтому у поля вид индикатора с кнопкой опроса. */
+       её отдаёт Kamailio. Поэтому у поля вид индикатора с кнопкой действия
+       («Проверить связь», «Записать в панель», «Открыть дверь»). */
     .form-readout {
       display: flex;
       align-items: center;
@@ -3377,11 +3410,6 @@
 
     // В этапе 1 драйверы есть только для Beward и BAS-IP
     const VENDORS = ['Beward', 'BAS-IP'];
-    // Демо-модель и путь RTSP по производителю (на устройствах не проверено)
-    const VENDOR_DEMO = {
-      'Beward': { model: 'Beward DKS-15374', rtsp: (ip) => 'rtsp://' + ip + '/av0_0' },
-      'BAS-IP': { model: 'BAS-IP AV-03BD', rtsp: (ip) => 'rtsp://' + ip + ':8554/ch01' }
-    };
     // Два пути открытия: DTMF-код во время звонка и HTTP-команда облака
     // панели вне звонка
     const UNLOCKS = [
@@ -3391,6 +3419,60 @@
     // Значения прежних версий прототипа: «HTTP/CGI» — это HTTP, остальное
     // («DTMF (#)», «HTTP + DTMF», «MQTT», «по модели») сводится к DTMF
     const unlockValue = (v) => (v === 'http' || v === 'HTTP/CGI') ? 'http' : 'dtmf';
+
+    // Справочник моделей панелей — демо. Свободного текста модели нет: от
+    // модели зависят шаблон RTSP, число реле и способы открытия. Названия,
+    // шаблоны и реле — общее знание о Beward и BAS-IP, на панелях не
+    // проверены (так и сказано в справочнике в «Настройках установки»).
+    // Шаблоны RTSP — те же, что были в прототипе до справочника.
+    // {host} — адрес панели из карточки
+    const PANEL_MODELS = [
+      { id: 'beward-dks15374', vendor: 'Beward', label: 'DKS-15374', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}/av0_0', fw: '3.2.1' },
+      { id: 'beward-dks15122', vendor: 'Beward', label: 'DKS-15122', relays: 1, unlocks: ['dtmf'],
+        rtsp: 'rtsp://{host}/av0_0', fw: '2.9.4' },
+      { id: 'basip-av03bd', vendor: 'BAS-IP', label: 'AV-03BD', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.6.0' },
+      { id: 'basip-aa12fb', vendor: 'BAS-IP', label: 'AA-12FB', relays: 1, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.4.2' }
+    ];
+    const findModel = (id) => PANEL_MODELS.find(x => x.id === id) || null;
+    const modelsOf = (vendor) => PANEL_MODELS.filter(x => x.vendor === vendor);
+    const modelName = (x) => x ? x.vendor + ' ' + x.label : '';
+
+    // Транспорт SIP панели. TLS нет: серверная часть его не поддерживает —
+    // Kamailio слушает UDP и TCP на 5060 (NEW/kamailio,
+    // kamailio/kamailio.cfg:113–114, 3d21855)
+    const TRANSPORTS = [
+      { value: 'udp', label: 'UDP' },
+      { value: 'tcp', label: 'TCP' }
+    ];
+    const SIP_PORT = 5060;
+
+    // Как облако достаёт до веб-API панели. Схема для панелей за NAT ещё не
+    // выбрана (строка Б10 оценки: «агент на объекте, туннель») — поэтому это
+    // выбор с вариантами, а не утверждение, что так сделано
+    const ACCESS_MODES = [
+      { value: 'direct', label: 'Прямой адрес' },
+      { value: 'agent', label: 'Агент на объекте' },
+      { value: 'tunnel', label: 'Туннель' }
+    ];
+    const SCHEMES = [
+      { value: 'http', label: 'HTTP' },
+      { value: 'https', label: 'HTTPS' }
+    ];
+    const SCHEME_PORT = { http: 80, https: 443 };
+    // Адрес панели — IP или имя, без схемы, порта и пути
+    const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
+    // DTMF-код открытия: цифры, * и #
+    const DTMF_RE = /^[0-9*#]{1,8}$/;
+
+    // Сетевые действия с панелью — имитация: короткое ожидание, затем
+    // результат по демо-состоянию панели (meta.demo)
+    const PANEL_CALL_MS = 600;
+    // Ни SIP-регистрации, ни связи облака с панелью дольше этого — плашка
+    // «Панель не на связи»
+    const LOST_AFTER_MIN = 15;
 
     // Серверы Kamailio установки — демо-набор. Сам список живёт в состоянии
     // (state.servers) и правится в «Настройках установки». Сервер — атрибут
@@ -3406,7 +3488,8 @@
     // точку, в конце буквенная зона. Схема, порт и путь сюда не входят
     const SERVER_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
-    // Realm выдаёт сервер интегратору; в интерфейсе он виден только в SIP URI
+    // Realm выдаёт сервер интегратору; в интерфейсе он только для чтения: в SIP URI
+    // и в карточке панели (домен, который облако пишет в панель)
     const DEFAULT_CFG = {
       realm: 'integrator-123.axxoncloud.local'
     };
@@ -3423,6 +3506,16 @@
     // у устройств считаются от этой даты, а не от часов компьютера — иначе
     // демо-данные через неделю показывали бы другое
     const DEMO_TODAY = '2026-11-27';
+    // Часы прототипа: начинаются в 10:00 дня DEMO_TODAY и идут вместе с
+    // настоящими с момента открытия страницы. От них — время проверок,
+    // записи в панель и открытия двери; демо-данные заданы от того же утра
+    const DEMO_CLOCK_START = Date.parse(DEMO_TODAY + 'T10:00:00Z');
+    const PAGE_OPENED_AT = Date.now();
+    const demoNow = () => new Date(DEMO_CLOCK_START + (Date.now() - PAGE_OPENED_AT)).toISOString().slice(0, 16).replace('T', ' ');
+    // Минуты от отметки «ГГГГ-ММ-ДД ЧЧ:ММ» до часов прототипа
+    const minutesSince = (ts) => ts
+      ? (Date.parse(demoNow().replace(' ', 'T') + ':00Z') - Date.parse(ts.replace(' ', 'T') + ':00Z')) / 60000
+      : Infinity;
 
     // Роль в помещении. Гость и временный доступ — то же членство со сроком
     const ROLES = [
@@ -3443,6 +3536,11 @@
     // каждое открытие начиналось с демо-набора, а не с чужих правок,
     // оставшихся в браузере от прошлого показа.
     const PERSIST = false;
+    // v14: карточка панели по разделам — модель из справочника (modelId),
+    // подключение облака к веб-API панели (host, port, scheme, apiLogin,
+    // apiPassword, access), транспорт и DTMF-код, реле, камера и связь с VMS,
+    // состояние записи в панель (written, writeError) и связи (online,
+    // onlineSince, cloud, cloudAt).
     // v13: жильцы вне дерева — люди, членства и устройства (people, members,
     // devices); листа «аккаунт» под помещением больше нет.
     // v12: список серверов SIP — часть состояния (servers), а не константа.
@@ -3452,8 +3550,8 @@
     // normalizeState(): аккаунты становятся людьми, членствами и устройствами,
     // список серверов собирается из демо-набора и серверов объектов.
     // Снимки старше v11 не читаются
-    const STORAGE_KEY = 'sip-setup-v13';
-    const LEGACY_STORAGE_KEYS = ['sip-setup-v12', 'sip-setup-v11'];
+    const STORAGE_KEY = 'sip-setup-v14';
+    const LEGACY_STORAGE_KEYS = ['sip-setup-v13', 'sip-setup-v12', 'sip-setup-v11'];
 
     // root — адресные деревья (по одному на страну), objects — объекты
     // обслуживания вне адреса, bindings — исключения из зон панелей,
@@ -3501,6 +3599,7 @@
     }
 
     function saveState() {
+      syncPanels();
       if (!PERSIST) return;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
     }
@@ -3560,6 +3659,8 @@
           if (n.type === 'panel') {
             if (VENDORS.indexOf(n.meta.vendor) === -1) n.meta.vendor = VENDORS[0];
             n.meta.unlock = unlockValue(n.meta.unlock);
+            // До v14 у панели одно поле IP, модель свободным текстом и RTSP
+            if (n.meta.host === undefined) migratePanel(n);
           }
           if (n.type === 'object') {
             DROPPED_OBJECT_KEYS.forEach(k => { delete n.meta[k]; });
@@ -3591,6 +3692,55 @@
 
     function freshSipSeq() {
       return { panel: SIP_RANGES.panel.from - 1, device: SIP_RANGES.device.from - 1 };
+    }
+
+    // Модель свободным текстом — к модели справочника. Сравнение без учёта
+    // регистра, пробелов и дефисов, с производителем и без него:
+    // «Beward DKS-15374», «dks15374» — одна модель. Не нашлась — пусто
+    function matchModel(vendor, text) {
+      const norm = (s) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '');
+      const t = norm(text);
+      if (!t) return null;
+      return PANEL_MODELS.find(x => x.vendor === vendor && (norm(x.label) === t || norm(modelName(x)) === t)) ||
+        PANEL_MODELS.find(x => norm(x.label) === t || norm(modelName(x)) === t) || null;
+    }
+
+    // Миграция панели v13 → v14. Ничего не теряется:
+    //   IP → адрес панели (порт и схема — по умолчанию для HTTP);
+    //   модель свободным текстом → модель справочника, если совпала; если нет,
+    //     модель не выбрана, а прежний текст остаётся в legacy.model и
+    //     показан в предупреждении карточки;
+    //   RTSP теперь собирается по шаблону модели; поток, введённый вручную и
+    //     отличный от шаблона, остаётся в legacy.rtsp и показан у камеры;
+    //   ID камеры в VMS → точка доступа камеры (cameraAccessPoint);
+    //   регистрация (online) сохраняется; door прежних версий нигде не
+    //     показывался — он остаётся в legacy.door.
+    // Что записано в панель, старая версия не знала: состояние записи —
+    // «нужно записать: перенесено из старой версии»
+    function migratePanel(n) {
+      const m = n.meta;
+      const model = matchModel(m.vendor, m.model);
+      if (model) m.vendor = model.vendor;
+      const legacy = {};
+      if (!model && String(m.model || '').trim()) legacy.model = String(m.model).trim();
+      const host = String(m.ip || '').trim();
+      Object.assign(m, panelDefaults(m.vendor, model ? model.id : ''), {
+        host: HOST_RE.test(host) ? host : '',
+        vmsAccessPoint: String(m.camId || '').trim(),
+        unlock: unlockValue(m.unlock),
+        written: null, writeNote: 'перенесено из старой версии',
+        online: !!m.online, onlineSince: ''
+      });
+      if (host && !HOST_RE.test(host)) legacy.ip = host;
+      const rtsp = String(m.rtsp || '').trim();
+      if (rtsp && rtsp !== rtspOf(n)) legacy.rtsp = rtsp;
+      if (m.door) legacy.door = m.door;
+      if (model && model.unlocks.indexOf(m.unlock) === -1) m.unlock = model.unlocks[0];
+      if (Object.keys(legacy).length) m.legacy = legacy;
+      // Что на самой панели, прототип не знает. Зарегистрированная панель
+      // считается настроенной на свою учётку — иначе она не была бы на связи
+      m.demo = { reachable: true, login: null, password: null, sip: m.online ? 'current' : null };
+      ['model', 'ip', 'rtsp', 'camId', 'door'].forEach(k => { delete m[k]; });
     }
 
     // Миграция v12 → v13. Аккаунт был листом помещения: email, SIP-номер,
@@ -3661,19 +3811,114 @@
       return [rndHex(8), rndHex(4), rndHex(4), rndHex(4), rndHex(12)].join('-');
     }
 
+    // Поля панели по умолчанию — общие для демо, окна создания и миграции.
     // realm в meta не хранится: его выдаёт SIPManager по интегратору,
     // и второй источник истины в карточке разошёлся бы с сервером.
-    // zoneId по умолчанию — место установки: панель подъезда вызывает подъезд.
-    // SIP-номер и пароль выдаёт сервер — в демо так же, как при создании
-    function panelMeta(ip, cam, online, opts) {
-      const vendor = opts.vendor || 'Beward';
+    // Подключение облака к панели: host, port, scheme — адрес веб-API панели,
+    // apiLogin и apiPassword — его учётка (секрет: скрыт и не выгружается),
+    // access — как облако достаёт до панели за NAT.
+    // written — что облако последний раз записало в панель (null — ещё
+    // ничего; writeNote тогда говорит почему: новая панель или перенос),
+    // writeError — неудачная попытка записи { reason, at }.
+    // online и onlineSince — SIP-регистрация и с какого времени; cloud и
+    // cloudAt — итог последнего обращения облака к панели ('ok', 'noanswer',
+    // 'auth', '' — ещё не обращалось) и время последней удачной связи.
+    // routesAt — когда сервер пересчитал таблицу маршрутов панели
+    // (routesSig — по чему, см. syncPanels).
+    // demo — состояние самой панели: отвечает ли она, её логин и пароль
+    // (null — примет любой непустой), что в неё записано (sip). Облако его
+    // не видит — от него зависят результаты «Проверить связь», «Записать в
+    // панель» и «Открыть дверь»
+    function panelDefaults(vendor, modelId) {
+      const model = findModel(modelId);
       return {
-        sipNumber: issueSip('panel'), password: rndPwd(10),
-        vendor: vendor, model: VENDOR_DEMO[vendor].model, rtsp: VENDOR_DEMO[vendor].rtsp(ip),
-        unlock: opts.unlock || 'http', ip: ip, camId: cam, door: opts.door || '',
-        ptype: opts.ptype, level: opts.level, zoneId: opts.zoneId || '',
-        online: !!online, blocked: false, checkedAt: null
+        vendor: vendor, modelId: model ? model.id : '',
+        host: '', port: SCHEME_PORT.http, scheme: 'http', apiLogin: '', apiPassword: '', access: 'direct',
+        transport: 'udp', unlock: model ? (model.unlocks.indexOf('http') !== -1 ? 'http' : model.unlocks[0]) : 'http',
+        dtmfCode: '', relay: 1,
+        camCreds: 'api', camLogin: '', camPassword: '', vmsDomainId: '', vmsAccessPoint: '', snapAt: '',
+        written: null, writtenAt: '', writeNote: 'новая панель', writeError: null,
+        online: false, onlineSince: '', cloud: '', cloudAt: '', checkedAt: '', checkResult: '',
+        ua: '', firmware: '', lastOpen: null, routesAt: '', routesSig: '',
+        blocked: false,
+        demo: { reachable: true, login: null, password: null, sip: null }
       };
+    }
+
+    // SIP-номер и пароль выдаёт сервер — в демо так же, как при создании.
+    // zoneId по умолчанию — место установки: панель подъезда вызывает подъезд.
+    // Всё видимое детерминировано от номера панели и DEMO_TODAY; особые
+    // случаи (opts.state) доводит seedPanelStates
+    let demoPanelSeq = 0;
+    const uaOf = (model) => model ? model.vendor.replace(/[^A-Za-z]/g, '') + '-' + model.label.replace(/-/g, '') + '/' + model.fw : '';
+
+    function panelMeta(ip, cam, opts) {
+      const vendor = opts.vendor || 'Beward';
+      const model = findModel(opts.modelId) || modelsOf(vendor)[0];
+      const k = ++demoPanelSeq;
+      const apiPwd = rndPwd(8);
+      const contact = DEMO_TODAY + ' 09:' + pad2(50 + k % 10);
+      return Object.assign(panelDefaults(vendor, model.id), {
+        sipNumber: issueSip('panel'), password: rndPwd(10),
+        host: ip, apiLogin: 'admin', apiPassword: apiPwd,
+        unlock: opts.unlock || 'http', dtmfCode: opts.dtmfCode || '',
+        vmsAccessPoint: cam || '',
+        ptype: opts.ptype, level: opts.level, zoneId: opts.zoneId || '',
+        online: true, onlineSince: addDays(DEMO_TODAY, -(1 + k % 6)) + ' 0' + (6 + k % 3) + ':' + pad2((k * 13) % 60),
+        cloud: 'ok', cloudAt: contact, checkedAt: contact, checkResult: 'ok',
+        ua: uaOf(model), firmware: model.fw,
+        routesAt: addDays(DEMO_TODAY, -(k % 3)) + ' 0' + (7 + k % 3) + ':' + pad2((k * 7) % 60),
+        snapAt: contact,
+        writtenAt: addDays(DEMO_TODAY, -(5 + (k * 11) % 40)) + ' 1' + (k % 8) + ':' + pad2((k * 23) % 60),
+        demoState: opts.state || '',
+        demo: { reachable: true, login: 'admin', password: apiPwd, sip: null }
+      });
+    }
+
+    // Особые случаи демо-набора. Большинство панелей записаны и на связи;
+    // pending — недавно перевыпущен пароль, в панель ещё не записан;
+    // error — запись не удалась: панель не отвечает и не на связи со вчера;
+    // drift — проверка нашла на панели другой сервер; noaddr — адреса нет,
+    // облако в панель ещё ничего не писало
+    function seedPanelStates() {
+      collectAll('panel').forEach(p => {
+        const m = p.meta;
+        const st = m.demoState;
+        delete m.demoState;
+        if (st === 'error') m.transport = 'tcp';
+        const exp = expectedConfig(p);
+        m.written = Object.assign({}, exp);
+        m.writeNote = '';
+        if (st === 'pending') {
+          // Пароль перевыпустили сегодня утром, записать не успели
+          m.written.password = rndPwd(10);
+          m.online = false;
+          m.onlineSince = DEMO_TODAY + ' 09:20';
+        }
+        if (st === 'error') {
+          m.written.transport = 'udp';
+          m.demo.reachable = false;
+          m.writeError = { reason: 'панель не отвечает', at: DEMO_TODAY + ' 08:15' };
+          m.online = false;
+          m.onlineSince = addDays(DEMO_TODAY, -1) + ' 22:40';
+          m.cloud = 'noanswer';
+          m.cloudAt = addDays(DEMO_TODAY, -1) + ' 22:40';
+          m.checkedAt = DEMO_TODAY + ' 08:15';
+          m.checkResult = 'noanswer';
+          m.snapAt = m.cloudAt;
+        }
+        m.demo.sip = Object.assign({}, m.written);
+        if (st === 'drift') {
+          m.demo.sip.server = state.servers.find(s => s !== exp.server) || 'sip.example.test';
+          m.online = false;
+          m.onlineSince = addDays(DEMO_TODAY, -1) + ' 18:30';
+        }
+        if (st === 'noaddr') {
+          Object.assign(m, { host: '', written: null, writtenAt: '', writeNote: 'новая панель', online: false, onlineSince: '',
+            cloud: '', cloudAt: '', checkedAt: '', checkResult: '', ua: '', firmware: '', snapAt: '' });
+          m.demo.sip = null;
+        }
+      });
     }
 
     // --- жильцы демо-набора ---
@@ -3779,10 +4024,10 @@
       return addTo(floor, mk(premiseName(meta, code), 'premise', meta));
     }
 
-    function addPanel(place, name, ip, cam, online, opts) {
+    function addPanel(place, name, ip, cam, opts) {
       opts = Object.assign({}, opts);
       if (!opts.zoneId) opts.zoneId = place.id;
-      return addTo(place, mk(name, 'panel', panelMeta(ip, cam, online, opts)));
+      return addTo(place, mk(name, 'panel', panelMeta(ip, cam, opts)));
     }
 
     // Подъезд целиком: этажи, квартиры и по жильцу с телефоном в каждой. Номер
@@ -3815,9 +4060,13 @@
       state = emptyState();
       idSeq = 0;
       demoDeviceSeq = 0;
+      demoPanelSeq = 0;
       const ru = seedRussia();
       seedBritain();
       seedPeople(ru);
+      // Что записано в панель, считается от сервера объекта — нужен индекс
+      reindex();
+      seedPanelStates();
     }
 
     // Особые случаи модели жильца. Один человек — одна запись, сколько бы у
@@ -3879,7 +4128,7 @@
       const jurl = mkAddr(otrOkrug, RU, 'street', 'Юрловский проезд');
       const otr = mkObject('Отрадное', state.servers[0],
         contractOf('УК «Отрадное-Сервис»', 'Д-2026/114'));
-      addPanel(otr, 'Въезд на территорию', '10.0.0.9', 'CAM-01', true, { ptype: 'gate', level: 1 });
+      addPanel(otr, 'Въезд на территорию', '10.0.0.9', 'CAM-01', { ptype: 'gate', level: 1 });
 
       const h7a = mkHouse(jurl, RU, { num: '7А' }, otr);
       const ent7a = [];
@@ -3890,13 +4139,13 @@
           flatNo: (fl, k) => e * 100 + fl * 10 + k,
           email: (no) => 'resident' + no + '@mail.ru'
         });
-        addPanel(ent, 'Дверь: Подъезд ' + e, '10.0.' + e + '.10', 'CAM-' + e + '0', e === 1,
-          { ptype: 'door', level: 1, door: 'main-door-' + e });
+        addPanel(ent, 'Дверь: Подъезд ' + e, '10.0.' + e + '.10', 'CAM-' + e + '0',
+          { ptype: 'door', level: 1 });
         ent7a.push(ent);
       }
 
       const h7b = mkHouse(jurl, RU, { num: '7Б' }, otr);
-      addPanel(h7b, 'дом 7Б — входная группа', '10.0.7.9', 'CAM-7B', false, { ptype: 'entry', level: 1 });
+      addPanel(h7b, 'дом 7Б — входная группа', '10.0.7.9', 'CAM-7B', { ptype: 'entry', level: 1, state: 'pending' });
       const ent7b = [];
       let no7b = 0;
       for (let e = 1; e <= 2; e++) {
@@ -3905,8 +4154,8 @@
           flatNo: () => ++no7b,
           email: (no) => 'jurlovsky7b' + no + '@mail.ru'
         });
-        addPanel(ent, 'Дверь: Подъезд ' + e + ' (7Б)', '10.0.7.' + (10 + e), 'CAM-7B' + e, false,
-          { ptype: 'door', level: 1, door: 'door-7b-' + e });
+        addPanel(ent, 'Дверь: Подъезд ' + e + ' (7Б)', '10.0.7.' + (10 + e), 'CAM-7B' + e,
+          { ptype: 'door', level: 1 });
         ent7b.push(ent);
       }
 
@@ -3918,10 +4167,10 @@
       const mich = mkAddr(ram, RU, 'street', 'Мичуринский проспект');
       const rp = mkObject('Раменки-парк', state.servers[0],
         contractOf('УК «Раменки-Сервис»', 'Д-2026/231'));
-      addPanel(rp, 'Въезд на территорию', '10.50.0.9', 'CAM-RP1', true, { ptype: 'gate', level: 1 });
-      addPanel(rp, 'Калитка подземного въезда', '10.50.0.10', 'CAM-RP2', false, { ptype: 'wicket', level: -1 });
+      addPanel(rp, 'Въезд на территорию', '10.50.0.9', 'CAM-RP1', { ptype: 'gate', level: 1 });
+      addPanel(rp, 'Калитка подземного въезда', '10.50.0.10', 'CAM-RP2', { ptype: 'wicket', level: -1, state: 'error' });
       const h14 = mkHouse(mich, RU, { num: '14', korpus: '2' }, rp);
-      addPanel(h14, 'дом 14, корп. 2 — входная группа', '10.50.1.9', 'CAM-RP3', false, { ptype: 'entry', level: 1 });
+      addPanel(h14, 'дом 14, корп. 2 — входная группа', '10.50.1.9', 'CAM-RP3', { ptype: 'entry', level: 1 });
 
       const rpEnt = addTo(h14, mk('Подъезд 1', 'entrance'));
       const rpF1 = mkFloor(rpEnt, RU, 1);
@@ -3930,7 +4179,7 @@
       const office1 = mkPremise(rpF1, RU, 'office', 1, 901);
       mkPremise(rpF1, RU, 'office', 2, 902);
       resident(office1, 'office1@ramenki-park.ru');
-      addPanel(office1, 'Дверь: Офис 1', '10.50.2.9', '', false, { ptype: 'unitDoor', level: 1 });
+      addPanel(office1, 'Дверь: Офис 1', '10.50.2.9', '', { ptype: 'unitDoor', level: 1 });
       let noRp = 0;
       let flat14 = null;
       let flatRp5 = null;
@@ -3944,11 +4193,11 @@
           if (no === 5) flatRp5 = flat;
         }
         if (fl === 5) {
-          addPanel(floor, 'Тамбурная дверь 5-го этажа', '10.50.5.9', '', false, { ptype: 'floorDoor', level: 5 });
+          addPanel(floor, 'Тамбурная дверь 5-го этажа', '', '', { ptype: 'floorDoor', level: 5, state: 'noaddr' });
         }
       }
-      const rpDoor = addPanel(rpEnt, 'Дверь: Подъезд 1', '10.50.1.10', 'CAM-RP4', true,
-        { ptype: 'door', level: 1, door: 'rp-door-1' });
+      const rpDoor = addPanel(rpEnt, 'Дверь: Подъезд 1', '10.50.1.10', 'CAM-RP4',
+        { ptype: 'door', level: 1 });
 
       const rpMinus1 = mkFloor(h14, RU, -1);
       let spot118 = null;
@@ -3977,8 +4226,8 @@
       const stroit = mkAddr(pokr, RU, 'street', 'Строительный проезд');
       const cb = mkObject('CityBay (Сити Бэй)', state.servers[1],
         contractOf('УК «Сити Бэй Менеджмент»', 'Д-2026/207'));
-      addPanel(cb, 'Главный въезд (Сити Бэй)', '10.20.0.9', 'CAM-CB01', false,
-        Object.assign({ ptype: 'gate', level: 1 }, basip));
+      addPanel(cb, 'Главный въезд (Сити Бэй)', '10.20.0.9', 'CAM-CB01',
+        Object.assign({ ptype: 'gate', level: 1, state: 'drift' }, basip));
 
       const seg = (fl) => fl <= 42 ? [3, 3, 2, 2] : [2, 2, 2, 2];
       const cbSections = [];
@@ -3992,8 +4241,8 @@
             flatNo: (fl, k) => e * 1000 + fl * 10 + k,
             email: (no) => 'cb' + no + '@citybay.ru'
           });
-          addPanel(ent, 'Дверь: Секция ' + e, '10.20.' + e + '.10', 'CAM-CB' + e + '0', false,
-            Object.assign({ ptype: 'door', level: 1, door: 'cb-door-' + e }, basip));
+          addPanel(ent, 'Дверь: Секция ' + e, '10.20.' + e + '.10', 'CAM-CB' + e + '0',
+            Object.assign({ ptype: 'door', level: 1, modelId: e > 2 ? 'basip-aa12fb' : '' }, basip));
           cbSections.push(ent);
         });
       });
@@ -4015,8 +4264,8 @@
           flatNo: () => ++noHimki,
           email: (no) => 'himki' + no + '@mail.ru'
         });
-        addPanel(ent, 'Дверь: Подъезд ' + e + ' (Молодёжная)', '10.30.' + e + '.10', 'CAM-HM' + e, false,
-          { ptype: 'door', level: 1, door: 'hm-door-' + e });
+        addPanel(ent, 'Дверь: Подъезд ' + e + ' (Молодёжная)', '10.30.' + e + '.10', 'CAM-HM' + e,
+          { ptype: 'door', level: 1 });
         himkiEnts.push(ent);
       }
 
@@ -4032,8 +4281,8 @@
         flatNo: () => ++noVillage,
         email: (no) => 'ivanovskoe' + no + '@mail.ru'
       });
-      addPanel(dachiEnt, 'Дверь: Подъезд 1', '10.40.1.10', 'CAM-IV1', false,
-        { ptype: 'door', level: 1, door: 'iv-door-1' });
+      addPanel(dachiEnt, 'Дверь: Подъезд 1', '10.40.1.10', 'CAM-IV1',
+        { ptype: 'door', level: 1, modelId: 'beward-dks15122', unlock: 'dtmf' });
 
       // Частный дом: объект создан вместе с домом и равен ему, подъезда нет,
       // этаж один — в дереве он свёрнут. Дом новый и в ГАР ещё не попал.
@@ -4044,7 +4293,7 @@
       const sadFloor = mkFloor(sadHouse, RU, 1);
       const sadHome = mkPremise(sadFloor, RU, 'dwelling', 1, 1);
       resident(sadHome, 'sadovaya12@mail.ru');
-      addPanel(sadObj, 'Калитка', '10.40.2.10', '', true, { ptype: 'wicket', level: 1 });
+      addPanel(sadObj, 'Калитка', '10.40.2.10', '', { ptype: 'wicket', level: 1 });
 
       return {
         flat7a: firstFlat(ent7a[0]),
@@ -4070,8 +4319,8 @@
       const bse = mkObject('Baker Street Estate', state.servers[2],
         contractOf('Baker Street Management Ltd', 'UK-2026/3'));
       const house = mkHouse(baker, GB, { num: '221B' }, bse);
-      addPanel(house, '221B — main entrance', '10.60.0.9', 'CAM-UK1', true,
-        { ptype: 'entry', level: 0, vendor: 'BAS-IP', unlock: 'dtmf' });
+      addPanel(house, '221B — main entrance', '10.60.0.9', 'CAM-UK1',
+        { ptype: 'entry', level: 0, vendor: 'BAS-IP', unlock: 'dtmf', dtmfCode: '*1' });
       const ground = mkFloor(house, GB, 0, 'Ground floor');
       const first = mkFloor(house, GB, 1, 'First floor');
       [[ground, '1', 1], [ground, '2', 2], [first, '3A', 302], [first, '3B', 303]].forEach(spec => {
@@ -4210,12 +4459,19 @@
     // «Был на связи» вместо онлайн/офлайн: телефон жильца большую часть
     // времени спит и просыпается по push, поэтому «офлайн» ничего не значит
     function lastSeenText(d) {
-      if (!d.lastSeen) return 'нет данных о связи';
-      const day = d.lastSeen.slice(0, 10);
-      const time = d.lastSeen.slice(11, 16);
-      if (day === DEMO_TODAY) return 'был на связи сегодня в ' + time;
-      if (day === addDays(DEMO_TODAY, -1)) return 'был на связи вчера в ' + time;
-      return 'был на связи ' + fmtDate(day) + (time ? ' в ' + time : '');
+      return d.lastSeen ? 'был на связи ' + stampText(d.lastSeen) : 'нет данных о связи';
+    }
+
+    // Отметка «ГГГГ-ММ-ДД ЧЧ:ММ» словами: «сегодня в 09:58», «вчера в
+    // 22:40», «25.11.2026 в 10:00» — от DEMO_TODAY, а не от часов компьютера
+    function stampText(ts) {
+      if (!ts) return '';
+      const day = ts.slice(0, 10);
+      const time = ts.slice(11, 16);
+      const at = time ? ' в ' + time : '';
+      if (day === DEMO_TODAY) return 'сегодня' + at;
+      if (day === addDays(DEMO_TODAY, -1)) return 'вчера' + at;
+      return fmtDate(day) + at;
     }
 
     const deviceTitle = (d) => d.model || ('Устройство ' + d.sipNumber);
@@ -4575,6 +4831,9 @@
       if (!stack) {
         stack = document.createElement('div');
         stack.id = 'toastStack';
+        // Итоги действий приходят тостами — читалка экрана их объявляет
+        stack.setAttribute('role', 'status');
+        stack.setAttribute('aria-live', 'polite');
         document.body.appendChild(stack);
       }
       return stack;
@@ -4740,11 +4999,10 @@
     }
 
     function nodeTooltip(n) {
-      const reg = (x) => isBlocked(x) ? 'заблокирована' : (isOnline(x) ? 'онлайн' : 'офлайн');
       if (n.type === 'panel') {
         return TYPES.panel.label + ' · SIP ' + (n.meta.sipNumber || '—') +
-          ' · ' + [n.meta.vendor, n.meta.model].filter(Boolean).join(' ') +
-          ' · ' + reg(n) + ' · ' + locationText(n.id) + ' · зона: ' + zoneLabel(n);
+          ' · ' + modelLabel(n) +
+          ' · ' + LINK_TEXT[linkOf(n).key] + ' · ' + locationText(n.id) + ' · зона: ' + zoneLabel(n);
       }
       if (n.type === 'premise') {
         return nodeDescription(n) + (n.meta.callCode ? ' Код вызова ' + n.meta.callCode + '.' : ' Кода вызова нет.');
@@ -4780,7 +5038,7 @@
       // находить стоящую там панель было бы странно
       if (n.type === 'panel') {
         const o = objectOf(n.id);
-        return [n.name, n.meta.sipNumber, n.meta.vendor, n.meta.model, n.meta.ip, pathText(n.id),
+        return [n.name, n.meta.sipNumber, modelLabel(n), n.meta.host, pathText(n.id),
           o ? o.name : '', o && houseOf(n.id) ? printAddress(houseOf(n.id)) : '']
           .filter(Boolean).join(' ').toLowerCase();
       }
@@ -4796,12 +5054,141 @@
       return String(n.name).toLowerCase();
     }
 
-    // Регистрация панели — производное состояние из таблицы location Kamailio,
-    // а блокировка — решение администратора: заблокированная учётка
-    // не регистрируется независимо от последнего опроса. У устройств жильцов
-    // вместо этого «был на связи» и «отключено» — см. lastSeenText
+    // ===== ПАНЕЛЬ: МОДЕЛЬ, ЗАПИСЬ В ПАНЕЛЬ, СВЯЗЬ =====
+    const modelOf = (n) => findModel(n.meta.modelId);
+    const modelLabel = (n) => modelOf(n) ? modelName(modelOf(n)) : n.meta.vendor + ' · модель не выбрана';
+
+    // RTSP камеры собирается из адреса панели по шаблону модели. Без
+    // адреса или без модели потока нет
+    function rtspOf(n) {
+      const model = modelOf(n);
+      return model && n.meta.host ? model.rtsp.replace('{host}', n.meta.host) : '';
+    }
+
+    // Способы открытия, которые умеет модель; без модели — все
+    const unlocksOf = (n) => modelOf(n) ? UNLOCKS.filter(u => modelOf(n).unlocks.indexOf(u.value) !== -1) : UNLOCKS;
+
+    // Что облако пишет в панель. Таблицу квартир в панель не пишем (решение
+    // 20/04): набранный код панель шлёт на сервер как номер, а кого вызывать,
+    // Kamailio находит по паре «учётка панели + код» в таблице маршрутов.
+    // Поэтому зона, коды помещений, членства и устройства сюда не входят —
+    // их смена пересчитывает только таблицу на сервере
+    function expectedConfig(n) {
+      const obj = objectOf(n.id);
+      return {
+        number: String(n.meta.sipNumber || ''), password: n.meta.password || '',
+        server: obj ? obj.meta.server : '', port: SIP_PORT, transport: n.meta.transport || 'udp',
+        realm: state.cfg.realm, dial: 'server', dtmf: n.meta.dtmfCode || ''
+      };
+    }
+
+    // Подписи полей записи: pending — что изменилось и ждёт записи,
+    // drift — что проверка нашла на самой панели
+    const CONFIG_KEYS = [
+      { key: 'number', pending: 'SIP-номер', drift: 'другой SIP-номер' },
+      { key: 'password', pending: 'новый пароль', drift: 'другой пароль SIP-учётки', secret: true },
+      { key: 'server', pending: 'сервер', drift: 'другой сервер' },
+      { key: 'port', pending: 'порт сервера', drift: 'другой порт сервера' },
+      { key: 'transport', pending: 'транспорт', drift: 'другой транспорт' },
+      { key: 'realm', pending: 'домен', drift: 'другой домен' },
+      { key: 'dial', pending: 'режим набора', drift: 'другой режим набора' },
+      { key: 'dtmf', pending: 'DTMF-код открытия', drift: 'другой DTMF-код открытия' }
+    ];
+    const configDiff = (a, b) => CONFIG_KEYS.filter(k => String(a[k.key]) !== String(b[k.key]));
+    const configValue = (cfg, key) => key === 'transport' ? String(cfg[key]).toUpperCase() : String(cfg[key]);
+
+    // Состояние записи в панель: ошибка последней попытки, затем «нужно
+    // записать» (настройки облака разошлись с тем, что оно записало), затем
+    // «расхождение» (на самой панели не то, что облако записало — видно,
+    // когда облако с панелью на связи), иначе «записано»
+    const WRITE_PILL = { ok: 'on', pending: 'warn', error: 'off', drift: 'warn' };
+    const WRITE_SHORT = { ok: 'записано', pending: 'нужно записать', error: 'ошибка', drift: 'расхождение' };
+
+    function writeStateOf(n) {
+      const m = n.meta;
+      const pending = m.written ? configDiff(expectedConfig(n), m.written).map(k => k.pending) : [m.writeNote || 'новая панель'];
+      const onPanel = m.demo && m.demo.sip && typeof m.demo.sip === 'object' ? m.demo.sip : null;
+      const drift = m.written && onPanel && m.cloud === 'ok' ? configDiff(onPanel, m.written) : [];
+      let kind = 'ok';
+      let text = 'записано ' + stampText(m.writtenAt);
+      if (m.writeError) {
+        kind = 'error';
+        text = 'ошибка: ' + m.writeError.reason;
+      } else if (pending.length) {
+        kind = 'pending';
+        text = 'нужно записать: ' + pending.join(', ');
+      } else if (drift.length) {
+        kind = 'drift';
+        text = 'расхождение: на панели ' + drift.map(k => k.drift + (k.secret ? '' : ' (' + configValue(onPanel, k.key) + ')')).join(', ');
+      }
+      return { kind: kind, short: WRITE_SHORT[kind], text: text, pending: pending };
+    }
+    const needsWrite = (n) => writeStateOf(n).kind !== 'ok';
+
+    // Две разные вещи: SIP-регистрация (панель сама зарегистрировалась на
+    // Kamailio — значит, с неё можно позвонить) и связь облака с панелью
+    // (облако достаёт до её веб-API — значит, может записать настройки и
+    // открыть дверь). Блокировка — решение администратора: заблокированная
+    // учётка не регистрируется. «Не на связи» — нет ни того, ни другого
+    // дольше LOST_AFTER_MIN; панель, которая ещё ни разу не выходила на
+    // связь, так не помечается — у неё «нужно записать»
+    const LINK_TEXT = {
+      online: 'на связи', nosip: 'нет SIP-регистрации', nocloud: 'облако не достаёт',
+      offline: 'не на связи', blocked: 'заблокирована'
+    };
+
+    function linkOf(n) {
+      const m = n.meta;
+      const sip = !!m.online && !m.blocked;
+      const cloud = m.cloud === 'ok';
+      const lostSince = [m.onlineSince, m.cloudAt].filter(Boolean).sort().pop() || '';
+      const lost = !sip && !cloud && !!lostSince && minutesSince(lostSince) > LOST_AFTER_MIN;
+      const key = m.blocked ? 'blocked' : (sip && cloud ? 'online' : (sip ? 'nocloud' : (cloud ? 'nosip' : 'offline')));
+      return { key: key, sip: sip, cloud: cloud, lost: lost, lostSince: lostSince };
+    }
+
     const isBlocked = (n) => !!n.meta.blocked;
-    const isOnline = (n) => !!n.meta.online && !n.meta.blocked;
+    const isOnline = (n) => linkOf(n).key === 'online';
+
+    // Регистрация — производное состояние из таблицы location Kamailio: в
+    // прототипе панель зарегистрирована, если она включена, не заблокирована
+    // и в ней записана её действующая учётка на сервере её объекта
+    function registeredNow(n) {
+      const m = n.meta;
+      const d = m.demo || {};
+      if (m.blocked || !d.reachable || !d.sip || typeof d.sip !== 'object') return false;
+      const exp = expectedConfig(n);
+      return ['number', 'password', 'server', 'realm'].every(k => String(d.sip[k]) === String(exp[k]));
+    }
+
+    // По чему сервер строит таблицу маршрутов панели: коды вызываемых
+    // помещений и SIP-номера устройств, на которые уйдёт вызов
+    const routesSig = (n) => callees(n).filter(p => p.meta.callCode)
+      .map(p => p.meta.callCode + ':' + callTargets(p.id).devices.map(d => d.sipNumber).join(',')).join(';');
+    const routeCodes = (n) => callees(n).filter(p => p.meta.callCode).length;
+
+    // После каждой мутации (из saveState): регистрация следует за тем, что
+    // записано в панель, а таблица маршрутов пересчитывается, если поменялось,
+    // кого и куда вызывает панель. В панель при этом ничего не пишется
+    function syncPanels() {
+      collectAll('panel').forEach(n => {
+        const m = n.meta;
+        // Перенесённая из старой версии панель была зарегистрирована —
+        // значит, в ней её действующая учётка
+        if (m.demo && m.demo.sip === 'current') m.demo.sip = expectedConfig(n);
+        const reg = registeredNow(n);
+        if (reg !== !!m.online) {
+          m.online = reg;
+          m.onlineSince = demoNow();
+          if (reg) m.ua = uaOf(modelOf(n)) || m.ua;
+        }
+        const sig = routesSig(n);
+        if (sig !== m.routesSig) {
+          if (m.routesSig || !m.routesAt) m.routesAt = demoNow();
+          m.routesSig = sig;
+        }
+      });
+    }
 
     // ===== ЗОНА ОБСЛУЖИВАНИЯ И ИСКЛЮЧЕНИЯ =====
     // Зона — правило: «вызывать всех в этом контейнере». Связка — исключение
@@ -5082,7 +5469,7 @@
 
     function statusDotHtml(n) {
       const cls = isBlocked(n) ? 'blocked' : (isOnline(n) ? 'on' : 'off');
-      const title = isBlocked(n) ? 'Учётная запись заблокирована' : (isOnline(n) ? 'Онлайн' : 'Офлайн');
+      const title = linkTitle(n);
       return '<span class="status-dot ' + cls + '" title="' + title + '"></span>';
     }
 
@@ -5278,7 +5665,7 @@
         const dot = content && content.querySelector(':scope > .status-dot');
         if (dot) {
           dot.className = 'status-dot ' + (isBlocked(n) ? 'blocked' : (isOnline(n) ? 'on' : 'off'));
-          dot.title = isBlocked(n) ? 'Учётная запись заблокирована' : (isOnline(n) ? 'Онлайн' : 'Офлайн');
+          dot.title = linkTitle(n);
         }
 
         if (!treeKids(n).length) {
@@ -5327,7 +5714,7 @@
         const exceptions = panels.reduce((sum, p) => sum + bindingsOfPanel(p.id).length, 0);
         treeStatus.innerHTML = head + sep +
           '<span>' + countText(panels.length, 'panel') + '</span>' + sep +
-          '<span>' + online + ' онлайн</span>' + sep +
+          '<span title="SIP-регистрация есть и облако на связи с панелью">' + online + ' на связи</span>' + sep +
           '<span title="Исключения из зон: убранные и добавленные вручную помещения">' + exceptions + ' ' +
             pluralRu(exceptions, 'исключение', 'исключения', 'исключений') + '</span>';
         return;
@@ -5559,19 +5946,29 @@
         '</div></div>';
     }
 
-    function statusHtml(online, blocked) {
-      const cls = blocked ? ' blocked' : (online ? '' : ' offline');
-      const text = blocked ? 'Заблокирована' : (online ? 'Онлайн' : 'Офлайн');
-      return '<span class="status' + cls + '"><span class="dot"></span>' + text + '</span>';
+    // key — из linkOf: online, nosip, nocloud, offline, blocked
+    const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    function statusHtml(key) {
+      const cls = key === 'blocked' ? ' blocked' : (key === 'online' ? '' : ' offline');
+      return '<span class="status' + cls + '"><span class="dot"></span>' + capFirst(LINK_TEXT[key]) + '</span>';
     }
 
-    const statusOf = (n) => statusHtml(isOnline(n), isBlocked(n));
+    const statusOf = (n) => statusHtml(linkOf(n).key);
+    // Подсказка к точке в дереве: обе строки состояния сразу
+    function linkTitle(n) {
+      if (isBlocked(n)) return 'SIP-учётка заблокирована';
+      const l = linkOf(n);
+      return 'SIP-регистрация: ' + (l.sip ? 'есть' : 'нет') + ' · связь облака с панелью: ' + (l.cloud ? 'есть' : 'нет');
+    }
 
     // --- кирпичи форм карточки ---
     function fieldHtml(label, key, value, opts) {
       opts = opts || {};
-      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label>' + escapeHtml(label) + '</label>' +
-        '<input class="form-input' + (opts.mono ? ' mono' : '') + '"' + (key ? ' data-meta="' + key + '"' : '') +
+      const id = key ? 'fm-' + key : opts.id;
+      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label' + (id ? ' for="' + id + '"' : '') + '>' +
+        escapeHtml(label) + '</label>' +
+        '<input class="form-input' + (opts.mono ? ' mono' : '') + '"' + (id ? ' id="' + id + '"' : '') +
+        (key ? ' data-meta="' + key + '"' : '') +
         (opts.type ? ' type="' + opts.type + '"' : '') +
         (opts.min !== undefined ? ' min="' + opts.min + '"' : '') +
         (opts.max !== undefined ? ' max="' + opts.max + '"' : '') +
@@ -5583,8 +5980,8 @@
     // options — строки или пары { value, label }
     function selectHtml(label, key, value, options, opts) {
       opts = opts || {};
-      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label>' + escapeHtml(label) + '</label>' +
-        '<select class="form-select" data-meta="' + key + '"' + (opts.disabled ? ' disabled' : '') + '>' +
+      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label for="fm-' + key + '">' + escapeHtml(label) + '</label>' +
+        '<select class="form-select" id="fm-' + key + '" data-meta="' + key + '"' + (opts.disabled ? ' disabled' : '') + '>' +
         options.map(o => {
           const v = typeof o === 'string' ? o : o.value;
           const l = typeof o === 'string' ? o : o.label;
@@ -5594,14 +5991,18 @@
         '</select></div>';
     }
 
+    // opts.id — у показания, opts.live — показание меняется по итогам
+    // действия и объявляется читалкой экрана (role="status")
     function readoutHtml(label, html, opts) {
       opts = opts || {};
-      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label>' + escapeHtml(label) + '</label>' +
-        '<div class="form-readout">' + html + '</div></div>';
+      return '<div class="form-field' + (opts.wide ? ' wide' : '') + '"><label' + (opts.id ? ' id="' + opts.id + 'L"' : '') + '>' +
+        escapeHtml(label) + '</label>' +
+        '<div class="form-readout"' + (opts.id ? ' id="' + opts.id + '" aria-labelledby="' + opts.id + 'L"' : '') +
+        (opts.live ? ' role="status" aria-live="polite"' : '') + '>' + html + '</div></div>';
     }
 
-    function sectionHtml(icon, title, body, actions) {
-      return '<div class="detail-section"><div class="section-title">' +
+    function sectionHtml(icon, title, body, actions, id) {
+      return '<div class="detail-section"' + (id ? ' id="' + id + '"' : '') + '><div class="section-title">' +
         '<span class="material-symbols-outlined">' + icon + '</span>' + escapeHtml(title) +
         (actions || []).map(a =>
           '<button class="section-action" data-action="' + a.action + '" title="' + escapeHtml(a.title) + '">' +
@@ -5955,17 +6356,28 @@
       { key: 'type', label: 'Тип' },
       { key: 'zone', label: 'Зона' },
       { key: 'sip', label: 'SIP' },
-      { key: 'ip', label: 'IP' },
+      { key: 'ip', label: 'Адрес' },
       { key: 'calls', label: 'Вызывает' },
-      { key: 'online', label: 'Регистрация' }
+      { key: 'link', label: 'Связь' },
+      { key: 'write', label: 'Запись в панель' }
     ];
 
+    // «Онлайн» — SIP-регистрация есть и облако на связи с панелью; «Офлайн»
+    // — нет хотя бы одного из двух. Заблокированные — отдельно: раньше они
+    // входили в «Офлайн», хотя не регистрируются по решению администратора.
+    // «Требуют записи» — всё, кроме «записано»: нужно записать, ошибка,
+    // расхождение
     const FLEET_STATUSES = [
       { mode: 'all', label: 'Все' },
-      { mode: 'online', label: 'Онлайн' },
-      { mode: 'offline', label: 'Офлайн' },
-      { mode: 'clash', label: 'Конфликт кодов' }
+      { mode: 'online', label: 'Онлайн', test: (r) => r.link === 'online' },
+      { mode: 'offline', label: 'Офлайн', test: (r) => r.link !== 'online' && r.link !== 'blocked' },
+      { mode: 'blocked', label: 'Заблокированы', test: (r) => r.link === 'blocked' },
+      { mode: 'write', label: 'Требуют записи', test: (r) => r.write !== 'ok' },
+      { mode: 'clash', label: 'Конфликт кодов', test: (r) => r.clashes > 0 }
     ];
+    // Порядок сортировки по связи и записи: сначала то, что требует внимания
+    const LINK_RANK = { offline: 0, nosip: 1, nocloud: 2, blocked: 3, online: 4 };
+    const WRITE_RANK = { error: 0, drift: 1, pending: 2, ok: 3 };
 
     function fleetRows() {
       return collectScope('panel').map(p => {
@@ -5980,12 +6392,13 @@
           type: panelType(code, p.meta.ptype).label,
           zone: zoneLabel(p),
           sip: p.meta.sipNumber || '',
-          ip: p.meta.ip || '',
-          model: [p.meta.vendor, p.meta.model].filter(Boolean).join(' '),
+          ip: p.meta.host || '',
+          model: modelLabel(p),
           calls: list.length,
           clashes: codeClashes(list).length,
-          online: isOnline(p),
-          blocked: isBlocked(p)
+          link: linkOf(p).key,
+          write: writeStateOf(p).kind,
+          writeText: writeStateOf(p).text
         };
       });
     }
@@ -5996,14 +6409,15 @@
 
       const all = fleetRows();
       const q = fleet.query.toLowerCase().trim();
-      const rows = all.filter(r =>
-        (fleet.status === 'all' || (fleet.status === 'clash' ? r.clashes > 0 : (fleet.status === 'online') === r.online)) &&
-        (!q || [r.name, r.object, r.place, r.type, r.zone, r.sip, r.ip, r.model].join(' ').toLowerCase().includes(q)));
+      const mode = FLEET_STATUSES.find(f => f.mode === fleet.status) || FLEET_STATUSES[0];
+      const rows = all.filter(r => (!mode.test || mode.test(r)) &&
+        (!q || [r.name, r.object, r.place, r.type, r.zone, r.sip, r.ip, r.model, WRITE_SHORT[r.write]].join(' ').toLowerCase().includes(q)));
 
       const dir = fleet.dir === 'asc' ? 1 : -1;
+      const rank = (r, key) => key === 'link' ? LINK_RANK[r.link] : (key === 'write' ? WRITE_RANK[r.write] : r[key]);
       rows.sort((a, b) => {
-        const x = a[fleet.key];
-        const y = b[fleet.key];
+        const x = rank(a, fleet.key);
+        const y = rank(b, fleet.key);
         if (typeof x === 'number' || typeof x === 'boolean') return (Number(x) - Number(y)) * dir;
         return String(x).localeCompare(String(y), 'ru', { numeric: true }) * dir;
       });
@@ -6021,7 +6435,9 @@
           '<td class="mono">' + escapeHtml(r.ip || '—') + '</td>' +
           '<td' + (r.calls ? '' : ' class="muted"') + '>' + r.calls +
             (r.clashes ? ' <span class="pill warn" title="Одинаковые коды вызова среди вызываемых">конфликт</span>' : '') + '</td>' +
-          '<td>' + statusHtml(r.online, r.blocked) + '</td>' +
+          '<td>' + statusHtml(r.link) + '</td>' +
+          '<td><span class="pill ' + WRITE_PILL[r.write] + '" title="' + escapeHtml(r.writeText) + '">' +
+            WRITE_SHORT[r.write] + '</span></td>' +
         '</tr>').join('');
 
       const empty = document.getElementById('fleetEmpty');
@@ -6051,7 +6467,9 @@
       const all = fleetRows();
       const scoped = scopedObject();
       const scopeName = scoped ? scoped.name : 'Все объекты';
-      const online = all.filter(r => r.online).length;
+      const online = all.filter(r => r.link === 'online').length;
+      const blocked = all.filter(r => r.link === 'blocked').length;
+      const toWrite = all.filter(r => r.write !== 'ok').length;
       const silent = all.filter(r => !r.calls).length;
       const clashes = all.filter(r => r.clashes).length;
 
@@ -6066,8 +6484,10 @@
 
       cardStats.innerHTML =
         statHtml('doorbell', all.length, 'Панелей', 'Все вызывные панели в текущей области видимости') +
-        statHtml('wifi_tethering', online, 'Онлайн', 'Зарегистрированы на SIP-сервере') +
-        statHtml('wifi_off', all.length - online, 'Офлайн', 'Не зарегистрированы — звонок с них не пройдёт') +
+        statHtml('wifi_tethering', online, 'Онлайн', 'SIP-регистрация есть и облако на связи с панелью') +
+        statHtml('wifi_off', all.length - online - blocked, 'Офлайн', 'Нет SIP-регистрации или связи облака с панелью; заблокированные не входят') +
+        statHtml('block', blocked, 'Заблокировано', 'SIP-учётка заблокирована администратором') +
+        statHtml('upload', toWrite, 'Требуют записи', 'Нужно записать, ошибка записи или расхождение с панелью') +
         statHtml('link_off', silent, 'Никого не вызывают', 'Пустая зона и ни одного добавленного помещения') +
         statHtml('dialpad', clashes, 'Конфликт кодов', 'Панели, у которых два помещения с одним кодом вызова', !!clashes);
 
@@ -6080,12 +6500,13 @@
           '<div class="section-search-wrapper">' +
             '<span class="material-symbols-outlined">search</span>' +
             '<input type="text" class="section-search-input" id="fleetSearch"' +
-              ' placeholder="Поиск: название, объект, подъезд, зона, номер, IP, модель…"' +
+              ' placeholder="Поиск: название, объект, подъезд, зона, номер, адрес, модель…"' +
               ' value="' + escapeHtml(fleet.query) + '" />' +
           '</div>' +
           '<div class="fleet-filter" id="fleetFilter">' +
             FLEET_STATUSES.map(s => '<button type="button" class="fleet-filter-btn' +
-              (fleet.status === s.mode ? ' active' : '') + '" data-mode="' + s.mode + '">' +
+              (fleet.status === s.mode ? ' active' : '') + '" data-mode="' + s.mode + '"' +
+              ' aria-pressed="' + (fleet.status === s.mode) + '">' +
               s.label + '</button>').join('') +
           '</div>' +
           '<div class="fleet-wrap">' +
@@ -6327,11 +6748,37 @@
           'между установками. Свой тип можно переименовать, а удалить — пока нет помещений этого типа.') +
         '<div class="settings-sub"><span class="material-symbols-outlined">doorbell</span>Типы панелей</div>' +
         '<div class="item-list" id="settingsPanelTypes">' + pantypes + '</div>' +
-        noteHtml('info', 'Типы панелей задаёт профиль; здесь они только для просмотра.'));
+        noteHtml('info', 'Типы панелей задаёт профиль; здесь они только для просмотра.') +
+        settingsModelsHtml());
+    }
+
+    // Справочник моделей панелей — общий для установки, не зависит от
+    // профиля страны. Только просмотр: модели добавляются вместе с драйвером
+    function settingsModelsHtml() {
+      const rows = PANEL_MODELS.map(x => {
+        const used = collectAll('panel').filter(p => p.meta.modelId === x.id).length;
+        return '<div class="list-item" style="cursor:default" data-model="' + x.id + '">' +
+          '<span class="material-symbols-outlined">memory</span>' +
+          '<div class="grow"><div class="name">' + escapeHtml(modelName(x)) + '</div>' +
+          '<div class="sub">' + escapeHtml('реле: ' + x.relays + ' · открытие: ' + x.unlocks.map(u => UNLOCK_SHORT[u]).join(', ') +
+            ' · ' + (used ? countText(used, 'panel') : 'не используется')) + '</div></div>' +
+          '<span class="mono">' + escapeHtml(x.rtsp) + '</span>' +
+          '</div>';
+      }).join('');
+      return '<div class="settings-sub" id="settingsModels"><span class="material-symbols-outlined">memory</span>' +
+          'Модели панелей · Beward и BAS-IP</div>' +
+        '<div class="item-list" id="settingsPanelModels">' + rows + '</div>' +
+        noteHtml('warning', 'Справочник — демо: шаблоны не проверены на панелях.');
     }
 
     function settingsAction(act, id) {
       if (act === 'open') { showSettings(id); scrollToTypes(); return; }
+      if (act === 'models') {
+        showSettings();
+        const el = document.getElementById('settingsModels');
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+        return;
+      }
       if (act === 'code') { settingsUi.code = id; renderSettings(); scrollToTypes(); return; }
       if (act === 'jump') {
         const el = document.getElementById(id);
@@ -6790,14 +7237,20 @@
         }) : '');
     }
 
-    // Пароль панели выдаёт сервер, ручного ввода нет. Он скрыт точками и
-    // открывается кнопкой: карточку открывают при жильцах и на общих экранах
-    function secretFieldHtml(label, value) {
-      return '<div class="form-field"><label>' + escapeHtml(label) + '</label>' +
+    // Пароль скрыт точками и открывается кнопкой: карточку открывают при
+    // жильцах и на общих экранах. Пароль SIP-учётки выдаёт сервер — он только
+    // для чтения; пароли веб-API и камеры вводит администратор (opts.key —
+    // поле правится и сохраняется). Пароли веб-API и камеры не выгружаются
+    function secretFieldHtml(label, value, opts) {
+      opts = opts || {};
+      const id = opts.id || (opts.key ? 'fm-' + opts.key : '');
+      return '<div class="form-field"><label' + (id ? ' for="' + id + '"' : '') + '>' + escapeHtml(label) + '</label>' +
         '<div class="form-secret">' +
-          '<input class="form-input mono" type="password" readonly data-secret="1"' +
+          '<input class="form-input mono" type="password" data-secret="1"' + (id ? ' id="' + id + '"' : '') +
+            (opts.key ? ' data-meta="' + opts.key + '" autocomplete="off"' : ' readonly') +
+            (opts.placeholder ? ' placeholder="' + escapeHtml(opts.placeholder) + '"' : '') +
             ' value="' + escapeHtml(value == null ? '' : value) + '" />' +
-          '<button class="secret-btn" type="button" title="Показать пароль">' +
+          '<button class="secret-btn" type="button" title="Показать пароль" aria-label="Показать пароль">' +
             '<span class="material-symbols-outlined">visibility</span></button>' +
         '</div></div>';
     }
@@ -6809,21 +7262,7 @@
     function sipFieldsHtml(n) {
       return readoutHtml('SIP-номер', '<span class="mono" data-readonly="sipNumber">' + escapeHtml(n.meta.sipNumber || '—') + '</span>' +
           '<span class="readout-sub">выдал сервер</span>') +
-        fieldHtml('SIP URI', '', sipUriOf(n), { mono: true, disabled: true });
-    }
-
-    // Регистрацию отдаёт Kamailio по subscriber/status — из интерфейса её
-    // нельзя ни включить, ни выключить, можно только опросить заново
-    function registrationFieldHtml(n) {
-      const m = n.meta;
-      const when = m.checkedAt ? 'опрошено ' + m.checkedAt : 'ещё не опрашивалось';
-      return '<div class="form-field"><label>Регистрация на SIP-сервере</label>' +
-        '<div class="form-readout">' +
-          statusOf(n) +
-          '<span class="readout-sub" title="Состояние приходит из таблицы location Kamailio">' + escapeHtml(when) + '</span>' +
-          '<button class="readout-btn" type="button" data-action="check-status" title="Запросить состояние регистрации у SIP-сервера">' +
-            '<span class="material-symbols-outlined">refresh</span>Опросить</button>' +
-        '</div></div>';
+        fieldHtml('SIP URI', '', sipUriOf(n), { mono: true, disabled: true, id: 'fm-sipUri' });
     }
 
     // А вот это управляемо: заблокированная панель не может позвонить.
@@ -6833,7 +7272,7 @@
     function blockFieldHtml(n) {
       const blocked = isBlocked(n);
       return '<div class="form-field wide"><label>SIP-учётка</label>' +
-        '<button class="form-toggle' + (blocked ? ' off' : '') + '" data-action="toggle-blocked">' +
+        '<button class="form-toggle' + (blocked ? ' off' : '') + '" type="button" data-action="toggle-blocked">' +
         '<span class="material-symbols-outlined" style="color:inherit;font-size:18px">' +
         (blocked ? 'lock_open' : 'block') + '</span>' +
         (blocked ? PANEL_BLOCKED_TEXT + '. Разблокировать' : 'Действует — заблокировать') + '</button></div>';
@@ -6856,6 +7295,282 @@
       return null;
     }
 
+    // --- разделы карточки панели ---
+    // Идёт ли сейчас действие с панелью: id → 'write' | 'open'
+    const panelBusy = new Map();
+    const pillHtml = (cls, text, title) =>
+      '<span class="pill ' + cls + '"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' + escapeHtml(text) + '</span>';
+    const subHtml = (text, wrap) => '<span class="readout-sub' + (wrap ? ' wrap' : '') + '">' + escapeHtml(text) + '</span>';
+    const actionBtn = (action, icon, text, opts) => {
+      opts = opts || {};
+      return '<button class="readout-btn" type="button" data-action="' + action + '"' +
+        (opts.title ? ' title="' + escapeHtml(opts.title) + '"' : '') +
+        (opts.why ? ' aria-disabled="true" title="' + escapeHtml(opts.why) + '"' : '') +
+        (opts.busy ? ' disabled' : '') + (opts.id ? ' id="' + opts.id + '"' : '') + '>' +
+        '<span class="material-symbols-outlined">' + icon + '</span>' + escapeHtml(text) + '</button>';
+    };
+    const UNLOCK_SHORT = { dtmf: 'DTMF в звонке', http: 'HTTP-команда' };
+
+    // 1. Место и зона. Кого вызывать, решает сервер: смена зоны, кодов
+    // помещений и жильцов пересчитывает таблицу маршрутов, в панель ничего
+    // не пишется (решение 20/04)
+    function panelPlaceHtml(n, place, code, fixedLevel) {
+      const m = n.meta;
+      const types = PROFILES[code].panelTypes.map(t => ({ value: t.key, label: t.label }));
+      const zones = zoneOptions(place.id).map(z => ({ value: z.id, label: z.label }));
+      const codes = routeCodes(n);
+      return sectionHtml('location_on', 'Место и зона',
+        '<div class="form-grid">' +
+          readoutHtml('Где стоит', readoutText(mountLabel(n))) +
+          selectHtml('Тип панели', 'ptype', m.ptype, types) +
+          (fixedLevel !== null
+            ? readoutHtml('Уровень', readoutText(fmtLevel(fixedLevel) + ' — по этажу, менять нельзя'))
+            : fieldHtml('Уровень', 'level', m.level, { type: 'number', min: LEVEL_MIN, max: LEVEL_MAX })) +
+          selectHtml('Зона обслуживания', 'zoneId', m.zoneId, zones, { wide: true }) +
+          readoutHtml('Таблица маршрутов на сервере',
+            subHtml(codes + ' ' + pluralRu(codes, 'код', 'кода', 'кодов') + ', пересчитана ' + (stampText(m.routesAt) || '—')),
+            { wide: true, id: 'routesLine' }) +
+        '</div>' +
+        noteHtml('info', 'Зона — правило: «вызывать всех в этом контейнере». Новое помещение в зоне начинает вызываться само. ' +
+          'Исключения ниже — точечные отступления: убранные из зоны и добавленные вне её. ' +
+          'Смена зоны, кодов помещений и жильцов меняет только таблицу маршрутов на сервере — в панель ничего писать не нужно.'),
+        null, 'psPlace');
+    }
+
+    // 2. Модель — из справочника, свободного текста нет
+    function panelModelHtml(n) {
+      const m = n.meta;
+      const model = modelOf(n);
+      const options = (model ? [] : [{ value: '', label: 'модель не выбрана' }])
+        .concat(modelsOf(m.vendor).map(x => ({ value: x.id, label: x.label })));
+      return sectionHtml('memory', 'Модель',
+        '<div class="form-grid">' +
+          selectHtml('Производитель', 'vendor', m.vendor, VENDORS) +
+          selectHtml('Модель', 'modelId', model ? model.id : '', options) +
+          readoutHtml('Реле', subHtml(model ? String(model.relays) : '—')) +
+          readoutHtml('Способы открытия', subHtml(model ? model.unlocks.map(u => UNLOCK_SHORT[u]).join(', ') : '—')) +
+          readoutHtml('Шаблон RTSP', model ? '<span class="mono">' + escapeHtml(model.rtsp) + '</span>' : subHtml('—'), { wide: true }) +
+        '</div>' +
+        noteHtml('menu_book', 'Модель выбирается из <a class="crumb-link" data-set="models">справочника моделей</a>: ' +
+          'от неё зависят поток камеры, число реле и способы открытия.'),
+        null, 'psModel');
+    }
+
+    // Итог обращения облака к веб-API панели
+    const CHECK_PILL = {
+      ok: ['on', 'связь есть'], noanswer: ['off', 'нет ответа'], auth: ['warn', 'неверный логин'],
+      nologin: ['warn', 'нет логина и пароля'], noaddr: ['warn', 'нет адреса панели']
+    };
+
+    function checkLineHtml(n) {
+      const m = n.meta;
+      const p = CHECK_PILL[m.checkResult];
+      const result = p
+        ? pillHtml(p[0], p[1]) + subHtml('проверено ' + stampText(m.checkedAt))
+        : pillHtml('mute', 'не проверялась') + subHtml(m.host ? 'облако ещё не обращалось к панели по этому адресу' : 'адрес панели не задан');
+      return readoutHtml('Проверка связи', result +
+        actionBtn('check-status', 'network_check', 'Проверить связь',
+          { title: 'Облако обратится к веб-API панели и запросит SIP-регистрацию у сервера' }),
+        { wide: true, id: 'checkLine', live: true });
+    }
+
+    // 3. Подключение облака к панели: куда и с какой учёткой облако ходит
+    // в веб-API панели. Это настройки облака, в панель они не пишутся
+    function panelCloudHtml(n) {
+      const m = n.meta;
+      return sectionHtml('lan', 'Подключение облака к панели',
+        '<div class="form-grid">' +
+          fieldHtml('Адрес панели — IP или имя', 'host', m.host, { mono: true, placeholder: '10.0.0.9' }) +
+          fieldHtml('Порт', 'port', m.port, { type: 'number', min: 1, max: 65535 }) +
+          selectHtml('Протокол', 'scheme', m.scheme, SCHEMES) +
+          selectHtml('Доступ за NAT', 'access', m.access, ACCESS_MODES) +
+          fieldHtml('Логин веб-API', 'apiLogin', m.apiLogin, { placeholder: 'admin' }) +
+          secretFieldHtml('Пароль веб-API', m.apiPassword, { key: 'apiPassword' }) +
+          checkLineHtml(n) +
+        '</div>' +
+        noteHtml('info', 'Схема доступа облака к панелям за NAT выбирается в этапе 1 — варианты предварительные. ' +
+          'Без адреса облако не запишет настройки в панель и не откроет дверь.'),
+        null, 'psCloud');
+    }
+
+    function writeLineHtml(n, ws) {
+      const m = n.meta;
+      const busy = panelBusy.get(n.id) === 'write';
+      let detail = ws.text;
+      if (ws.kind === 'error') {
+        detail += ' · ' + stampText(m.writeError.at) + (ws.pending.length ? ' · не записано: ' + ws.pending.join(', ') : '');
+      }
+      return readoutHtml('Записано в панель',
+        pillHtml(WRITE_PILL[ws.kind], ws.short) + subHtml(busy ? 'записываем настройки в панель…' : detail, true) +
+        actionBtn('write-panel', 'upload', busy ? 'Записываем…' : 'Записать в панель',
+          { busy: busy, title: 'Облако запишет в панель её SIP-учётку, сервер, транспорт и DTMF-код' }),
+        { wide: true, id: 'writeLine', live: true });
+    }
+
+    // 4. SIP: учётка панели на сервере. Номер и домен выдаёт сервер
+    function panelSipHtml(n, ws) {
+      const m = n.meta;
+      return sectionHtml('dialpad', 'SIP',
+        '<div class="form-grid">' +
+          sipFieldsHtml(n) +
+          readoutHtml('Домен (realm)', '<span class="mono">' + escapeHtml(state.cfg.realm) + '</span>' + subHtml('выдал сервер')) +
+          secretFieldHtml('Пароль SIP-учётки', m.password, { id: 'sipPassword' }) +
+          '<div class="form-field"><label>&nbsp;</label>' +
+            '<button class="readout-btn" type="button" data-action="regen-password" style="height:38px" ' +
+              'title="Сервер выдаст новый пароль; его нужно записать в панель">' +
+            '<span class="material-symbols-outlined">autorenew</span>Перевыпустить пароль</button></div>' +
+          selectHtml('Транспорт', 'transport', m.transport, TRANSPORTS) +
+          blockFieldHtml(n) +
+          writeLineHtml(n, ws) +
+        '</div>',
+        null, 'psSip');
+    }
+
+    // 5. Что облако пишет в панель — только для чтения. «изменено» — поле
+    // разошлось с тем, что облако записало в последний раз
+    function panelWritesHtml(n) {
+      const exp = expectedConfig(n);
+      const w = n.meta.written;
+      const mark = (keys) => w && keys.some(k => String(w[k]) !== String(exp[k]))
+        ? pillHtml('warn', 'изменено', 'Не записано в панель') : '';
+      return sectionHtml('upload', 'Что облако пишет в панель',
+        '<div class="item-list" id="panelWrites">' +
+          staticRow('badge', 'SIP-учётка', exp.number + ' · пароль скрыт', mark(['number', 'password'])) +
+          staticRow('dns', 'Адрес сервера и порт', exp.server + ':' + exp.port, mark(['server', 'port'])) +
+          staticRow('swap_horiz', 'Транспорт', configValue(exp, 'transport'), mark(['transport'])) +
+          staticRow('domain', 'Домен = realm', exp.realm, mark(['realm'])) +
+          staticRow('call_made', 'Режим «набранный номер — на сервер»',
+            'код помещения, набранный на панели, уходит на сервер как номер', mark(['dial'])) +
+          staticRow('dialpad', 'DTMF-код открытия', exp.dtmf || 'не задан', mark(['dtmf'])) +
+        '</div>' +
+        noteHtml('info', 'Таблица квартир в панель не пишется — кого вызывать, решает сервер.'),
+        null, 'psWrites');
+    }
+
+    // Почему кнопка «Открыть дверь» недоступна, или пусто
+    function openBlockReason(n) {
+      if (isBlocked(n)) return 'Панель заблокирована — дверь из админки не открывается, пока панель не разблокируют';
+      const model = modelOf(n);
+      if (model && model.unlocks.indexOf('http') === -1) {
+        return 'Модель ' + modelName(model) + ' не открывает дверь командой облака — только DTMF-кодом в звонке';
+      }
+      return '';
+    }
+
+    const OPEN_PILL = { done: 'on', denied: 'off', unavailable: 'warn' };
+
+    // 6. Открытие двери. Способ — из тех, что умеет модель; DTMF-код
+    // пишется в панель. Из админки дверь открывает команда облака через
+    // веб-API панели — вне звонка
+    function panelDoorHtml(n) {
+      const m = n.meta;
+      const model = modelOf(n);
+      const relays = model ? model.relays : 1;
+      const why = openBlockReason(n);
+      const busy = panelBusy.get(n.id) === 'open';
+      const last = m.lastOpen
+        ? pillHtml(OPEN_PILL[m.lastOpen.result], m.lastOpen.text.split(':')[0]) +
+          subHtml(m.lastOpen.text + ' · ' + stampText(m.lastOpen.at), true)
+        : subHtml(why || 'дверь из админки ещё не открывали', true);
+      const relayOpts = Array.from({ length: relays }, (_, i) => ({ value: String(i + 1), label: 'Реле ' + (i + 1) }));
+      const noCode = m.unlock === 'dtmf' && !m.dtmfCode;
+      return sectionHtml('door_open', 'Открытие двери',
+        (noCode
+          ? '<div class="card-alert" id="dtmfWarn" style="margin-bottom:12px"><span class="material-symbols-outlined">warning</span>' +
+            '<div>DTMF-код не задан — жилец не сможет открыть дверь в звонке.</div></div>'
+          : '') +
+        '<div class="form-grid">' +
+          selectHtml('Способ открытия', 'unlock', m.unlock, unlocksOf(n)) +
+          fieldHtml('DTMF-код открытия', 'dtmfCode', m.dtmfCode, { mono: true, placeholder: 'напр. 1#' }) +
+          selectHtml('Номер реле', 'relay', String(m.relay), relayOpts) +
+          readoutHtml('Открыть из админки', last +
+            actionBtn('open-door', 'door_open', busy ? 'Открываем…' : 'Открыть дверь', { busy: busy, why: why }),
+            { wide: true, id: 'openLine', live: true }) +
+        '</div>',
+        null, 'psDoor');
+    }
+
+    // Заглушка кадра: в прототипе камеры нет. Время — когда снимок получен
+    function snapshotSvg(n) {
+      const t = stampText(n.meta.snapAt);
+      return '<svg class="cam-frame" viewBox="0 0 320 180" role="img" aria-label="Кадр с камеры, демо' + (t ? ', ' + escapeHtml(t) : '') + '">' +
+        '<rect width="320" height="180" fill="#1d2630"/>' +
+        '<rect x="0" y="128" width="320" height="52" fill="#27323e"/>' +
+        '<rect x="118" y="40" width="84" height="120" rx="3" fill="#34414f" stroke="#4a5a6b"/>' +
+        '<rect x="128" y="52" width="64" height="44" fill="#2a3542"/>' +
+        '<circle cx="190" cy="112" r="4" fill="#8aa0b6"/>' +
+        '<text x="12" y="22" fill="#e6edf3" font-size="12" font-family="sans-serif">кадр с камеры, демо</text>' +
+        '<text x="308" y="170" fill="#e6edf3" font-size="11" font-family="monospace" text-anchor="end">' + escapeHtml(t) + '</text>' +
+        '</svg>';
+    }
+
+    // 7. Камера: поток по шаблону модели, учётка камеры, превью и связь с
+    // камерой VMS, по которой её находит приложение жильца
+    function panelCameraHtml(n) {
+      const m = n.meta;
+      const url = rtspOf(n);
+      const legacy = m.legacy || {};
+      let preview;
+      if (!m.host) preview = '<div class="cam-empty">нет адреса панели — превью недоступно</div>';
+      else if (!url) preview = '<div class="cam-empty">модель не выбрана — потока нет</div>';
+      else if (!m.snapAt) preview = '<div class="cam-empty">снимка ещё нет — обновите</div>';
+      else preview = snapshotSvg(n);
+      return sectionHtml('videocam', 'Камера',
+        '<div class="form-grid">' +
+          readoutHtml('Поток RTSP', url
+            ? '<span class="mono rtsp-url" id="rtspUrl">' + escapeHtml(url) + '</span>' +
+              '<span class="readout-sub">по шаблону модели</span>' +
+              actionBtn('copy-rtsp', 'content_copy', 'Копировать', { title: 'Скопировать адрес потока' })
+            : subHtml(m.host ? 'модель не выбрана — поток собирается по её шаблону' : 'нет адреса панели — поток собирается из него'),
+            { wide: true }) +
+          selectHtml('Учётные данные камеры', 'camCreds', m.camCreds, [
+            { value: 'api', label: 'Те же, что у веб-API' }, { value: 'own', label: 'Отдельные' }]) +
+          (m.camCreds === 'own'
+            ? fieldHtml('Логин камеры', 'camLogin', m.camLogin) + secretFieldHtml('Пароль камеры', m.camPassword, { key: 'camPassword' })
+            : '') +
+          '<div class="form-field wide"><label id="camPreviewL">Превью</label>' +
+            '<div class="cam-box">' +
+              '<div class="cam-preview" id="camPreview" role="status" aria-live="polite" aria-labelledby="camPreviewL">' + preview + '</div>' +
+              actionBtn('snapshot', 'photo_camera', 'Обновить снимок', url ? {} : { why: m.host ? 'Модель не выбрана' : 'Нет адреса панели' }) +
+            '</div></div>' +
+          fieldHtml('domainId', 'vmsDomainId', m.vmsDomainId, { mono: true }) +
+          fieldHtml('cameraAccessPoint', 'vmsAccessPoint', m.vmsAccessPoint, { mono: true }) +
+        '</div>' +
+        (legacy.rtsp ? noteHtml('history', 'В прежней версии поток был указан вручную: <span class="mono">' + escapeHtml(legacy.rtsp) +
+          '</span>. Теперь он собирается из адреса панели по шаблону модели.') : '') +
+        noteHtml('info', 'Связь с камерой VMS необязательна: по domainId и cameraAccessPoint камеру панели находит приложение жильца.'),
+        null, 'psCamera');
+    }
+
+    // 8. Состояние: SIP-регистрация и связь облака с панелью — разные вещи
+    function panelStateHtml(n, link) {
+      const m = n.meta;
+      let sip;
+      if (isBlocked(n)) sip = pillHtml('mute', 'нет') + subHtml('учётка заблокирована' + (m.onlineSince ? ' с ' + stampText(m.onlineSince) : ''));
+      else if (link.sip) sip = pillHtml('on', 'есть') + subHtml(m.onlineSince ? 'с ' + stampText(m.onlineSince) : 'время не известно');
+      else sip = pillHtml('off', 'нет') + subHtml(m.onlineSince ? 'с ' + stampText(m.onlineSince) : 'ещё не регистрировалась');
+      const cp = { ok: ['on', 'есть'], noanswer: ['off', 'нет ответа'], auth: ['warn', 'неверный логин'] }[m.cloud] ||
+        (m.host ? ['mute', 'не проверялась'] : ['mute', 'нет адреса панели']);
+      const cloud = pillHtml(cp[0], cp[1]) + subHtml(m.cloudAt ? 'последняя связь ' + stampText(m.cloudAt) : 'связи ещё не было');
+      return sectionHtml('monitor_heart', 'Состояние',
+        (link.lost
+          ? '<div class="card-alert lost" id="lostBanner" role="status" style="margin-bottom:12px">' +
+            '<span class="material-symbols-outlined">signal_disconnected</span><div><b>Панель не на связи с ' +
+            escapeHtml(stampText(link.lostSince)) + '</b>: нет ни SIP-регистрации, ни связи облака с панелью. ' +
+            'Звонки с неё не проходят, дверь из админки не открыть.</div></div>'
+          : '') +
+        '<div class="form-grid">' +
+          readoutHtml('SIP-регистрация', sip, { id: 'sipLine', live: true, wide: true }) +
+          readoutHtml('Связь облака с панелью', cloud, { id: 'cloudLine', live: true, wide: true }) +
+          readoutHtml('User-Agent', m.ua ? '<span class="mono">' + escapeHtml(m.ua) + '</span>' : subHtml('—')) +
+          readoutHtml('Прошивка', subHtml(m.firmware || '—')) +
+        '</div>' +
+        noteHtml('info', 'SIP-регистрация — панель сама зарегистрировалась на сервере, с неё можно позвонить. ' +
+          'Связь облака — облако достаёт до веб-API панели: может записать настройки и открыть дверь. ' +
+          'Проверить — кнопкой «Проверить связь» в разделе «Подключение облака к панели».'),
+        null, 'psState');
+    }
+
     function renderPanel(n) {
       const m = n.meta;
       const place = parentOf(n.id);
@@ -6866,14 +7581,17 @@
       const exceptions = bindingsOfPanel(n.id).map(b => ({ bind: b, premise: findNode(b.premiseId) })).filter(x => x.premise);
       const zone = zoneNode(n);
       const fixedLevel = levelFromPlace(place);
+      const ws = writeStateOf(n);
+      const link = linkOf(n);
 
       cardStats.innerHTML =
         statHtml('location_on', mountLabel(n), 'Где стоит',
           'Место установки: объект, дом, подъезд, этаж или помещение', true) +
         statHtml('height', fmtLevel(m.level), 'Уровень', 'Этаж, на котором панель физически стоит', true) +
         statHtml('home', list.length, 'Кого вызывает', 'Зона минус исключённые плюс добавленные вручную') +
-        statHtml('wifi_tethering', isBlocked(n) ? 'Заблокирована' : (isOnline(n) ? 'Онлайн' : 'Офлайн'),
-          'Регистрация', 'Состояние регистрации приходит из Kamailio, из интерфейса не переключается', true);
+        statHtml(link.key === 'online' ? 'wifi_tethering' : 'wifi_off', capFirst(LINK_TEXT[link.key]), 'Связь',
+          'SIP-регистрация и связь облака с панелью — раздел «Состояние»', true) +
+        statHtml('upload', capFirst(ws.short), 'Запись в панель', ws.text, true);
 
       defineList('pflats', {
         items: list,
@@ -6891,44 +7609,19 @@
         empty: 'Исключений нет — панель вызывает ровно свою зону'
       });
 
-      const types = PROFILES[code].panelTypes.map(t => ({ value: t.key, label: t.label }));
-      const zones = zoneOptions(place.id).map(z => ({ value: z.id, label: z.label }));
       const alerts = clashes.length
         ? ['Конфликт кодов вызова: ' + clashText(clashes) + '. С этой панели одно из помещений с каждым таким кодом недостижимо.']
         : [];
+      if (link.lost) alerts.push('Панель не на связи с ' + stampText(link.lostSince) + ' — подробности в разделе «Состояние».');
+      if (!modelOf(n)) {
+        alerts.push('Модель не выбрана' + (m.legacy && m.legacy.model
+          ? ': в прежней версии было указано «' + m.legacy.model + '», такой модели в справочнике нет'
+          : '') + '. Выберите модель в разделе «Модель» — от неё зависят поток камеры и способы открытия.');
+      }
 
       cardSections.innerHTML =
         alertsHtml(alerts) +
-        sectionHtml('location_on', 'Место, уровень и зона',
-          '<div class="form-grid">' +
-            readoutHtml('Где стоит', readoutText(mountLabel(n))) +
-            selectHtml('Тип панели', 'ptype', m.ptype, types) +
-            (fixedLevel !== null
-              ? readoutHtml('Уровень', readoutText(fmtLevel(fixedLevel) + ' — по этажу, менять нельзя'))
-              : fieldHtml('Уровень', 'level', m.level, { type: 'number', min: LEVEL_MIN, max: LEVEL_MAX })) +
-            selectHtml('Зона обслуживания', 'zoneId', m.zoneId, zones, { wide: true }) +
-          '</div>' +
-          noteHtml('info', 'Зона — правило: «вызывать всех в этом контейнере». Новое помещение в зоне начинает вызываться само. ' +
-            'Исключения ниже — точечные отступления: убранные из зоны и добавленные вне её.')) +
-        '<div class="detail-section"><div class="section-title">' +
-          '<span class="material-symbols-outlined">settings</span>Параметры SIP и оборудования' +
-        '</div>' +
-        '<div class="form-grid">' +
-          sipFieldsHtml(n) +
-          secretFieldHtml('Пароль SIP-учётки', m.password) +
-          '<div class="form-field"><label>&nbsp;</label>' +
-            '<button class="readout-btn" type="button" data-action="regen-password" style="height:38px" ' +
-              'title="Сервер выдаст новый пароль; его нужно записать в панель">' +
-            '<span class="material-symbols-outlined">autorenew</span>Перевыпустить пароль</button></div>' +
-          selectHtml('Производитель', 'vendor', VENDORS.indexOf(m.vendor) === -1 ? VENDORS[0] : m.vendor, VENDORS) +
-          fieldHtml('Модель', 'model', m.model, { placeholder: 'напр. ' + (VENDOR_DEMO[m.vendor] || VENDOR_DEMO.Beward).model }) +
-          selectHtml('Открытие двери', 'unlock', unlockValue(m.unlock), UNLOCKS) +
-          fieldHtml('IP-адрес', 'ip', m.ip, { placeholder: '10.0.0.9' }) +
-          fieldHtml('ID камеры в VMS', 'camId', m.camId, { placeholder: 'CAM-01' }) +
-          registrationFieldHtml(n) +
-          blockFieldHtml(n) +
-          fieldHtml('RTSP-поток камеры', 'rtsp', m.rtsp, { wide: true, mono: true, placeholder: 'rtsp://…/av0_0' }) +
-        '</div></div>' +
+        panelPlaceHtml(n, place, code, fixedLevel) +
         listSectionHtml({
           key: 'pexc', icon: 'rule', title: 'Исключения из зоны', search: false,
           actions: []
@@ -6938,6 +7631,13 @@
           actions: [{ action: 'bind-flats', icon: 'link', title: 'Выбрать помещения: отметки вне зоны станут добавленными, снятые в зоне — исключёнными' }],
           scroll: true
         }) +
+        panelModelHtml(n) +
+        panelCloudHtml(n) +
+        panelSipHtml(n, ws) +
+        panelWritesHtml(n) +
+        panelDoorHtml(n) +
+        panelCameraHtml(n) +
+        panelStateHtml(n, link) +
         sectionHtml('info', 'Принадлежность',
           noteHtml('apartment', 'Панель принадлежит объекту «' + escapeHtml(obj ? obj.name : '—') + '» и вызывать может только его ' +
             'помещения. Чтобы перенести её в другой объект, создайте панель там или объедините объекты.'));
@@ -7696,11 +8396,14 @@
         '<div id="pZoneBox"></div>' +
         sipIssueHtml() +
         modalSelect('pVendor', 'Производитель', VENDORS.map(v => ({ value: v, label: v })), VENDORS[0]) +
-        modalInput('pModel', 'Модель', '', 'напр. Beward DKS-15374 или BAS-IP AV-03BD') +
-        modalInput('pRtsp', 'RTSP-поток камеры', '', 'rtsp://…/av0_0') +
-        '<div class="modal-hint">У панели своя SIP-учётка: номер и пароль выдаёт сервер. ' +
-          'Кого она вызывает, задаёт зона: новые помещения в ней начнут вызываться сами. Исключения правятся потом — ' +
-          'в карточке панели или помещения.</div>' +
+        '<div id="pModelBox"></div>' +
+        modalInput('pHost', 'Адрес панели — IP или имя', '', 'напр. 10.0.0.9', ' autocomplete="off"') +
+        modalSelect('pAccess', 'Доступ облака к панели за NAT', ACCESS_MODES, ACCESS_MODES[0].value) +
+        '<div id="pUnlockBox"></div>' +
+        '<div class="modal-hint" id="pHostWarn" role="status" aria-live="polite" style="color:var(--one-warning-text)"></div>' +
+        '<div class="modal-hint">У панели своя SIP-учётка: номер и пароль выдаёт сервер, а в панель их запишет облако — ' +
+          'SIP-учётку и сервер вручную не вводят. Кого она вызывает, задаёт зона: новые помещения в ней начнут вызываться сами. ' +
+          'Исключения правятся потом — в карточке панели или помещения.</div>' +
         '<div class="modal-error" id="pErr"></div>',
         ghostBtn('Отмена') + primaryBtn('pOk', 'Создать'),
         'modal-fixed');
@@ -7726,6 +8429,33 @@
         enhanceSelects(document.getElementById('pZoneBox'));
       }
       syncPlace();
+
+      // Модель — из справочника выбранного производителя, способы открытия
+      // — те, что умеет модель
+      const vendorSelect = document.getElementById('pVendor');
+      const hostInput = document.getElementById('pHost');
+      function syncUnlock() {
+        const model = findModel(document.getElementById('pModel').value);
+        const opts = UNLOCKS.filter(u => model.unlocks.indexOf(u.value) !== -1);
+        document.getElementById('pUnlockBox').innerHTML = modalSelect('pUnlock', 'Способ открытия', opts,
+          model.unlocks.indexOf('http') !== -1 ? 'http' : model.unlocks[0]);
+        enhanceSelects(document.getElementById('pUnlockBox'));
+      }
+      function syncModels() {
+        document.getElementById('pModelBox').innerHTML = modalSelect('pModel', 'Модель',
+          modelsOf(vendorSelect.value).map(x => ({ value: x.id, label: x.label })), modelsOf(vendorSelect.value)[0].id);
+        enhanceSelects(document.getElementById('pModelBox'));
+        document.getElementById('pModel').addEventListener('change', syncUnlock);
+        syncUnlock();
+      }
+      function syncHost() {
+        document.getElementById('pHostWarn').textContent = hostInput.value.trim()
+          ? '' : 'Без адреса облако не запишет настройки в панель и не откроет дверь. Адрес можно задать и потом, в карточке.';
+      }
+      vendorSelect.addEventListener('change', syncModels);
+      hostInput.addEventListener('input', syncHost);
+      syncModels();
+      syncHost();
 
       // Тип и имя следуют за местом, пока их не начали править вручную.
       // settingType отличает подстановку по месту от выбора пользователя:
@@ -7760,6 +8490,11 @@
           showModalError('pErr', 'Уровень — целое число: −1 для подземного въезда, 0 или 1 для входа', levelInput);
           return;
         }
+        const host = hostInput.value.trim();
+        if (host && !HOST_RE.test(host)) {
+          showModalError('pErr', 'Адрес панели — IP или имя, например 10.0.0.9 или panel-1.local: без http://, порта и пути', hostInput);
+          return;
+        }
         const zoneId = document.getElementById('pZone').value;
         const clashes = codeClashes(premisesUnder(zoneId ? findNode(zoneId) : null));
         if (clashes.length) {
@@ -7772,15 +8507,14 @@
         const sip = issueSip('panel');
         const numErr = sipError(sip);
         if (numErr) { showModalError('pErr', numErr); return; }
-        const panel = mk(name, 'panel', {
+        // Новая панель: облако в неё ещё ничего не писало — «нужно
+        // записать: новая панель». Логин и пароль веб-API вводят в карточке
+        const panel = mk(name, 'panel', Object.assign(panelDefaults(vendorSelect.value, document.getElementById('pModel').value), {
           sipNumber: sip, password: rndPwd(10),
-          vendor: document.getElementById('pVendor').value,
-          model: document.getElementById('pModel').value.trim(),
-          rtsp: document.getElementById('pRtsp').value.trim(),
-          unlock: 'http', ip: '', camId: '',
-          ptype: typeSelect.value, level: fixed !== null ? fixed : Number(levelInput.value.trim()), zoneId: zoneId,
-          online: false, blocked: false, checkedAt: null
-        });
+          host: host, access: document.getElementById('pAccess').value,
+          unlock: document.getElementById('pUnlock').value,
+          ptype: typeSelect.value, level: fixed !== null ? fixed : Number(levelInput.value.trim()), zoneId: zoneId
+        }));
         closeModal();
         (place.children = place.children || []).push(panel);
         finishCreate(panel, place.id, 'Панель «' + name + '» создана · SIP-номер ' + sip);
@@ -8625,6 +9359,69 @@
         value = Number(String(value).trim());
       }
 
+      // Поля панели из разделов карточки. Подключение облака (адрес, порт,
+      // протокол, логин) — настройки облака: в панель их не пишут, но после
+      // смены адреса облако по нему ещё не обращалось. Транспорт и DTMF-код
+      // пишутся в панель — их смена даёт «нужно записать» сама, через
+      // writeStateOf
+      if (n.type === 'panel') {
+        const m = n.meta;
+        if (key === 'host') {
+          value = String(value).trim();
+          if (value && !HOST_RE.test(value)) {
+            reject('Адрес панели — IP или имя, например 10.0.0.9 или panel-1.local: без http://, порта и пути');
+            return;
+          }
+          if (value !== m.host) { m.cloud = ''; m.checkResult = ''; }
+        }
+        if (key === 'port') {
+          const v = String(value).trim();
+          if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 65535) { reject('Порт — число от 1 до 65535'); return; }
+          value = Number(v);
+          if (value !== m.port) { m.cloud = ''; m.checkResult = ''; }
+        }
+        if (key === 'scheme') {
+          if (!SCHEMES.some(x => x.value === value)) { reject('Протокол — HTTP или HTTPS'); return; }
+          // Порт по умолчанию следует за протоколом, заданный вручную — нет
+          if (m.port === SCHEME_PORT[m.scheme]) m.port = SCHEME_PORT[value];
+          if (value !== m.scheme) { m.cloud = ''; m.checkResult = ''; }
+        }
+        if (key === 'access' && !ACCESS_MODES.some(x => x.value === value)) { reject('Нет такого способа доступа'); return; }
+        if (key === 'apiLogin' || key === 'camLogin' || key === 'vmsDomainId' || key === 'vmsAccessPoint') value = String(value).trim();
+        if (key === 'transport' && !TRANSPORTS.some(x => x.value === value)) { reject('Транспорт — UDP или TCP'); return; }
+        if (key === 'dtmfCode') {
+          value = String(value).trim();
+          if (value && !DTMF_RE.test(value)) { reject('DTMF-код — цифры, * и #, до 8 знаков'); return; }
+        }
+        if (key === 'relay') {
+          const max = modelOf(n) ? modelOf(n).relays : 1;
+          value = Number(value);
+          if (!(value >= 1 && value <= max)) { reject('У модели реле от 1 до ' + max); return; }
+        }
+        if (key === 'unlock' && !unlocksOf(n).some(u => u.value === value)) {
+          reject('Модель этот способ открытия не поддерживает');
+          return;
+        }
+        if (key === 'camCreds' && value !== 'api' && value !== 'own') return;
+        // Сменили производителя — модель прежнего ему не подходит
+        if (key === 'vendor') {
+          if (VENDORS.indexOf(value) === -1) return;
+          if (value !== m.vendor) { m.modelId = ''; note = 'Производитель сменён — выберите модель'; }
+        }
+        // От модели зависят способы открытия и число реле
+        if (key === 'modelId') {
+          const model = findModel(value);
+          if (!model || model.vendor !== m.vendor) return;
+          const notes = [];
+          if (model.unlocks.indexOf(m.unlock) === -1) {
+            m.unlock = model.unlocks[0];
+            notes.push('способ открытия — ' + UNLOCK_SHORT[m.unlock]);
+          }
+          if (m.relay > model.relays) { m.relay = 1; notes.push('реле 1'); }
+          if (notes.length) note = 'Модель ' + modelName(model) + ': ' + notes.join(', ');
+        }
+      }
+
       // Смена зоны меняет, кого панель вызывает. Исключения, которые после
       // неё ничего не исключают (помещение уже вне зоны) или ничего не
       // добавляют (оно уже в зоне), снимаются — иначе висели бы мёртвым грузом
@@ -8649,7 +9446,7 @@
 
       if (n.type === 'object' && key === 'server') {
         if (state.servers.indexOf(value) === -1) { reject('Сервера «' + value + '» в установке нет'); return; }
-        note = 'Сервер объекта сменён. В продукте это перенос всех его SIP-учёток — отдельная операция со своим сценарием.';
+        note = 'Сервер объекта сменён: его панели нужно записать заново. В продукте это перенос всех его SIP-учёток — отдельная операция со своим сценарием.';
       }
 
       n.meta[key] = value;
@@ -8705,7 +9502,8 @@
       if (!n || n.type !== 'panel') return;
       openConfirm('Перевыпустить пароль панели?',
         'Сервер выдаст панели «' + n.name + '» новый пароль, старый перестанет действовать сразу. ' +
-          'Панель перестанет регистрироваться, пока новый пароль не записан в неё.',
+          'Панель перестанет регистрироваться, пока новый пароль не записан в неё. ' +
+          'Пароль нужно будет записать в панель — кнопкой «Записать в панель» в разделе «SIP».',
         'Перевыпустить', true,
         function() {
           n.meta.password = rndPwd(10);
@@ -8715,18 +9513,147 @@
         });
     }
 
-    // Опрос статуса: GET /api/subscriber/status/{username}/{domain}. Прототип
-    // сервера не имеет и отдаёт последнее известное состояние, но отмечает,
-    // когда оно получено — иначе непонятно, насколько показанию можно верить.
+    // ===== ДЕЙСТВИЯ С ПАНЕЛЬЮ =====
+    // Обращение облака к веб-API панели — имитация по демо-состоянию панели
+    // (meta.demo): 'ok', 'noaddr' (адреса нет), 'noanswer' (панель не
+    // отвечает), 'nologin' (логин или пароль веб-API не заданы), 'auth'
+    // (панель их не приняла)
+    function contactPanel(n) {
+      const m = n.meta;
+      const d = m.demo || {};
+      if (!m.host) return 'noaddr';
+      if (!d.reachable) return 'noanswer';
+      if (!m.apiLogin || !m.apiPassword) return 'nologin';
+      if ((d.login != null && d.login !== m.apiLogin) || (d.password != null && d.password !== m.apiPassword)) return 'auth';
+      return 'ok';
+    }
+
+    // Итог обращения запоминается: время проверки, состояние связи облака,
+    // время последней удачной связи и прошивка, которую сообщила панель
+    function noteContact(n, res) {
+      const m = n.meta;
+      const now = demoNow();
+      m.checkedAt = now;
+      m.checkResult = res;
+      m.cloud = res === 'ok' ? 'ok' : (res === 'noanswer' ? 'noanswer' : (res === 'noaddr' ? '' : 'auth'));
+      if (res === 'ok') {
+        m.cloudAt = now;
+        if (modelOf(n)) m.firmware = modelOf(n).fw;
+      }
+    }
+
+    const CONTACT_FAIL = {
+      noaddr: 'не задан адрес панели — облаку некуда обратиться',
+      noanswer: 'панель не отвечает',
+      nologin: 'не заданы логин и пароль веб-API панели',
+      auth: 'панель не приняла логин и пароль веб-API'
+    };
+
+    function afterPanelAction() {
+      saveState();
+      refreshTreeMeta();
+      updateStatus();
+      renderCard();
+    }
+
+    // «Проверить связь» — одна кнопка вместо прежнего «Опросить»: облако
+    // обращается к веб-API панели, а SIP-регистрацию отдаёт сервер
+    // (GET /api/subscriber/status/{username}/{domain}). В прототипе
+    // регистрация следует за тем, что записано в панель
     function checkStatus(id) {
       const n = findNode(id);
-      if (!n) return;
-      n.meta.checkedAt = new Date().toTimeString().slice(0, 5);
-      saveState();
+      if (!n || n.type !== 'panel') return;
+      const res = contactPanel(n);
+      noteContact(n, res);
+      afterPanelAction();
+      const sip = isBlocked(n) ? 'нет — учётка заблокирована' : (n.meta.online ? 'есть' : 'нет');
+      showToast((res === 'ok' ? 'Связь с панелью есть' : 'Связи с панелью нет: ' + CONTACT_FAIL[res]) + ' · SIP-регистрация ' + sip);
+    }
+
+    // «Записать в панель»: облако пишет в панель её SIP-учётку, сервер и
+    // порт, транспорт, домен, режим набора и DTMF-код. Таблицу квартир не
+    // пишет (решение 20/04). Короткое ожидание — затем итог
+    function writePanel(id) {
+      const n = findNode(id);
+      if (!n || n.type !== 'panel' || panelBusy.has(id)) return;
+      panelBusy.set(id, 'write');
       renderCard();
-      showToast(isBlocked(n)
-        ? 'SIP-учётка заблокирована — не регистрируется'
-        : 'SIP-сервер отвечает: ' + (n.meta.online ? 'зарегистрирована' : 'регистрации нет'));
+      setTimeout(function() {
+        panelBusy.delete(id);
+        const node = findNode(id);
+        if (!node) return;
+        const m = node.meta;
+        const res = contactPanel(node);
+        noteContact(node, res);
+        if (res === 'ok') {
+          m.written = expectedConfig(node);
+          m.writtenAt = demoNow();
+          m.writeNote = '';
+          m.writeError = null;
+          m.demo.sip = Object.assign({}, m.written);
+        } else {
+          m.writeError = { reason: CONTACT_FAIL[res], at: demoNow() };
+        }
+        afterPanelAction();
+        showToast('Панель «' + node.name + '»: ' + (res === 'ok' ? 'настройки записаны' : 'не записано — ' + CONTACT_FAIL[res]));
+      }, PANEL_CALL_MS);
+    }
+
+    // «Открыть дверь» вне звонка: команда облака через веб-API панели,
+    // с подтверждением. Нет связи — «недоступно», логин не принят — «отказ»
+    function openDoor(id) {
+      const n = findNode(id);
+      if (!n || n.type !== 'panel' || panelBusy.has(id)) return;
+      const why = openBlockReason(n);
+      if (why) { showToast(why); return; }
+      openConfirm('Открыть дверь?',
+        'Облако даст панели «' + n.name + '» команду открыть дверь (реле ' + n.meta.relay + '). ' +
+          'Дверь откроется для всех, кто стоит рядом.',
+        'Открыть', false,
+        function() {
+          panelBusy.set(id, 'open');
+          renderCard();
+          setTimeout(function() {
+            panelBusy.delete(id);
+            const node = findNode(id);
+            if (!node) return;
+            const res = contactPanel(node);
+            noteContact(node, res);
+            let r;
+            if (res === 'ok') r = { result: 'done', text: 'выполнено: реле ' + node.meta.relay };
+            else if (res === 'auth' || res === 'nologin') r = { result: 'denied', text: 'отказ: ' + CONTACT_FAIL[res] };
+            else r = { result: 'unavailable', text: 'недоступно: ' + CONTACT_FAIL[res] };
+            node.meta.lastOpen = Object.assign(r, { at: demoNow() });
+            afterPanelAction();
+            showToast('Дверь «' + node.name + '»: ' + r.text);
+          }, PANEL_CALL_MS);
+        });
+    }
+
+    // «Обновить снимок»: кадр берётся с потока камеры панели
+    function refreshSnapshot(id) {
+      const n = findNode(id);
+      if (!n || n.type !== 'panel') return;
+      if (!n.meta.host) { showToast('Нет адреса панели — превью недоступно'); return; }
+      if (!rtspOf(n)) { showToast('Модель не выбрана — потока камеры нет'); return; }
+      const ok = !!(n.meta.demo || {}).reachable;
+      if (ok) n.meta.snapAt = demoNow();
+      afterPanelAction();
+      showToast(ok ? 'Снимок обновлён' : 'Снимок не получен: панель не отвечает');
+    }
+
+    // Копирование в буфер обмена — с запасным путём для старых браузеров
+    function copyText(text, done, area) {
+      const ok = () => showToast(done);
+      const fallback = () => {
+        try {
+          if (area) area.select();
+          document.execCommand('copy');
+          ok();
+        } catch (e) { showToast('Не удалось скопировать'); }
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, fallback);
+      else fallback();
     }
 
     // Свой тип помещения установки дописывается к базовым из профиля
@@ -8845,7 +9772,8 @@
       }
       if (n.type === 'panel') {
         add('bind-flats', 'link', 'Выбрать вызываемые помещения');
-        add('check-status', 'refresh', 'Опросить статус', 'на SIP-сервере');
+        add('check-status', 'network_check', 'Проверить связь', 'SIP-регистрация и веб-API');
+        add('write-panel', 'upload', 'Записать в панель', 'SIP-учётка, сервер, DTMF');
         add('toggle-blocked', n.meta.blocked ? 'lock_open' : 'block',
           (n.meta.blocked ? 'Разблокировать' : 'Заблокировать') + ' панель');
       }
@@ -9087,6 +10015,10 @@
       else if (action === 'check-status') checkStatus(n.id);
       else if (action === 'delete-node') deleteNode(n.id);
       else if (action === 'regen-password') regenPassword(n.id);
+      else if (action === 'write-panel') writePanel(n.id);
+      else if (action === 'open-door') openDoor(n.id);
+      else if (action === 'snapshot') refreshSnapshot(n.id);
+      else if (action === 'copy-rtsp') copyText(rtspOf(n), 'Адрес потока скопирован');
     }
 
     // «Добавить» действует в контексте выбранного узла: выбрана улица —
@@ -9180,7 +10112,7 @@
         panelsOf(o).forEach(p => out.push({
           kind: 'панель', name: p.name, sipNumber: p.meta.sipNumber,
           server: o.meta.server, realm: state.cfg.realm, blocked: isBlocked(p),
-          state: isBlocked(p) ? 'заблокирована' : (isOnline(p) ? 'онлайн' : 'офлайн'),
+          state: LINK_TEXT[linkOf(p).key],
           note: locationText(p.id) + ', вызывает ' + countText(callees(p).length, 'premise')
         }));
         premisesOf(o).forEach(f => membersOfPremise(f.id).forEach(m => devicesOfPerson(m.personId).forEach(d => {
@@ -9245,11 +10177,7 @@
       document.getElementById('provCopy').addEventListener('click', function() {
         const area = document.getElementById('provCommands');
         area.select();
-        const done = () => showToast('Команды скопированы в буфер обмена');
-        if (navigator.clipboard) navigator.clipboard.writeText(commands).then(done, () => {
-          try { document.execCommand('copy'); done(); } catch (e) { showToast('Не удалось скопировать'); }
-        });
-        else { try { document.execCommand('copy'); done(); } catch (e) { showToast('Не удалось скопировать'); } }
+        copyText(commands, 'Команды скопированы в буфер обмена', area);
       });
     }
 
@@ -9606,8 +10534,10 @@
       const filterBtn = e.target.closest('.fleet-filter-btn');
       if (filterBtn) {
         fleet.status = filterBtn.dataset.mode;
-        cardSections.querySelectorAll('.fleet-filter-btn')
-          .forEach(b => b.classList.toggle('active', b === filterBtn));
+        cardSections.querySelectorAll('.fleet-filter-btn').forEach(b => {
+          b.classList.toggle('active', b === filterBtn);
+          b.setAttribute('aria-pressed', String(b === filterBtn));
+        });
         renderFleetTable();
         return;
       }
@@ -9633,6 +10563,7 @@
         const shown = input.type === 'text';
         input.type = shown ? 'password' : 'text';
         secretBtn.title = shown ? 'Показать пароль' : 'Скрыть пароль';
+        secretBtn.setAttribute('aria-label', secretBtn.title);
         secretBtn.querySelector('.material-symbols-outlined').textContent = shown ? 'visibility' : 'visibility_off';
         return;
       }
