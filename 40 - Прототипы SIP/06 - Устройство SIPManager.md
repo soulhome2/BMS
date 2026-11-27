@@ -1,627 +1,320 @@
 # Устройство микросервиса SIPManager
 
-Дата актуализации: 2026-07-30.
-
-Документ описывает фактическое состояние по локальным исходникам:
-
-- SIPManager: `/home/aslan/SipManager/sipmanager`;
-- Kamailio: `/home/aslan/Kamailio/kamailio`;
-- документация прототипов: `/home/aslan/Downloads/BMS 1/BMS/Прототипы SIP`.
-
-Если в исходниках нет ответа на поставленный вопрос, это отмечено явно.
+> **Статус:** 🟢 описание по коду · **Дата:** 2026-11-27 · **Предмет:** что внутри sipmanager: структура, данные, API, push, связь с Kamailio, чего нет
+>
+> **Вердикт:** sipmanager — небольшой Go-сервис облака (около 3,5 тыс. строк без сгенерированного кода и тестов, 2,9 тыс. без пустых строк). Он выдаёт SIP-учётки панелям и жильцам, записывает их в Kamailio, хранит дерево папок и общий доступ, принимает от Kamailio сигнал о входящем звонке и шлёт push. Сам SIP он не обрабатывает. Учётка жильца привязана к одному email, push уходит на одно устройство. Событий, управления звонком, повторной доставки в Kamailio и сверки с ним нет. В develop облака сервис не влит.
 
 ---
 
-## Краткий вывод
+## Исходники
 
-**SIPManager** - это отдельный Go-микросервис-оркестратор для управления SIP-объектами, подписками на push-уведомления и связью с Kamailio. Он не является SIP-сервером и не обрабатывает SIP-пакеты напрямую.
+| Что | Где | Версия |
+|---|---|---|
+| sipmanager, главная версия | axxoncloudgo, ветка `feature/sipmanager_microservice`, папка `sipmanager/` | `a93399952`, 2026-10-06 |
+| Права, клиент backend, env, сборка, nginx | та же ветка axxoncloudgo: `model/permissions`, `model/urls.go`, `handler/rest/client`, `tools/env`, `local.mk`, `Makefile`, `tools/compose`, `tools/docker` | `a93399952` |
+| develop облака (проверка, влит ли sipmanager) | axxoncloudgo, `origin/develop` | `00462998c`, 2026-11-26 — папки `sipmanager/` нет |
+| sipmanager, устаревшая копия | отдельный репозиторий `NEW/sipmanager`, `master` | `85dc81e`, 2026-07-09 |
+| Kamailio (обратная сторона вызовов) | репозиторий `NEW/kamailio`, `main` | `3d21855`, 2026-11-12 |
+| Мобильные клиенты (есть ли подписка на push в sipmanager) | apple-v5, ветка `dev`; android-intercom, `master` | `8b2183c`, 2026-08-19; `219e934`, 2026-04-20 |
+| Стенд | `https://axxonnet.test`, сервис `ac_sipmanager` с заглушкой Kamailio, без ключей APNS/FCM | GET-запросы 2026-11-27; база, данные и ответ поиска интеграторов — по описанию стенда |
 
-**Kamailio в этой связке - отдельный самостоятельный серверный процесс/демон**, запущенный отдельным сервисом/контейнером. Это **не подключаемая библиотека**, не Go-модуль и не код, который загружается в память SIPManager.
+Ссылки на код ниже даны так: `sipmanager/…:строка` — файл в axxoncloudgo на `a93399952`; `kamailio.cfg:строка` — `kamailio/kamailio.cfg` в репозитории Kamailio на `3d21855`.
 
-SIPManager подключается к Kamailio **по сети через HTTP API**:
-
-- `SIPMANAGER_KAMAILIO_HTTP_API_URL=http://kamailio:8080` - HTTP API Kamailio для subscriber/status;
-- `SIPMANAGER_SIP_SERVER_ADDR=...:5060` - адрес SIP-сервера, который SIPManager отдает клиентам как точку регистрации SIP UA;
-- Kamailio сам принимает SIP на `5060/udp` и `5060/tcp`;
-- Kamailio сам вызывает SIPManager по HTTP: `POST /api/v1/sipmanager/calls` при начальном SIP `INVITE`.
+**Устаревшая копия `NEW/sipmanager`.** Она старее ветки облака и устроена иначе: точка входа `cmd/main.go`, свой клиент backend (`client/backend_client.go`), свой Dockerfile с `HEALTHCHECK` и бинарником в `/usr/local/bin`, права проверяет по старым флагам `CanManageSip`/`CanViewSip` (`service/service.go:161`, `:226`). Описание ниже к ней не относится.
 
 ---
 
-## Роль компонентов
+## Место в системе
 
 ```text
-AxxonNext / AxxonNet UI
-    |
-    | REST + JWT
-    v
-SIPManager :9010
-    |-- Backend HTTP client: auth / permissions / users
-    |-- SIPManager Postgres: panels, accounts, tree, subscriptions, shares
-    |-- Push: APNS / FCM
-    |
-    | HTTP API :8080
-    v
-Kamailio process/container
-    |-- SIP :5060 UDP/TCP
-    |-- HTTP API :8080
-    |-- JSON-RPC /RPC only from localhost
-    |-- Postgres kamailio DB: subscriber, location, acc
-    |
-    | RTPEngine NG UDP :2223
-    v
-RTPEngine
+Портал облака (раздел SIP) / мобильное приложение
+        │  REST + JWT облака
+        ▼
+sipmanager :9010  ── S2S HTTP ──▶ backend облака (проверка JWT, пользователи)
+   │   │
+   │   └── Postgres (та же база, что у backend; свои таблицы sip_*)
+   │   └── APNS (VoIP push) / FCM
+   │
+   │  HTTP :8080 (создать / удалить / статус учётки)
+   ▼
+Kamailio  ── SIP :5060 ──  панели и SIP-клиенты
+   │
+   └── на первый INVITE: HTTP POST {sipmanager}/calls
 ```
 
-### SIPManager
+- Kamailio — отдельный процесс в своём контейнере, не библиотека. sipmanager ходит к нему только по HTTP через `net/http` (`sipmanager/service/clients/kamailio.go:53-63`). JSON-RPC, MI, сокетов и SIP-стека в sipmanager нет.
+- Обратно Kamailio вызывает sipmanager асинхронно: `http_async_query` на `{sipmanager.api_url}/calls` при первом INVITE (`kamailio.cfg:361-366`, `:1201-1231`). Адрес по умолчанию в конфиге — `http://172.18.0.3:9010/api/v1/sipmanager` (`kamailio.cfg:178`).
+- База: в `tools/env/dev.env:1280` у sipmanager та же строка подключения, что у backend (`:258`) — общая Postgres. Таблицы миграций свои: `sipmanager_gorp_migrations` (`sipmanager/store/store.go:92`). На стенде иначе: у sipmanager отдельная база `sipmanager` в том же сервере Postgres (контейнер `ac_db`), по описанию стенда, раздел «Данные».
+- Развёртывание: сервис `sipmanager` в swarm-стеке облака, образ `ac/sipmanager`, порт `9010:9010` опубликован (`tools/compose/anticonsul-ac.docker-stack.yml:208-214`). Внешний nginx облака проксирует весь префикс `/api/v1/sipmanager/` на `sipmanager:9010` (`tools/docker/nginx.anticonsul.conf:53-56`, `:217-221`; `nginx.ssl.conf:211-214`; `nginx.vms.conf:181-184`).
+- Сборка: локально — `make build-sipmanager` (`local.mk:163-166`); в CI-целях основного `Makefile` бинарник и образ уже собираются и выгружаются: `bs-build-images` (`Makefile:400`, `:417` — `docker build … -t ac/sipmanager`), `bs-export-images` (`:443` — `sipmanager.img`), `build-server` и `build-base-binaries` (`:528`, `:536`). Нет манифестов для production (Helm, Kubernetes, systemd), HA и балансировки.
 
-Назначение:
-
-- хранит SIP-панели и SIP-аккаунты в своей БД;
-- строит дерево SIP-объектов для UI;
-- проверяет права пользователя через backend;
-- создает и удаляет SIP subscriber в Kamailio;
-- проверяет online/offline статус subscriber через Kamailio;
-- принимает внутренний webhook входящего звонка от Kamailio;
-- отправляет VoIP push в APNS/FCM.
-
-### Kamailio
-
-Назначение:
-
-- SIP registrar/proxy/router;
-- принимает `REGISTER`, `INVITE`, `BYE`, `CANCEL`, `ACK` и другие SIP-сообщения;
-- хранит SIP-регистрации в своей таблице `location`;
-- хранит credentials subscriber в своей таблице `subscriber`;
-- делает accounting в `acc`;
-- управляет медиарелеем через `rtpengine_manage(...)`;
-- вызывает SIPManager по HTTP при входящем начальном `INVITE`.
-
-### RTPEngine
-
-Назначение:
-
-- отдельный медиарелей;
-- управляется Kamailio по UDP `10.250.0.3:2223`;
-- прокидывает RTP-порты `10000-10100/udp` в текущем compose;
-- в текущем конфиге используется профиль классического SIP/RTP, а не полноценный браузерный WebRTC gateway.
+Kamailio подробно — [[03 - Состояние Kamailio|40/03]], подключение к облаку и порталу — [[04 - Состояние интеграции облака и sipmanager|40/04]].
 
 ---
 
-## Внутренняя структура SIPManager
+## Структура кода
 
-### Точка входа
+| Слой | Файл | Что делает |
+|---|---|---|
+| Точка входа | `sipmanager/cmd/sipmanager/main.go` | читает env, логгер, `service.New`, HTTP-сервер на `SIPMANAGER_PORT`, остановка по SIGINT/SIGTERM за 5 с (`:21-52`) |
+| Конфигурация | `sipmanager/config/config.go` | 16 параметров из env (таблица ниже) |
+| HTTP | `sipmanager/handlers/handlers.go` + `handlers/boilerplate/*` | Gin, код маршрутов сгенерирован oapi-codegen из swagger (`local.mk:274-279`); база URL `/api/v1/sipmanager` (`handlers.go:80-82`) |
+| Логика | `sipmanager/service/service.go` | права, создание и удаление учёток, дерево, общий доступ, подписка на push, входящий звонок, статус |
+| Хранилище | `sipmanager/store/store.go`, `store/migrations/001…005` | Postgres через pgx + dat; миграции накатываются при старте (`store.go:55-58`, `:86-101`) |
+| Kamailio | `sipmanager/service/clients/kamailio.go`, `fake_kamailio.go` | HTTP-клиент и заглушка |
+| Push | `sipmanager/push/push_service.go` | APNS (VoIP) и FCM |
+| Образ | `sipmanager/Dockerfile` | `alpine:3.9.2`, бинарник `/bin/sipmanager` (`:1-8`) |
 
-Файл: `sipmanager/cmd/main.go`.
+Клиент backend берётся общий из облака: `handler/rest/client.NewBackendClientV1AndS2s` (`sipmanager/service/service.go:108`). Тесты есть (`service/service_test.go` — 18 тестов, `store/store_test.go`, `clients/kamailio_test.go`); при подготовке документа не запускались.
 
-Процесс:
+---
 
-1. читает env-конфигурацию через `config.ReadConfig()`;
-2. инициализирует logger;
-3. создает `service.New(cfg, logger)`;
-4. создает HTTP handler через `handlers.GetHandler(...)`;
-5. запускает HTTP server на `SIPMANAGER_PORT`, по умолчанию `9010`;
-6. на `SIGINT/SIGTERM` делает graceful shutdown.
+## Модель данных
 
-### Конфигурация
+Пять миграций, все в `sipmanager/store/migrations/`.
 
-Файл: `sipmanager/config/config.go`.
+| Таблица | Поля | Особенности |
+|---|---|---|
+| `sip_panels` (001) | `id uuid`, `integrator_id`, `sip_number`, `password`, `realm`, `history_time` | номер из общей последовательности `sip_number_sequence` (`001:2`, `:8`); уникальность `(realm, sip_number)` среди живых (`001:16`) |
+| `sip_accounts` (002) | то же + `email` | номер из той же последовательности (`002:7`); **email уникален на всю базу** среди живых записей (`002:17`) |
+| `sip_nodes` (003) | `id`, `path ltree`, `name`, `sip_id`, `sip_type` (`panel`/`account`), `integrator_id`, `history_time` | дерево папок; корень `path = '1'` без владельца создаётся миграцией (`003:20-23`) |
+| `sip_device_subscriptions` (004) | `user_id`, `device_token`, `os`, `email`, `timezone`, `locale`, `created_at` | уникальность `(user_id, device_token)` (`004:14`) |
+| `sip_shared_devices` (005) | `owner_id`, `shared_to_id`, `device_type` (`sip_panel`/`sip_account`), `sip_id` | кому владелец открыл панель или учётку (`005:2-16`) |
 
-Ключевые переменные:
+Что из этого следует:
 
-| Переменная | Роль |
+- **Номера** панелей и учёток идут из одной последовательности без `START WITH`, то есть с 1. На стенде панель получила номер 1, учётка — 2 (описание стенда, раздел «Данные»).
+- **Владелец** (`integrator_id`) — это id пользователя, который создал запись: `IntegratorID: userID` (`sipmanager/service/service.go:297`, `:476`). Другой пользователь той же организации чужие записи не видит, пока их не откроют ему через общий доступ.
+- **Realm** зависит от владельца: `default.axxoncloud.local` для пользователя 1, иначе `integrator-{id}.axxoncloud.local` (`service.go:33-38`).
+- **Пароль SIP** — 10 случайных символов (`service.go:299`, `:478`), хранится открытым текстом (`001:9`) и отдаётся в ответах API вместе с номером, realm и адресом SIP-сервера (`handlers.go:227-235`, `:352-361`).
+- **Удаление мягкое**: ставится `history_time` (`store.go:270-280`, `:352-362`).
+- **Понятий дома, подъезда, квартиры, помещения в модели нет.** Дерево — только папки с произвольными именами и листья «панель» / «учётка». Связи «панель — помещение» или «учётка — помещение» нет. Жилец = одна учётка = один email.
+
+---
+
+## Права
+
+Каждый метод проверяет глобальные права пользователя из JWT, который backend облака подтверждает по S2S (`handlers.go:87-134`, `service.go:154-156`).
+
+| Право | Имя в коде | Где нужно |
+|---|---|---|
+| просмотр | `sip.view` (`model/permissions/permissions.go:157`) | списки и чтение панелей, учёток, дерева, статус, `my-sip-account` — достаточно `sip.view` или `sip.manage` (например `service.go:227`, `:406`) |
+| управление | `sip.manage` (`permissions.go:156`) | создание и удаление, дерево, общий доступ, список интеграторов **и подписка на push** (`service.go:162`) |
+
+- Подписаться на push может только пользователь с `sip.manage` (`service.go:158-164`). Обычному жильцу без этого права подписка недоступна.
+- Список «интеграторов» для общего доступа backend строит по старым ключам ролей `viewSip`/`manageSip` (`handlers.go:598`, `:619`; `model/global-roles/perms.go:140-142`). Нужные для этого S2S-маршруты `users-by-permissions` есть в той же ветке облака (`model/urls.go:507-511`; вызовы — `handler/rest/client/backend_client.go:101-139`). На стенде backend из другой ветки, и, по описанию стенда (раздел «Не работает»), поиск интеграторов отвечает 500.
+- Тот, кому открыли панель или учётку, с правом `sip.manage` может её и удалить: удаление ищет запись и среди открытых ему (`service.go:337`, `:994-1012`).
+
+---
+
+## API
+
+База `/api/v1/sipmanager`. Описание — `sipmanager/api/sipmanager.swagger.yaml`, маршруты — `handlers/boilerplate/server.go:728-754`.
+
+| Область | Метод и путь | Авторизация |
+|---|---|---|
+| Служебное | `GET /heartbeat`, `GET /swagger` (только при `SHOW_SWAGGER_API=true`, `handlers.go:139-158`) | нет |
+| Панели | `GET /sip-panels`, `POST /sip-panels` (`parentNodeId`), `GET /sip-panels/{id}`, `DELETE /sip-panels/{id}` | JWT |
+| Статус панели | `GET /sip-panels/status?sipNumber=` → `{sipNumber, online}` | JWT |
+| Учётки | `GET /sip-accounts`, `POST /sip-accounts` (`email`, `parentNodeId`), `GET /sip-accounts/{id}`, `DELETE /sip-accounts/{id}` | JWT |
+| Своя учётка | `GET /my-sip-account` — ищет учётку по email вызывающего (`service.go:410-428`) | JWT |
+| Дерево | `GET /trees/sip`, `POST /trees/sip`, `POST /trees/sip/move`, `PATCH /trees/sip/{id}` (имя), `DELETE /trees/sip/{id}`, `GET /trees/sip/{id}/parents` | JWT |
+| Общий доступ | `POST /panels/{sipAdminId}/share`, `…/unshare`, `POST /accounts/{sipAdminId}/share`, `…/unshare`, `GET /shared-devices` | JWT |
+| Интеграторы | `GET /integrators`, `GET /integrators/search?name=` | JWT |
+| Push | `POST /notifications/subscription` (`deviceToken`, `os`, `email`, `timezone`, `locale`) | JWT + `sip.manage` |
+| Входящий звонок | `POST /calls` (`sipNumber`, `callerNumber`, `callId`), помечен `x-internal` | **нет** (`server.go:730`; в `sipmanager.swagger.yaml:876-925` у `/calls` нет `security`) |
+
+Всего 27 маршрутов. `/health` нет; на стенде `GET /heartbeat` отвечает 200, `GET /health` — 404, `GET /sip-panels` без токена — 401.
+
+`/calls` открыт без авторизации и доступен двумя путями: напрямую через опубликованный порт 9010 и через внешний nginx облака, который проксирует весь `/api/v1/sipmanager/`, вместе с `/calls` (`nginx.anticonsul.conf:217-221`). Поэтому вызвать push на учётку по её номеру может любой, у кого есть доступ к публичному адресу облака. Ограничений по сети нет ни в sipmanager, ни в nginx. На стенде тот же прокси отвечает: `GET https://axxonnet.test/api/v1/sipmanager/heartbeat` — 200; сам `POST /calls` на стенде не вызывался.
+
+WebSocket, SSE и других каналов событий нет: только REST.
+
+---
+
+## Основные сценарии
+
+### Создание панели или учётки
+
+`service.go:280-326` (панель), `:449-505` (учётка):
+
+1. проверка `sip.manage`; для учётки — что email ещё не занят (`:459-466`);
+2. в одной транзакции БД: запись в `sip_panels` / `sip_accounts`, узел в `sip_nodes` (имя `panel-{номер}` или email);
+3. последним шагом той же транзакции — `POST /api/subscriber/create` в Kamailio. Ошибка Kamailio откатывает запись в БД.
+
+Удаление (`:328-368`, `:507-550`) идёт так же: мягкое удаление, удаление узла, затем `POST /api/subscriber/delete`. Push-подписки по email удалённой учётки остаются.
+
+Транзакция держится открытой на время HTTP-запроса к Kamailio (таймаут 5 с, `clients/kamailio.go:53-63`). Ошибка вызова откатывает транзакцию, успех фиксирует её (`store.go:140-148`). Поэтому любой сбой между действием Kamailio и фиксацией оставляет sipmanager и Kamailio разными:
+
+- при создании Kamailio завёл учётку, но ответ не уложился в 5 с (`clients/kamailio.go:150-153`) или не прошла фиксация — учётка есть в Kamailio, а в sipmanager записи нет;
+- при удалении (`service.go:538-541`) Kamailio учётку удалил, а фиксация не прошла или ответ опоздал — запись в sipmanager жива, а в Kamailio учётки нет.
+
+Повтора, очереди и сверки нет.
+
+### Статус панели
+
+`service.go:881-897`: realm вычисляется из id **вызывающего** пользователя (`:889`), а не берётся из записи панели. Запись панели в базе при этом не читается вовсе, права на конкретную панель не проверяются: достаточно `sip.view`, и запрос уходит в Kamailio по любому номеру в своём realm. Для панели, которую открыл другой владелец, запрос уйдёт с чужим realm, и Kamailio ответит, что такой учётки нет — то есть «не в сети». Онлайн = Kamailio вернул `registered: true` (`clients/kamailio.go:164-196`). С заглушкой Kamailio статус всегда «в сети» (`fake_kamailio.go:38-43`).
+
+### Подписка на push
+
+`service.go:158-193`, `store.go:739-777`:
+
+1. сервер ищет подписки по **email из тела запроса**, а не по пользователю из JWT;
+2. если подписок по этому email нет — вставляет строку;
+3. если есть — обновляет `device_token` и `os` **во всех строках с этим email** (`store.go:750-760`).
+
+Итог: на один email — одно устройство. Второй телефон с тем же email перезаписывает токен первого, и push уходит только на последний подписавшийся. Отписки нет. `timezone` и `locale` сохраняются, но нигде не используются.
+
+Email из тела не сверяется с вызывающим: обработчик передаёт `request.Body.Email` (`handlers.go:501`), сервис проверяет только `sip.manage` (`service.go:158-190`). Значит, любой пользователь с `sip.manage` может подписать свой телефон на чужой email. Он перезапишет `device_token` во всех строках этого email и будет получать push о звонках чужого жильца, а у владельца push пропадут.
+
+В проверенных клиентах этот эндпоинт никто не вызывает. В apple-v5 (`dev`, `8b2183c`) обращений к sipmanager нет; вызовы `/notifications/subscription` там идут в другой API (`Packages/ApiNext/Sources/ApiNext/Next/NextNotifications+Api.swift:7-13`, с `DELETE`, которого у sipmanager нет). В android-intercom (`219e934`) обращений к sipmanager тоже нет. Поэтому цепочка «подписка → `/calls` → push» по коду клиентов не собрана, подробнее — [[01 - Состояние iOS прототипа|40/01]]. Для Android domofon не проверено: нет доступа к репозиторию.
+
+### Входящий звонок
+
+```text
+панель ──INVITE sip:{номер}@{realm}──▶ Kamailio
+Kamailio (первый INVITE, без To-tag) ──async POST /calls──▶ sipmanager
+   {"sipNumber": $rU, "callerNumber": "$fU", "callId": "$ci"}   (kamailio.cfg:1201-1231)
+sipmanager:
+   1. учётка по номеру — только в sip_accounts, без учёта realm (store.go:779-795)
+   2. подписки по email этой учётки (service.go:205)
+   3. push на каждую подписку; ошибки только пишутся в журнал (service.go:210-218)
+   4. ответ 200
+Kamailio параллельно маршрутизирует INVITE зарегистрированному SIP-клиенту
+```
+
+- Если номер принадлежит панели, а не учётке, sipmanager отвечает 404, Kamailio пишет ошибку в журнал (`kamailio.cfg:1235-1242`).
+- 200 возвращается, даже если ни один push не ушёл.
+- Звонок нигде не сохраняется: таблицы звонков нет.
+- В вызове нет данных о помещении или панели — только номер звонящего и Call-ID.
+
+---
+
+## Push
+
+`sipmanager/push/push_service.go`.
+
+| ОС в подписке | Куда | Содержимое |
+|---|---|---|
+| `ios` | APNS production, VoIP push (`PushTypeVOIP`), topic из `SIPMANAGER_APNS_TOPIC` | `aps.content-available=1`, `type=incoming_call`, `from-uri` и `display-name` = номер звонящего, `call-id` (`:94-116`) |
+| `ios.dev` | APNS sandbox, то же (`:118-124`; `sipmanager/model/model.go:86-96`) | то же |
+| любая другая | FCM, `priority: high`, только data | `type=incoming_call`, `caller`, `call-id` (`:138-149`) |
+
+- Ошибка разбора ключа APNS игнорируется (`:36`); ошибка создания клиента FCM тоже — клиент просто остаётся пустым (`:51-68`). Отправка в FCM вызывает его без проверки (`:151`), поэтому первый же звонок на учётку с Android-подпиской при пустом клиенте, по коду, кончится паникой. Её перехватывает общая прослойка журнала из библиотеки `go-util`, которой обёрнут Gin (`handlers.go:71-78`; `go-util` v0.11.1, `middleware.go:175-185`): процесс живёт, `/calls` отвечает 500, остальные подписки этого email push уже не получают, Kamailio пишет ошибку в журнал. На стенде не проверено.
+- Все параметры APNS и FCM обязательны: при пустом значении сервис не стартует (`config/config.go:38-43`, `util/envutil/env_utils.go:95-101`). На стенде стоят заглушки, push не уходят.
+- Как приложения обрабатывают эти push — [[01 - Состояние iOS прототипа|40/01]] и [[02 - Состояние Android прототипа|40/02]]. Доставка push и приём звонка из фона на стенде **не проверены**: на нём нет Kamailio и ключей APNS/FCM.
+
+---
+
+## Клиент Kamailio
+
+`sipmanager/service/clients/kamailio.go`. HTTP-клиент с таймаутом 5 с (`:53-63`), три метода интерфейса (`service/service.go:90-94`):
+
+| Метод | Запрос в Kamailio |
 |---|---|
-| `SIPMANAGER_PORT` | HTTP-порт SIPManager, default `9010` |
-| `SIPMANAGER_BACKEND_ADDR` | адрес backend для auth/permissions/users |
-| `SIPMANAGER_DB_URL` | БД самого SIPManager |
-| `SIPMANAGER_SIP_SERVER_ADDR` | SIP-адрес Kamailio, отдаваемый клиентам |
-| `SIPMANAGER_KAMAILIO_HTTP_API_URL` | HTTP API Kamailio, например `http://kamailio:8080` |
-| `SIPMANAGER_RUN_WITHOUT_SIP_SERVER` | режим с fake Kamailio client |
-| `SIPMANAGER_APNS_*` | параметры APNS/VoIP push |
-| `SIPMANAGER_FCM_CREDENTIALS_PATH` | credentials FCM |
+| `SaveSubscriber(domain, username, password)` | `POST /api/subscriber/create` `{"domain","username","password"}` (`:65-86`) |
+| `DeleteSubscriber(username, domain)` | `POST /api/subscriber/delete` `{"domain","username"}` (`:88-102`) |
+| `GetSubscriberStatus(username, domain)` | `GET /api/subscriber/status/{username}/{domain}`, ответ `exists`, `registered`, `contact`, `userAgent`, `expiresAt`, `lastSeen` (`:42-51`, `:164-196`) |
 
-### Handler layer
+Пример: `POST http://kamailio:8080/api/subscriber/create` с телом `{"domain":"integrator-5.axxoncloud.local","username":"1","password":"…"}`.
 
-Файл: `sipmanager/handlers/handlers.go`.
-
-Используется Gin и сгенерированный OpenAPI boilerplate. Базовый URL:
-
-```text
-/api/v1/sipmanager
-```
-
-Основные функции handler-слоя:
-
-- JWT-auth middleware через backend;
-- извлечение `userID` и `permissions`;
-- валидация входных DTO;
-- преобразование ошибок в HTTP responses;
-- вызов service layer.
-
-### Service layer
-
-Файл: `sipmanager/service/service.go`.
-
-Основная бизнес-логика:
-
-- `CreateSipPanel` / `DeleteSipPanel`;
-- `CreateSipAccount` / `DeleteSipAccount`;
-- `ListSipNodeTree`, `CreateSipNodeTree`, move/update/delete узлов;
-- share/unshare SIP-панелей и SIP-аккаунтов;
-- `SubscribeDevice`;
-- `InitiateCall` - обработка входящего вызова от Kamailio и отправка push;
-- `GetSipPanelStatus` - запрос статуса subscriber в Kamailio.
-
-### Store layer
-
-Файлы:
-
-- `sipmanager/store/store.go`;
-- `sipmanager/store/migrations/*.sql`.
-
-Таблицы SIPManager:
-
-- `sip_panels`;
-- `sip_accounts`;
-- `sip_nodes`;
-- `sip_device_subscriptions`;
-- `sip_shared_devices`.
-
-Важно: это **БД SIPManager**, не БД Kamailio. Kamailio имеет свою Postgres БД с таблицами `subscriber`, `location`, `acc`.
-
-### Kamailio client
-
-Файл: `sipmanager/service/clients/kamailio.go`.
-
-SIPManager работает с Kamailio через Go `http.Client` с timeout 5 секунд.
-
-Поддержанные методы:
-
-- `SaveSubscriber(domain, username, password)` -> `POST /api/subscriber/create`;
-- `DeleteSubscriber(username, domain)` -> `POST /api/subscriber/delete`;
-- `GetSubscriberStatus(username, domain)` -> `GET /api/subscriber/status/{username}/{domain}`.
-
-В интерфейсе `KamailioClient` **нет метода реального исходящего SIP-вызова**, `BYE`, transfer, switch channel или DTMF.
-
-### Push service
-
-Файл: `sipmanager/push/push_service.go`.
-
-Назначение:
-
-- iOS: APNS VoIP push (`PushTypeVOIP`, topic из `SIPMANAGER_APNS_TOPIC`);
-- Android: FCM high priority data message;
-- payload входящего звонка содержит тип `incoming_call`, caller и `call-id`.
-
-### Backend client
-
-Файл: `sipmanager/client/backend_client.go`.
-
-Назначение:
-
-- аутентификация JWT;
-- получение пользователей;
-- проверка permissions `CanViewSip` / `CanManageSip`.
+- POST-запросы не передают контекст запроса (`:143`): отмена входящего запроса их не прерывает.
+- Структура `InitiateCallRequest` (`:37-40`) и метод `InitiateCall` у заглушки (`fake_kamailio.go:33-36`) есть, но в интерфейсе метода нет и никто его не вызывает.
+- HTTP API Kamailio на 8080 авторизации не требует: проверяется только порт (`kamailio.cfg:1013-1021`). Реализован он в `kamailio.cfg`, подробно — [[03 - Состояние Kamailio|40/03]].
+- Заглушка (`SIPMANAGER_RUN_WITHOUT_SIP_SERVER=true`) на всё отвечает успехом и «в сети» (`fake_kamailio.go`); так поднят стенд.
 
 ---
 
-## REST API SIPManager
+## Конфигурация
 
-Base URL:
+`sipmanager/config/config.go:26-45`. «Обязательно» — без значения сервис падает при старте.
 
-```text
-/api/v1/sipmanager
-```
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SIPMANAGER_PORT` | 9010 | порт HTTP |
+| `HOSTNAME` | `host` | имя в журнале |
+| `SIPMANAGER_BACKEND_ADDR` | обязательно | backend облака (в `dev.env` — `backend:8000`) |
+| `SIPMANAGER_SIP_SERVER_ADDR` | обязательно | адрес SIP-сервера, который отдаётся клиентам в учётке |
+| `SIPMANAGER_DB_URL` | обязательно | Postgres |
+| `SIPMANAGER_KAMAILIO_HTTP_API_URL` | обязательно | HTTP API Kamailio (`http://kamailio:8080`) |
+| `SIPMANAGER_LOG_DIR`, `SIPMANAGER_LOG_LEVEL` | пусто, `debug` | журнал |
+| `SHOW_SWAGGER_API` | `false` | отдавать ли `/swagger` |
+| `SIPMANAGER_RUN_WITHOUT_SIP_SERVER` | `false` | заглушка вместо Kamailio |
+| `SIPMANAGER_APNS_KEY_ID`, `_TEAM_ID`, `_AUTH_KEY`, `_BUNDLE_ID`, `_TOPIC` | обязательно | APNS |
+| `SIPMANAGER_FCM_CREDENTIALS_PATH` | обязательно | файл сервисного аккаунта FCM |
 
-Основные endpoint'ы по OpenAPI:
+Примеры значений — `tools/env/dev.env:1264-1308`, `tools/env/local-testing.env:126-170` (в последнем заглушка Kamailio включена).
 
-| Область | Endpoint |
+---
+
+## Чего в sipmanager нет
+
+| Чего нет | Основание |
 |---|---|
-| Служебное | `GET /health`, `GET /heartbeat`, `GET /swagger` |
-| Панели | `GET /sip-panels`, `POST /sip-panels`, `GET /sip-panels/{id}`, `DELETE /sip-panels/{id}` |
-| Статус панели | `GET /sip-panels/status?sipNumber=...` |
-| Аккаунты | `GET /sip-accounts`, `POST /sip-accounts`, `GET /sip-accounts/{id}`, `DELETE /sip-accounts/{id}` |
-| Мой SIP-аккаунт | `GET /my-sip-account` |
-| Дерево | `GET /trees/sip`, `POST /trees/sip`, `POST /trees/sip/move`, `DELETE/PATCH /trees/sip/{id}` |
-| Push subscription | `POST /notifications/subscription` |
-| Входящий звонок от Kamailio | `POST /calls` |
-| Sharing | `POST /panels/{sipAdminId}/share`, `POST /panels/{sipAdminId}/unshare`, аналогично accounts |
-| Integrators | `GET /integrators`, `GET /integrators/search` |
-| Shared devices | `GET /shared-devices` |
-
-### WebSocket
-
-В текущем репозитории SIPManager **не найден WebSocket handler**:
-
-- нет endpoint'ов `ws`;
-- нет обработки `Upgrade`;
-- нет WebSocket-библиотеки;
-- OpenAPI описывает REST API, но не WebSocket.
-
-Следовательно, если AxxonNext UI ожидает live-события по WebSocket, в предоставленных исходниках SIPManager такой реализации нет. Сейчас подтвержденный канал UI -> SIPManager - **REST**.
+| Событий наружу (WebSocket, SSE, шина) | в коде нет ни одного такого клиента или маршрута; маршруты — `server.go:728-754` |
+| Управления звонком: исходящий вызов, отбой, перевод, открытие двери | в интерфейсе `KamailioClient` три метода (`service.go:90-94`); в Kamailio `POST /api/call/initiate` — заготовка, которая только пишет в журнал (`kamailio.cfg:1312-1315`, `:1720-1743`), sipmanager её не вызывает |
+| Журнала звонков | таблицы нет; `/calls` ничего не сохраняет (`service.go:195-221`) |
+| Привязки к камере, RTSP, каналу VMS | в модели и API нет |
+| Outbox, повторов, сверки с Kamailio | вызов Kamailio — последний шаг транзакции, без очереди и фоновых задач |
+| Нескольких устройств на жильца | подписка перезаписывается по email (`store.go:750-760`) |
+| Модели дома и помещений | только папки и листья (`003`, `sipmanager/model/model.go:53-63`) |
+| Авторизации и сетевого ограничения на `/calls` | `server.go:730`; внешний nginx проксирует `/api/v1/sipmanager/` целиком (`nginx.anticonsul.conf:217-221`) |
+| Проверки, что email подписки принадлежит вызывающему | `handlers.go:501`, `service.go:158-190` |
+| HA, балансировки, production-манифестов | один сервис в swarm-стеке (`anticonsul-ac.docker-stack.yml:208-214`); сборка бинарника и образа в CI есть (`Makefile:400-443`) |
+| Влития в develop облака | на `origin/develop` `00462998c` папки `sipmanager/` нет |
 
 ---
 
-## Как UI-команды превращаются в сигнальные действия
+## Целевая модель жильца (требование)
 
-### Подтвержденный сценарий: создание SIP-панели
+Это требование этапа 1, а не описание кода. Сейчас в коде модель «учётка = email = одно устройство» (разделы выше). Модель согласована с моделью помещений из [[10 - Модель географии, помещений и панелей|40/10]] и [[02 - Концепция интегрированной цифровой экосистемы управления МКД (v2)|Концепцией]].
 
-```text
-UI
-  POST /api/v1/sipmanager/sip-panels
-    { "parentNodeId": ... }
-SIPManager
-  1. проверяет JWT и CanManageSip;
-  2. генерирует realm: default.axxoncloud.local или integrator-{id}.axxoncloud.local;
-  3. генерирует password;
-  4. создает запись в sip_panels;
-  5. создает узел в sip_nodes;
-  6. вызывает Kamailio HTTP API:
-       POST /api/subscriber/create
-       { "domain": realm, "username": sipNumber, "password": password }
-Kamailio
-  7. пишет subscriber credentials в свою таблицу subscriber;
-  8. SIP UA панели может зарегистрироваться через REGISTER на :5060.
-```
+**Сущности**
 
-Это не отправка SIP-команды из SIPManager. SIPManager делает provisioning учетной записи, а дальнейшая SIP-сигнализация идет через Kamailio.
+| Сущность | Что это | Ключевые поля |
+|---|---|---|
+| Человек | тот, кто входит в приложение | email — уникален на всю базу |
+| Членство | связь «человек — помещение» | помещение, роль (владелец, член семьи, арендатор, гость), срок действия |
+| Устройство | телефон или планшет | push-токен, ОС; связь «человек — устройство» многие ко многим |
+| SIP-учётка | выдаётся **на устройство** | номер, пароль, realm; отключается отдельно |
 
-### Подтвержденный сценарий: создание SIP-аккаунта оператора/пользователя
+**Правила**
 
-```text
-UI
-  POST /api/v1/sipmanager/sip-accounts
-    { "email": "...", "parentNodeId": ... }
-SIPManager
-  1. проверяет JWT и CanManageSip;
-  2. проверяет уникальность email;
-  3. генерирует SIP number/password/realm;
-  4. сохраняет sip_accounts и sip_nodes;
-  5. вызывает Kamailio:
-       POST /api/subscriber/create
-Kamailio
-  6. создает subscriber;
-  7. SIP-клиент оператора регистрируется на Kamailio по SIP :5060.
-```
+- Гости и временный доступ — то же членство со сроком.
+- На одном телефоне можно держать несколько записей; приложение работает с несколькими учётными записями сразу.
+- Потерянный телефон отключается отдельно: его SIP-учётка и push-токен снимаются, остальные устройства работают.
+- Звонок: панель набирает код вызова помещения → сервер находит всех людей с действующим членством → вызов и push уходят на все их устройства. Вызов несёт, в какое помещение звонят; экран звонка это показывает.
+- Несколько email у одного человека — это несколько людей в системе. Каждый со своими членствами и устройствами, но общего списка помещений, общей истории и общей блокировки нет. Связывание записей можно добавить позже поверх модели; в этап 1 не входит.
 
-### Подтвержденный сценарий: проверка online/offline
+**Что это требует от sipmanager (нужно сделать)**
 
-```text
-UI
-  GET /api/v1/sipmanager/sip-panels/status?sipNumber=...
-SIPManager
-  1. находит панель и realm;
-  2. вызывает Kamailio:
-       GET /api/subscriber/status/{username}/{domain}
-Kamailio
-  3. проверяет таблицы subscriber и location;
-  4. возвращает exists/registered/contact/userAgent/expiresAt.
-SIPManager
-  5. возвращает UI boolean online/offline.
-```
+- таблицы помещений с кодом вызова, членств, устройств; SIP-учётка на устройство вместо учётки на email;
+- миграция данных: нынешняя учётка → человек + устройство;
+- маршрутизация звонка по коду помещения: на стороне Kamailio — вызов на все учётки устройств (форкинг), на стороне sipmanager — push на все устройства всех действующих членств;
+- подписка на push по устройству и пользователю из JWT, а не по email из тела; отписка; право на подписку для жильца без `sip.manage`;
+- в push и в данных вызова — помещение и панель;
+- API для приложения: список помещений человека, устройства, отключение устройства.
 
-### Команда "инициировать звонок"
-
-В текущем SIPManager **не найден внешний REST endpoint для инициирования исходящего SIP-вызова из UI**.
-
-Что есть:
-
-- в Kamailio есть stub `POST /api/call/initiate`, который принимает `sip_number` и `caller_number`, логирует запрос и возвращает success;
-- в коде SIPManager `KamailioClient` не вызывает этот endpoint;
-- комментарий в Kamailio говорит, что логика отправки `INVITE` может быть добавлена позже.
-
-Вывод: на данный момент нет подтвержденной реализации трансформации UI-команды "инициировать звонок" в SIP `INVITE`.
-
-### Команда "завершить звонок"
-
-В текущем SIPManager **не найден endpoint и service-метод**, который отправляет SIP `BYE`, `CANCEL` или RPC-команду завершения диалога в Kamailio.
-
-Вывод: ответа по реализации завершения звонка в предоставленных исходниках нет.
-
-### Команда "переключить канал"
-
-Если под "переключить канал" имеется в виду переключение видеоканала/камеры/потока в AxxonNext, то в текущем SIPManager **не найдено такой бизнес-логики**.
-
-SIPManager не содержит:
-
-- привязки SIP-вызова к RTSP/архиву AxxonNext;
-- управления видеоканалами;
-- WebSocket-событий по переключению канала;
-- SIP REFER/re-INVITE/UPDATE логики для смены media target.
-
-Вывод: ответа по реализации переключения канала в предоставленных исходниках нет.
+Оценка этих работ — [[04 - Оценка трудозатрат - МКД|10/04]], готовность — [[05 - Готовность решения - 2026-11-27|10/05]].
 
 ---
 
-## Протокол взаимодействия SIPManager и Kamailio
+## Не проверено
 
-### Направление SIPManager -> Kamailio
-
-Используется **HTTP API Kamailio на порту 8080**.
-
-Подтвержденные вызовы из SIPManager:
-
-```http
-POST http://kamailio:8080/api/subscriber/create
-Content-Type: application/json
-
-{
-  "domain": "integrator-123.axxoncloud.local",
-  "username": "1000001",
-  "password": "generated"
-}
-```
-
-```http
-POST http://kamailio:8080/api/subscriber/delete
-Content-Type: application/json
-
-{
-  "domain": "integrator-123.axxoncloud.local",
-  "username": "1000001"
-}
-```
-
-```http
-GET http://kamailio:8080/api/subscriber/status/1000001/integrator-123.axxoncloud.local
-Accept: application/json
-```
-
-Ответ status:
-
-```json
-{
-  "username": "1000001",
-  "domain": "integrator-123.axxoncloud.local",
-  "realm": "integrator-123.axxoncloud.local",
-  "exists": true,
-  "registered": true,
-  "contact": "sip:...",
-  "userAgent": "...",
-  "expiresAt": "..."
-}
-```
-
-### Направление Kamailio -> SIPManager
-
-При начальном SIP `INVITE` Kamailio выполняет:
-
-```text
-route(CALL_SIPMANAGER_API)
-```
-
-И отправляет асинхронный HTTP-запрос:
-
-```http
-POST {sipmanager.api_url}/calls
-Content-Type: application/json
-
-{
-  "sipNumber": 1000001,
-  "callerNumber": "1000002",
-  "callId": "SIP Call-ID"
-}
-```
-
-SIPManager:
-
-1. ищет SIP-аккаунт по `sipNumber`;
-2. получает email аккаунта;
-3. ищет push-подписки по email;
-4. отправляет APNS/FCM push на все подписанные устройства.
-
-Важно: Kamailio использует `http_async_query(...)`, то есть HTTP callback в SIPManager выполняется асинхронно относительно обработки SIP-маршрута.
-
-### JSON-RPC
-
-В `kamailio.cfg` включен модуль `jsonrpcs.so`, а `/RPC` обрабатывается через `jsonrpc_dispatch()`.
-
-Но есть существенное ограничение:
-
-```text
-JSON-RPC only from localhost
-if(src_ip!=127.0.0.1) -> 403
-```
-
-В коде SIPManager **не найден клиент JSON-RPC Kamailio**. Следовательно, текущая интеграция SIPManager -> Kamailio идет не через JSON-RPC, а через HTTP API `/api/...` на `8080`.
-
-### MI commands / IPC / sockets
-
-В текущем коде SIPManager **не найдено использование MI commands**, FIFO, Unix socket, IPC или прямого control socket Kamailio.
-
-Подтвержденный механизм подключения:
-
-- сетевой HTTP от SIPManager к Kamailio `:8080`;
-- сетевой HTTP от Kamailio к SIPManager `:9010`;
-- SIP-клиенты подключаются к Kamailio по SIP `:5060`;
-- Kamailio подключается к RTPEngine по UDP control socket `:2223`.
+- **Живой звонок и push** — на стенде заглушка Kamailio и нет ключей APNS/FCM. Нужен стенд с Kamailio и ключами.
+- **Поведение Android-приложения domofon** при получении push — нет доступа к репозиторию.
+- **Тесты** sipmanager не запускались.
+- **Общий доступ и поиск интеграторов** на стенде — backend стенда из другой ветки облака, маршруты `users-by-permissions` отвечают 500 (по описанию стенда).
+- **Паника при пустом клиенте FCM** — вывод только по коду, не запускалось.
 
 ---
 
-## Kamailio: библиотека или отдельный процесс
+## Ссылки
 
-**Строгий ответ:** Kamailio - это **отдельный серверный процесс/демон**, а не подключаемая библиотека SIPManager.
-
-Подтверждения по исходникам:
-
-- Kamailio имеет отдельный репозиторий `/home/aslan/Kamailio/kamailio`;
-- запускается отдельным контейнером `kamailio` в `docker-compose.yml`;
-- внутри контейнера выполняется `kamailio -DD -E -m 64 -M 8`;
-- публикует порты:
-  - `5060/udp`;
-  - `5060/tcp`;
-  - `8080/tcp`;
-- SIPManager имеет собственный Dockerfile, собственный binary `/usr/local/bin/sipmanager` и порт `9010`;
-- SIPManager не импортирует Kamailio как библиотеку;
-- SIPManager общается с Kamailio через `net/http`.
-
-Практическая модель:
-
-```text
-SIPManager process/container       Kamailio process/container
-----------------------------       --------------------------
-Go HTTP server :9010        <----  HTTP async callback /calls
-Go HTTP client              ---->  HTTP API :8080
-No SIP stack inside process        SIP stack :5060
-```
-
----
-
-## Сценарий: входящий звонок с камеры/домофонной панели
-
-Термин "камера" в исходниках SIPManager напрямую не моделируется. Подтвержденный объект - **SIP panel**. Если камера является частью домофонной панели, сценарий выглядит так:
-
-```text
-1. SIP-панель зарегистрирована в Kamailio:
-   REGISTER sip:{realm} -> Kamailio :5060
-
-2. Оператор/жилец также зарегистрирован как SIP account
-   или имеет мобильное приложение с push subscription.
-
-3. Панель инициирует звонок:
-   INVITE sip:{sipNumber}@{realm} -> Kamailio :5060
-
-4. Kamailio:
-   - проходит auth/routing/NAT;
-   - включает accounting;
-   - вызывает route(CALL_SIPMANAGER_API);
-   - отправляет async HTTP POST в SIPManager /calls:
-     { "sipNumber": ..., "callerNumber": ..., "callId": ... }
-
-5. SIPManager:
-   - находит SipAccount по sipNumber;
-   - по email находит device subscriptions;
-   - отправляет APNS VoIP push или FCM push.
-
-6. Мобильный клиент просыпается по push:
-   - показывает входящий вызов;
-   - регистрируется/поддерживает регистрацию в Kamailio;
-   - отвечает на SIP INVITE через Kamailio.
-
-7. Kamailio:
-   - маршрутизирует SIP-диалог;
-   - управляет RTP через RTPEngine.
-```
-
-Что не подтверждено исходниками:
-
-- привязка вызова к конкретному AxxonNext camera channel;
-- получение RTSP/архива камеры через SIPManager;
-- WebRTC-вызов в браузерном UI;
-- команда открытия двери в SIPManager.
-
----
-
-## Сценарий: исходящий звонок оператора
-
-Подтвержденная рабочая часть:
-
-```text
-1. Администратор создает SIP account оператора через UI.
-2. SIPManager создает account в своей БД и subscriber в Kamailio.
-3. SIP-клиент оператора получает sipNumber/password/realm/sipServerAddr.
-4. SIP-клиент оператора регистрируется в Kamailio по REGISTER.
-5. Операторский SIP UA может отправить INVITE на SIP-панель напрямую через Kamailio.
-6. Kamailio маршрутизирует INVITE к панели, если панель зарегистрирована.
-```
-
-Неподтвержденная часть:
-
-- в SIPManager нет REST-команды "позвонить с оператора на панель";
-- в SIPManager нет логики генерации SIP `INVITE`;
-- в Kamailio есть только заготовка `POST /api/call/initiate`, которая не инициирует реальный SIP-вызов;
-- нет реализации переключения канала или завершения вызова через SIPManager.
-
-Вывод: на данный момент исходящий звонок оператора подтвержден как функция **SIP-клиента оператора через Kamailio**, но не как оркестрируемая команда SIPManager.
-
----
-
-## Как это оркестрируется сейчас в production / на стендах
-
-### Что подтверждено локальными файлами
-
-SIPManager:
-
-- собирается как отдельный Docker image;
-- в Makefile используется имя `ac/sipmanager`;
-- CI-переменные указывают на Bamboo (`bamboo_buildNumber`, `bamboo_planKey`, `bamboo_planRepository_revision`);
-- контейнер exposes `9010`;
-- healthcheck ходит в `/health`;
-- runtime-конфигурация задается env-переменными `SIPMANAGER_*`.
-
-Kamailio-контур:
-
-- описан отдельным `docker-compose.yml`;
-- сервисы:
-  - `db` - Postgres 11;
-  - `rtpengine` - RTP relay;
-  - `kamailio` - SIP proxy/registrar + HTTP API;
-  - `asterisk` - закомментирован и не используется;
-- сеть `sip` с subnet `10.250.0.0/24`;
-- Kamailio публикует `5060/udp`, `5060/tcp`, `8080/tcp`;
-- RTPEngine публикует `2223/udp` и RTP range `10000-10100/udp`.
-
-Документ `04 - Состояние интеграции облака и sipmanager.md` фиксирует, что рабочий стенд `sip-test1.axxoncloud.com` был собран как:
-
-```text
-Axxon cloud UI -> sipmanager -> Kamailio HTTP API -> Kamailio SIP/RTP -> APNS/FCM -> mobile SIP clients
-```
-
-### Что не найдено
-
-В предоставленных локальных исходниках **не найден production-манифест**, который окончательно отвечает, чем именно это развернуто в production:
-
-- нет Helm chart;
-- нет Kubernetes Deployment/Service;
-- нет Nomad job;
-- нет systemd unit;
-- нет полного production docker-compose с SIPManager + Kamailio в одном файле;
-- нет актуального inventory/terraform/ansible.
-
-Поэтому строгий ответ: **как именно все это оркестрируется в production, по предоставленным файлам полностью установить нельзя**. Подтверждено только, что компоненты контейнеризованы, SIPManager собирается в `ac/sipmanager`, Kamailio-контур имеет compose для `db + rtpengine + kamailio`, а на стенде интеграция работала через сетевые HTTP/SIP-вызовы.
-
----
-
-## Оценка архитектуры
-
-### Плюсы
-
-- **Развязка UI и телефонии.** UI работает с REST API SIPManager и не знает деталей SIP routing, REGISTER, INVITE, location table.
-- **Kamailio используется по назначению.** Он остается SIP registrar/proxy, а не превращается в бизнес-сервис.
-- **Масштабируемость signaling layer.** Kamailio хорошо подходит для большого количества регистраций и маршрутизации SIP.
-- **Гибкость маршрутизации.** SIP-routing, NAT handling и RTP relay сосредоточены в Kamailio/RTPEngine.
-- **Разделение данных.** SIPManager хранит бизнес-модель, Kamailio хранит SIP subscriber/location/accounting.
-- **Push-интеграция вынесена из SIP-сервера.** Kamailio только сигнализирует о `INVITE`, а APNS/FCM делает SIPManager.
-- **Возможность offline/mobile сценариев.** Входящий звонок может разбудить мобильное приложение через VoIP push.
-
-### Минусы
-
-- **Синхронный provisioning между двумя БД.** SIPManager сначала пишет свою БД, затем вызывает Kamailio HTTP API. При ошибке возможна рассинхронизация.
-- **Нет outbox/retry механизма.** Не найден durable queue для повторной доставки команд в Kamailio.
-- **Kamailio HTTP API реализован в `kamailio.cfg`.** JSON разбирается regex-ами, SQL собирается строками; это усложняет сопровождение и повышает риск ошибок.
-- **Единая точка отказа для SIP.** Один Kamailio-контур без найденного HA-манифеста - риск простоя регистраций и звонков.
-- **Сложность отладки E2E.** Один звонок проходит UI, SIPManager, backend, Kamailio, Postgres Kamailio, RTPEngine, APNS/FCM и SIP UA.
-- **Нет подтвержденной WebSocket/event модели.** UI не получает live-события звонка из SIPManager по найденному коду.
-- **Нет транзакционной целостности между SIPManager и Kamailio.** Локальная SQL-транзакция SIPManager не покрывает внешние HTTP-вызовы.
-- **Ограниченный call control.** В SIPManager нет подтвержденных операций исходящего INVITE, BYE/CANCEL, transfer, switch channel.
-- **Production-оркестрация не полностью документирована в доступных файлах.** Нельзя подтвердить HA, autoscaling, backup, rolling update и сетевые политики.
-
-### Рекомендации
-
-- **Ввести outbox pattern** в SIPManager для команд `create/delete subscriber`, чтобы запись в БД и постановка команды были атомарны.
-- **Добавить брокер сообщений** Redis Streams, NATS JetStream или Kafka для асинхронной доставки команд в SIP-layer и повторов.
-- **Вынести Kamailio HTTP API из regex-heavy cfg** в отдельный тонкий management service или заменить на проверенный control API с нормальным JSON parser и параметризованным SQL.
-- **Добавить идемпотентность** для create/delete subscriber: одинаковая команда должна безопасно повторяться.
-- **Добавить reconciliation job**: периодически сравнивать `sip_panels/sip_accounts` SIPManager с `subscriber` Kamailio и чинить расхождения.
-- **Документировать production deployment**: реальные манифесты, порты, DNS/service discovery, secrets, backup, health checks, rolling update.
-- **Продумать HA Kamailio/RTPEngine**: несколько Kamailio nodes, shared/replicated usrloc или DB-backed registration, LB для SIP/HTTP API, мониторинг `REGISTER`, `INVITE`, RTP loss.
-- **Добавить observability по call-id**: единый correlation ID от SIP `Call-ID` через Kamailio logs, SIPManager logs, push logs и UI events.
-- **Если нужен browser/operator call control**, явно спроектировать API: `POST /calls/outgoing`, `POST /calls/{id}/hangup`, transfer/channel switch, и определить, кто является SIP UA или B2BUA.
-- **Если нужен AxxonNext channel switch**, не смешивать это с SIP без необходимости: сделать отдельную интеграцию с VMS/camera API и связать ее с SIP `callId` на уровне бизнес-событий.
-
----
-
-## Итог
-
-Текущий SIPManager закрывает provisioning SIP-учеток, дерево SIP-объектов, push-подписки и webhook входящего звонка. Kamailio является отдельным SIP-сервером/демоном и подключается к SIPManager сетевыми HTTP-вызовами, а не как библиотека.
-
-В текущих исходниках не подтверждены WebSocket, полноценный исходящий call control из UI, завершение звонка через SIPManager, переключение канала и production-оркестрация уровня Kubernetes/Helm/Nomad/systemd.
+- [[03 - Состояние Kamailio|40/03 — Состояние Kamailio]]
+- [[04 - Состояние интеграции облака и sipmanager|40/04 — Интеграция облака и sipmanager]]
+- [[01 - Состояние iOS прототипа|40/01 — iOS]] · [[02 - Состояние Android прототипа|40/02 — Android]]
+- [[10 - Модель географии, помещений и панелей|40/10 — Модель географии, помещений и панелей]]
+- [[03 - Открытие двери - DTMF и HTTP-unlock|30/03 — Открытие двери]]
+- [[02 - Концепция интегрированной цифровой экосистемы управления МКД (v2)|Концепция v2]]
+- [[04 - Оценка трудозатрат - МКД|10/04 — Оценка трудозатрат]] · [[05 - Готовность решения - 2026-11-27|10/05 — Готовность решения]]
