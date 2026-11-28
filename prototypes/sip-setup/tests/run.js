@@ -1326,7 +1326,7 @@ async function step12Checks() {
   filterTo('all');
 
   console.log('— шаг 12, Н-6 и Н-4: окно блокировки — панели копий в числе, флажок с отступом —');
-  openAccessRow('уборкакод');
+  openAccessRow('уборкаисходныйкод'); // шаг 15 (п. 5): в первой строке — метка «исходный»
   click(d.getElementById('keyBlockToggle'), 'заблокировать уборку');
   assert(/Сейчас он записан в \d+ панел[^,]*, копии — ещё в 2 панелях \(всего в \d+ панел/.test(line('confirmText')),
     'число панелей — с копиями: ' + line('confirmText'));
@@ -1822,15 +1822,16 @@ async function step14Checks() {
   scopeTo('Юрловский проезд, дом 7Б');
   click(action('merge'), 'объединить');
   pickOption('mTarget', t => t.startsWith('Отрадное'));
-  assert(line('mPreview').includes('К «Юрловский проезд, дом 7Б» (1 дом) добавляется «Отрадное» (+1 дом — Юрловский проезд, дом 7А). Отдельным объектом «Отрадное» больше не будет') &&
-    line('mPreview').includes('Объединённый объект — 2 дома: Юрловский проезд, дом 7Б; Юрловский проезд, дом 7А. Его название — в поле выше') && !line('mPreview').includes('Дома: +'),
+  // Шаг 15 (Н-4 по 40/20): вторая фраза — какая запись остаётся и как называется итог
+  assert(line('mPreview').includes('К «Юрловский проезд, дом 7Б» (1 дом) добавляется «Отрадное» (+1 дом — Юрловский проезд, дом 7А).') &&
+    line('mPreview').includes('Объединённый объект — 2 дома: Юрловский проезд, дом 7Б; Юрловский проезд, дом 7А. Название — «Отрадное»') && !line('mPreview').includes('Дома: +'),
     'предпросмотр: куда сливается и дома в итоге: ' + line('mPreview').slice(0, 200));
   cancelModal();
 
   console.log('— шаг 14, Н-3: таблица ключей нового объекта — плитки и фильтры на одной базе —');
   scopeTo('Юрловский проезд, дом 7Б');
   keysTable();
-  const own = Number(statValue('Ключей и кодов'));
+  const own = Number(d.querySelector('#cardStats .stat-item .value').textContent);
   const tiles = ['active', 'blocked', 'expired'].map(tileVal);
   assert(tiles.reduce((a, b) => a + b, 0) <= own, 'действуют + заблокированы + истекли не больше «Ключей и кодов» (' + tiles.join('+') + ' ≤ ' + own + ')');
   ['active', 'blocked', 'expired', 'stale'].forEach(mode => {
@@ -1932,8 +1933,150 @@ async function step14Checks() {
     'карточка и пустая карточка: одна из них скрыта, как раньше');
 }
 
+// ===== Шаг 15: низкие находки проверки 40/20 =====
+// STEP15_ONLY=1 — только эти проверки
+async function step15Checks() {
+  const scopeSelect = d.getElementById('scopeSelect');
+  const reset = () => { service('service-reset'); click(d.getElementById('resetOk'), 'resetOk'); };
+  const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
+  const accessTab = () => click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
+  const addrTab = () => click(d.querySelector('.tree-tab[data-tab="addr"]'), 'вкладка «Адреса»');
+  const accessRows = () => Array.from(d.querySelectorAll('#treeContainer .tree-access')).filter(li => !li.classList.contains('hidden'));
+  const rowsNamed = (name) => accessRows().filter(li => li.querySelector('.node-text').firstChild.textContent === name);
+  const filterTo = (mode) => click(d.querySelector('[data-access-filter="' + mode + '"]'), 'фильтр ' + mode);
+  const keysView = () => { accessTab(); click(d.querySelector('[data-access-view="keys"]'), 'ключи'); filterTo('all'); };
+  const openNamed = (name, test) => { const li = rowsNamed(name).find(x => !test || test(x)); if (!li) { fail('нет строки «' + name + '»'); return; } click(li.querySelector('.node-content'), name); };
+  const later = () => { const l = d.getElementById('writeLater'); if (l) click(l, 'Позже'); };
+  const splitHouse = (name) => click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes(name)), 'вынести ' + name);
+  const keysTable = () => { keysView(); click(d.querySelector('#treeContainer .tree-view-row[data-view="keys"]'), 'таблица ключей'); };
+  const tableRows = () => Array.from(d.querySelectorAll('#tblBody tr')).filter(tr => !tr.id);
+  const tableFilter = (mode) => click(d.querySelector('[data-tfilter="' + mode + '"]'), 'фильтр таблицы ' + mode);
+  const firstTile = () => d.querySelector('#cardStats .stat-item');
+  const B7 = 'Юрловский проезд, дом 7Б';
+  // Вынос 7Б «Отрадного» с ответом «Позже»
+  const splitLater = () => {
+    reset();
+    service('role-cloud');
+    addrTab();
+    scopeTo('Отрадное');
+    splitHouse('7Б');
+    click(d.getElementById('mOk'), 'вынести');
+    click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
+    later();
+  };
+  const openCopy = () => { scopeTo(B7); keysView(); openNamed('уборка', li => !li.textContent.includes('Отрадное')); };
+  const openOrig = () => { scopeTo('Отрадное'); keysView(); openNamed('уборка'); };
+  const danger = () => line('writeOfferDanger');
+
+  console.log('— шаг 15, Н-2: удаление копии — окно записи называет исходный, чью метку она прикрывала —');
+  splitLater();
+  openCopy();
+  click(d.getElementById('keyDelete'), 'удалить копию уборки');
+  confirmOk();
+  assert(danger().includes('Пока панели не записаны, ключ открывает дверь') && danger().includes('«Код — уборка» (объект «Отрадное») ещё записан в 3 панелях ниже'),
+    'красная плашка: исходный «Отрадного» снова ждёт удаления в 3 панелях: ' + danger());
+  assert(line('writeNowBtn') === 'Записать в 3 панели сейчас', 'окно пишет эти 3 панели дома');
+  later();
+
+  console.log('— шаг 15, Н-2: смена кода копии — то же —');
+  splitLater();
+  openCopy();
+  click(d.getElementById('keyEdit'), 'изменить код копии');
+  type(d.getElementById('kValue'), '550055');
+  click(d.getElementById('kOk'), 'сохранить');
+  assert(danger().includes('«Код — уборка» (исходный, объект «Отрадное») ещё записан в 3 панелях ниже'),
+    'плашка после смены кода копии: исходный ещё в 3 панелях: ' + danger());
+  later();
+
+  console.log('— шаг 15, Н-2: блокировка копии после удаления исходного — плашка и карточка копии —');
+  splitLater();
+  openOrig();
+  click(d.getElementById('keyDelete'), 'удалить исходную уборку');
+  confirmOk();
+  later();
+  openCopy();
+  click(d.getElementById('keyBlockToggle'), 'заблокировать копию');
+  confirmOk();
+  assert(danger().includes('Удалённый код «Код — уборка» ещё записан в 3 панелях ниже'),
+    'плашка: запись удалённого исходного, которую держала копия, — в 3 панелях: ' + danger());
+  later();
+  openCopy();
+  assert(statValue('Ждёт записи — удалить из панелей') === 'Метка ещё в 3 панелях из 3' && statValue('В панелях его нет') === null,
+    'карточка копии: «Метка ещё в 3 панелях из 3», не «В панелях его нет»');
+  assert(line('labelStillBanner').includes('Та же метка ещё в 3 панелях') && line('labelStillBanner').includes('удалённый код «Код — уборка»') &&
+    line('labelStillBanner').includes('пока эти панели не записаны, код открывает дверь'),
+    'и красная строка — у кого записана метка: ' + line('labelStillBanner'));
+  const pr = rowIn('kpanels', 'Подъезд 1 (7Б)');
+  assert(!!pr && pr.textContent.includes('метка ждёт удаления — записана у удалённого') && line('accessWriteLine').includes('0 из 3'),
+    'панель в карточке копии: «метка ждёт удаления»; «Записать во все панели» — 0 из 3');
+
+  console.log('— шаг 15, Н-2 и п. 5: блокировка только копии — карточка копии и две строки «уборка» в списке —');
+  splitLater();
+  openCopy();
+  click(d.getElementById('keyBlockToggle'), 'заблокировать копию');
+  d.getElementById('blockLinked').checked = false;
+  confirmOk();
+  later();
+  openCopy();
+  assert(line('labelStillBanner').includes('там записан «Код — уборка» (исходный, объект «Отрадное»)') && statValue('В панелях его нет') === null,
+    'карточка копии: метка записана у исходного — ' + line('labelStillBanner'));
+  const two = rowsNamed('уборка');
+  const roles = two.map(li => (li.querySelector('.node-role') || {}).textContent || '').sort();
+  assert(two.length === 2 && roles.join(',') === 'исходный,копия' &&
+    two.every(li => li.querySelector('.node-text').firstChild.nextSibling === li.querySelector('.node-role')),
+    'в списке 7Б две «уборки» различимы в первой строке: ' + roles.join(' и '));
+  // Ключ без связанных — без метки
+  scopeTo('Отрадное');
+  keysView();
+  const plain = accessRows().filter(li => !/^(уборка|УК)$/.test(li.querySelector('.node-text').firstChild.textContent));
+  assert(plain.length > 0 && plain.every(li => !li.querySelector('.node-role')), 'у ключей без копии метки «исходный/копия» нет (' + plain.length + ')');
+
+  console.log('— шаг 15, Н-3 и п. 4: таблица ключей вынесенного дома — заголовок и плитка без противоречия; «выбранных панелей нет» —');
+  splitLater();
+  scopeTo(B7);
+  keysTable();
+  assert(firstTile().querySelector('.value').textContent === '3' && firstTile().querySelector('.label').textContent === 'Ключей и кодов объекта · ещё 2 в его панелях',
+    'плитка: ' + firstTile().textContent.trim());
+  assert(line('tblCount') === '(3 + 2 других в его панелях)' && tableRows().length === 5, 'заголовок списка: ' + line('tblCount'));
+  tableFilter('active');
+  assert(line('tblCount') === '(' + tableRows().length + ' из 3 + 2 других в его панелях)', 'с фильтром: ' + line('tblCount'));
+  tableFilter('stale');
+  const koz = tableRows().find(tr => tr.textContent.includes('Козлов'));
+  assert(!!koz && koz.textContent.includes('выбранных панелей нет · объект «Отрадное»') && !/0 панелей/.test(koz.textContent),
+    '«Где действует» у ключа без панелей в объекте: «выбранных панелей нет · объект «Отрадное»»');
+  tableFilter('all');
+  scopeTo('Отрадное');
+  keysTable();
+  assert(firstTile().querySelector('.label').textContent === 'Ключей и кодов' && /^\(\d+\)$/.test(line('tblCount')),
+    'объект без чужих строк — как раньше: «Ключей и кодов», ' + line('tblCount'));
+  change(scopeSelect, '');
+
+  console.log('— шаг 15, Н-4: предпросмотр объединения со стороны вынесенного дома — что остаётся и как называется итог —');
+  splitLater();
+  addrTab();
+  scopeTo(B7);
+  click(action('merge'), 'объединить');
+  pickOption('mTarget', t => t.startsWith('Отрадное'));
+  const pv = line('mPreview');
+  assert(pv.includes('Остаётся объект «Юрловский проезд, дом 7Б»: в него переходят дома, ключи и посты «Отрадное», а запись объекта «Отрадное» удаляется') &&
+    pv.includes('Название — «Отрадное», как было у второго объекта (сменить можно в поле выше)') && !pv.includes('Отдельным объектом'),
+    'предпросмотр по факту: ' + pv.slice(0, 260));
+  const keepWas = d.getElementById('mKeep').value;
+  type(d.getElementById('mName'), 'ЖК Отрадное');
+  assert(line('mPreview').includes('Название — «ЖК Отрадное» (сменить можно в поле выше)') && d.getElementById('mKeep').value === keepWas,
+    'название в предпросмотре меняется с полем, выбор договора не сбрасывается');
+  cancelModal();
+  change(scopeSelect, '');
+}
+
 (async function main() {
   const t0 = Date.now();
+  if (process.env.STEP15_ONLY) {
+    await step15Checks();
+    console.log('\nвсего за', Date.now() - t0, 'ms');
+    errors.forEach(e => console.log(' - ' + e));
+    process.exit(errors.length ? 1 : 0);
+  }
   if (process.env.STEP14_ONLY) {
     await step14Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
@@ -5605,6 +5748,7 @@ async function step14Checks() {
   await step12Checks();
   await step13Checks();
   await step14Checks();
+  await step15Checks();
 
   console.log('— миграция снимка v12 → v19 —');
   await migrationCheck();
