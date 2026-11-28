@@ -23,8 +23,9 @@ const dom = new JSDOM(html, {
 const w = dom.window;
 const d = w.document;
 
-function fail(msg) { errors.push('FAIL: ' + msg); console.log('  FAIL ' + msg); }
-function ok(msg) { console.log('  ok   ' + msg); }
+let okCount = 0, failCount = 0;
+function fail(msg) { failCount++; errors.push('FAIL: ' + msg); console.log('  FAIL ' + msg); }
+function ok(msg) { okCount++; console.log('  ok   ' + msg); }
 function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -2074,12 +2075,14 @@ async function step15Checks() {
   if (process.env.STEP15_ONLY) {
     await step15Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
   if (process.env.STEP14_ONLY) {
     await step14Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
@@ -2087,12 +2090,14 @@ async function step15Checks() {
     await step13Checks();
     await migrationV18Check();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
   if (process.env.STEP12_ONLY) {
     await step12Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
@@ -2100,12 +2105,14 @@ async function step15Checks() {
     await step11Checks();
     await migrationV17Check();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
   if (process.env.STEP10_ONLY) {
     await step10Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
     errors.forEach(e => console.log(' - ' + e));
     process.exit(errors.length ? 1 : 0);
   }
@@ -5772,6 +5779,7 @@ async function step15Checks() {
   await migrationV18Check();
 
   console.log('\nвсего за', Date.now() - t0, 'ms');
+  console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
   if (errors.length) {
     console.log('\nПРОБЛЕМЫ (' + errors.length + '):');
     errors.forEach(e => console.log(' - ' + e));

@@ -3,13 +3,54 @@
   "docs": {
     "03 - Открытие двери - DTMF и HTTP-unlock.md": {
       "default": "none",
-      "sections": {"HTTP-unlock: что есть в интерфейсе": "index"}
+      "sections": {
+        "HTTP-unlock: что есть в интерфейсе": "index"
+      }
     },
-    "07 - Прототип WEBUI - настройка SIP.md": {"default": "index"},
-    "09 - план изменений прототипа настроек SIP.md": {"default": "index"},
-    "10 - Модель географии, помещений и панелей.md": {"default": "index"},
-    "12 - Анализ замечаний к прототипу раздела SIP.md": {"default": "index"},
-    "prototypes/README.md": {"default": "index"},
-    "prototypes/sip-setup/README.md": {"default": "index"}
-  }
+    "07 - Прототип WEBUI - настройка SIP.md": {
+      "default": "index"
+    },
+    "09 - план изменений прототипа настроек SIP.md": {
+      "default": "index"
+    },
+    "10 - Модель географии, помещений и панелей.md": {
+      "default": "index"
+    },
+    "12 - Анализ замечаний к прототипу раздела SIP.md": {
+      "default": "index"
+    },
+    "prototypes/README.md": {
+      "default": "index"
+    },
+    "prototypes/sip-setup/README.md": {
+      "default": "index"
+    }
+  },
+  "wikilinks_known": [
+    {
+      "doc": "06 - Сверка документов с кодом - 2026-11-26.md",
+      "target": "05 - Готовность решения - 2026-07-30"
+    },
+    {
+      "doc": "06 - Сверка документов с кодом - 2026-11-26.md",
+      "target": "psim-sdk-comprehensive-analysis"
+    },
+    {
+      "doc": "06 - Сверка документов с кодом - 2026-11-26.md",
+      "target": "Directory structure"
+    },
+    {
+      "doc": "02 - Шаблоны заданий агентам.md",
+      "target": "…"
+    },
+    {
+      "doc": "AGENTS.md",
+      "target": "имя файла"
+    },
+    {
+      "doc": "ЗАДАЧА - Актуализация документов по коду.md",
+      "target": "имя файла"
+    }
+  ],
+  "_wikilinks_known": "Ссылки [[…]], которые wikilinks.py не считает ошибкой: в датированных документах (их не правят) и примеры в правилах. doc — имя файла документа без папки, target — имя файла в ссылке."
 }

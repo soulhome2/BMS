@@ -15,8 +15,8 @@
 
 | Что | Репозиторий | Ветка, коммит, дата |
 |---|---|---|
-| Развёртывание SIP-сервера (compose, Dockerfile, `kamailio.cfg`) | `NEW/kamailio` (локально `~/Work/bms-check/kamailio`) | `main`, `3d21855`, 2026-11-12 |
-| sipmanager (как облако обращается к Kamailio) | axxoncloudgo, `feature/sipmanager_microservice` (локально `~/Work/sip-wt`) | `a93399952`, 2026-10-06 |
+| Развёртывание SIP-сервера (compose, Dockerfile, `kamailio.cfg`) | `NEW/kamailio` | `main`, `3d21855`, 2026-11-12 |
+| sipmanager (как облако обращается к Kamailio) | axxoncloudgo, `feature/sipmanager_microservice` | `a93399952`, 2026-10-06 |
 
 Ниже ссылки вида `kamailio:файл:строка` относятся к первому репозиторию, `sip-wt:файл:строка` — ко второму.
 
@@ -129,7 +129,7 @@ SIP↔WebRTC + TURN  ──►  медиашлюз (RTPEngine в WebRTC-проф
 
 ## Что не проверено
 
-- **Живой звонок через Kamailio и RTPEngine.** На локальном стенде `https://axxonnet.test` sipmanager работает со встроенной заглушкой Kamailio, ключей APNS/FCM нет, push не уходят (описание стенда `~/Work/stand/sip/README.md`, п. 3: в `sipmanager.swarm.env` стоит `SIPMANAGER_RUN_WITHOUT_SIP_SERVER=true`). Как флаг включает заглушку — `sip-wt:sipmanager/service/service.go:117-122`; в общем окружении облака флаг выключен (`sip-wt:tools/env/dev.env:1283`). Нужен стенд с настоящим Kamailio, RTPEngine и панелью.
+- **Живой звонок через Kamailio и RTPEngine.** На локальном стенде `https://axxonnet.test` sipmanager работает со встроенной заглушкой Kamailio, ключей APNS/FCM нет, push не уходят (описание стенда — вне репозитория, в локальных настройках агента, п. 3: в `sipmanager.swarm.env` стоит `SIPMANAGER_RUN_WITHOUT_SIP_SERVER=true`). Как флаг включает заглушку — `sip-wt:sipmanager/service/service.go:117-122`; в общем окружении облака флаг выключен (`sip-wt:tools/env/dev.env:1283`). Нужен стенд с настоящим Kamailio, RTPEngine и панелью.
 - **Работа конфига на Kamailio 6.1.** Не собиралось и не запускалось; нужна пробная сборка на образе 6.1.
 - **Версия RTPEngine,** которая реально работала на прежних стендах: в compose стоит `latest`, конкретная версия в коде не зафиксирована.
 - **Цифры масштаба из раздела 1** — общие оценки для этих классов ПО, нагрузочных замеров в проекте нет.

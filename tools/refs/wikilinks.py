@@ -6,7 +6,11 @@
   tools/refs/wikilinks.py "0005 - Прототипы SIP"/*/*.md README.md
 
 NOFILE — файла нет; NOANCHOR — нет заголовка. Код возврата 1 при ошибках.
+Известные ошибки (датированные документы, примеры в правилах) перечислены в
+rules.json, ключ "wikilinks_known": пары «имя файла документа — цель ссылки».
+Они печатаются как KNOWN и код возврата не портят.
 """
+import json
 import os
 import re
 import sys
@@ -40,7 +44,9 @@ def main():
                 heads_cache[p] = [re.sub(r'^#+\s*', '', l).strip() for l in f if re.match(r'^#{1,6}\s', l)]
         return heads_cache[p]
 
-    tot = bad = 0
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules.json"), encoding="utf-8") as f:
+        known = {(k["doc"], k["target"]) for k in json.load(f).get("wikilinks_known", [])}
+    tot = bad = nknown = 0
     for p in (sys.argv[1:] or sorted(md)):
         with open(p, encoding="utf-8") as f:
             for ln, l in enumerate(f, 1):
@@ -49,14 +55,20 @@ def main():
                     name, _, anc = t.partition('#')
                     tot += 1
                     cands = files.get(name) or files.get(name + '.md') or []
+                    err = None
                     if not cands:
-                        bad += 1
-                        print("NOFILE", c.rel(root, p), ln, name)
+                        err = ("NOFILE", name)
+                    elif anc and anc not in heads(cands[0]):
+                        err = ("NOANCHOR", t)
+                    if not err:
                         continue
-                    if anc and anc not in heads(cands[0]):
-                        bad += 1
-                        print("NOANCHOR", c.rel(root, p), ln, t)
-    print("links", tot, "bad", bad)
+                    if (os.path.basename(p), name) in known:
+                        nknown += 1
+                        print("KNOWN", err[0], c.rel(root, p), ln, err[1])
+                        continue
+                    bad += 1
+                    print(err[0], c.rel(root, p), ln, err[1])
+    print("links", tot, "bad", bad, "known", nknown)
     sys.exit(1 if bad else 0)
 
 

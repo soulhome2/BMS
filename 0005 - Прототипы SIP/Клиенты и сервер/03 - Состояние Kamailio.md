@@ -15,8 +15,8 @@
 
 | Что | Где | Версия |
 |---|---|---|
-| Kamailio (конфиг, образ, compose) | Bitbucket `new/kamailio`, локально `~/Work/bms-check/kamailio` | `main`, `3d21855` (2026-11-12) |
-| sipmanager — клиент HTTP API Kamailio и приёмник `/calls` | axxoncloudgo, ветка `feature/sipmanager_microservice`, локально `~/Work/sip-wt/sipmanager` | `a93399952` (2026-10-06) |
+| Kamailio (конфиг, образ, compose) | Bitbucket `new/kamailio` | `main`, `3d21855` (2026-11-12) |
+| sipmanager — клиент HTTP API Kamailio и приёмник `/calls` | axxoncloudgo, ветка `feature/sipmanager_microservice` | `a93399952` (2026-10-06) |
 | Клиенты (только то, что касается Kamailio) | apple-v5 `dev` `8b2183cf` (2026-08-19); android-intercom `master` `219e934` (2026-04-20) | |
 | Портал, раздел SIP | `axxoncloud-ui` | `feature/im_operator`, `3e9c64cec` (2026-11-12) |
 
