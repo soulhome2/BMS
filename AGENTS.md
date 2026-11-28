@@ -77,6 +77,7 @@
 | iOS, ядро SIP | `MC/apple-v5` (IntercomApp, Packages/IntercomCore, IntercomUI) | `dev`, `8b2183c` (2026-08-19) |
 | iOS, клиент BMS (BuildingClient) | v6 (`Apps/BuildingClient`, `Env/SipEnv`, `Env/IntercomCore`, `UI/CloudUI/IntercomUI`) | `main`, `afa9134` (2026-11-26) |
 | Android SIP lab | `MC/android-intercom` | `master`, `219e934` (2026-04-20) |
+| Прототип раздела SIP | этот репозиторий, `prototypes/sip-setup` | `index.html` — `80149ea` (шаг 15, 2026-11-28, заморожен); `tests/run.js` — `2fb0c92` (добавлен счётчик проверок) |
 | Документация и тесты v6 | v6qa | `main`, `eda7fde` (2026-11-03); домофон описан как заглушка — отстаёт от кода |
 
 Не проверено: продуктовый прототип Android domofon (нет доступа к репозиторию). Что на него опирается — помечать «не проверено».
