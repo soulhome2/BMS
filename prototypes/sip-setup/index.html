@@ -3361,6 +3361,12 @@
     .data-table .cell-name .material-symbols-outlined { flex: none; }
     .data-table td.muted, .data-table td.wrap { overflow-wrap: anywhere; }
     .data-table td.mono.wrap { white-space: normal; }
+    /* Шаг 14 (Н-1 по 40/20): в таблице ключей «Вид» не делится, подписи,
+       места и сроки переносятся по словам, а не по буквам */
+    .data-table td.muted.nw { white-space: nowrap; overflow-wrap: normal; }
+    .data-table td.muted.wd { overflow-wrap: break-word; }
+    .data-table td.st .pill { white-space: normal; text-align: left; }
+    .data-table td.st { min-width: 96px; }
     /* Таблица парка влезает в 1440 px без прокрутки вбок: текст в местах,
        зонах и объектах переносится, статусы — нет */
     .fleet-table:not(.data-table) th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
@@ -3457,6 +3463,11 @@
     button.hint-more { background: none; border: 0; border-bottom: 1px dotted currentColor; padding: 0; font: inherit; cursor: pointer; }
     button.hint-more:focus-visible { outline: 2px solid var(--one-accent); outline-offset: 2px; border-radius: 2px; }
     .hint-why { margin: 6px 0 12px; padding-left: 10px; border-left: 2px solid var(--one-border); }
+    /* Шаг 14 (п. 6): класс hidden прячет любой элемент. Раньше правило было
+       только у отдельных классов (.tree-node, .detail-card, .role-badge…),
+       и скрытый текст «Почему?» (.modal-hint.hint-why) был виден сразу.
+       Везде, где ставится hidden, он и значит «спрятать» */
+    .hidden { display: none !important; }
     .split-stays { display: inline-block; margin: 2px 0 0; font-size: 13px; color: var(--one-fg-muted); }
     .split-still { margin: 2px 0 0; font-size: 13px; color: var(--one-danger-text); }
     .wz-conflicts {
@@ -5269,10 +5280,31 @@
     // не соответствует действующий ключ с зоной на этой панели, ждёт
     // удаления. Это и недействующий ключ, и действующий вне своей зоны
     // (дом вынесли, зону сузили), и запись удалённого ключа (keyGhosts)
+    // Шаг 14 (Н-1 по 40/19): панель хранит метку (вид и значение), а не id
+    // ключа. Если в панели действует другой ключ с той же меткой и эта
+    // панель в его зоне (копия, перенесённая при выносе дома, — или
+    // исходный), запись не тревожная: метка в панели та же, что должна
+    // быть, а при следующей записи её перепишут меткой этого ключа.
+    // Обратное (копия заблокирована, исходный действует, но панель не в его
+    // зоне) — такого ключа нет, запись ждёт удаления
     function keyStillIn(k) {
       const tok = keyToken(k);
       const live = keyActive(k);
-      return collectAll('panel').filter(p => writtenHas(p, tok) && !(live && covers(k, p)));
+      return collectAll('panel').filter(p => writtenHas(p, tok) && !(live && covers(k, p)) && !labelLiveOn(k, p));
+    }
+    // Действующий ключ с той же меткой (не сам k), чья зона — эта панель
+    const labelTwinOn = (k, p) => (state.accessKeys || []).find(x => x !== k && x.id !== k.id && x.kind === k.kind &&
+      x.value === k.value && keyActive(x) && covers(x, p)) || null;
+    const labelLiveOn = (k, p) => !!labelTwinOn(k, p);
+    // Кто двойник этому ключу: копия, исходный или просто ключ с той же меткой
+    const twinNoun = (k, twin) => !twin ? 'ключ с той же меткой' : (twin.copyOf ? 'копия'
+      : (k.copyOf === twin.id ? 'исходный ключ' : 'ключ с той же меткой'));
+    // Панели, где записана старая запись этой метки, а действует ключ-двойник:
+    // при записи её заменят — для спокойной подписи в карточке
+    function keyReplacedIn(k) {
+      const tok = keyToken(k);
+      const live = keyActive(k);
+      return collectAll('panel').filter(p => writtenHas(p, tok) && !(live && covers(k, p)) && labelLiveOn(k, p));
     }
     // «в 1 панели», «в 2 панелях», «в 21 панели» — предложный падеж
     const inPanelsText = (n) => 'в ' + n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'панели' : 'панелях');
@@ -5300,6 +5332,11 @@
       const name = g.title || (g.kind === 'rfid' ? 'RFID ' + g.value : 'код');
       return (GHOST_WHY[g.gone] || GHOST_WHY.unknown)(g) + ' «' + name + '»';
     }
+    // Шаг 14 (Н-4 по 40/19): глагол — в роде названия записи: «Удалённый
+    // ключ … записан», «Удалённая копия … записана», «Прежнее значение … записано»
+    const ghostWritten = (g) => ({ copy: 'записана', unknown: 'записана', edited: g.kind === 'rfid' ? 'записан' : 'записано' })[g.gone] || 'записан';
+    // Метка строки записи — по причине: «удалён», «копия удалена», «прежнее значение», «без ключа»
+    const ghostChipText = (g) => ({ copy: 'копия удалена', edited: 'прежнее значение', unknown: 'без ключа' })[g.gone] || 'удалён';
     const ghostWhyText = (g) => ({ deleted: 'ключ удалён', copy: 'копию удалили или слили', edited: 'у ключа сменили UID или код',
       unknown: 'ключа с такой меткой в облаке нет' })[g.gone] || 'ключа нет';
     function parseToken(t) {
@@ -5399,6 +5436,12 @@
       const inside = writtenHas(panel, keyToken(k));
       const want = keyActive(k) && covers(k, panel);
       if (inside === want) return { kind: 'ok', text: want ? 'записан' : 'удалён из панели' };
+      // Шаг 14: та же метка действует у двойника (копии или исходного) —
+      // запись не мешает, при записи её заменят
+      if (inside && labelLiveOn(k, panel)) {
+        const twin = labelTwinOn(k, panel);
+        return { kind: 'ok', text: 'старая запись — при записи её заменит ' + twinNoun(k, twin) };
+      }
       if (panel.meta.writeError) return { kind: 'error', text: 'ошибка: ' + panel.meta.writeError.reason };
       return { kind: 'pending', text: want ? 'ждёт записи' : 'ждёт удаления' };
     }
@@ -5428,7 +5471,10 @@
       const keys = state.accessKeys || [];
       const active = keys.filter(k => keyActive(k) && covers(k, panel));
       const waiting = active.filter(k => !writtenHas(panel, keyToken(k))).length;
-      const removing = keys.filter(k => !(keyActive(k) && covers(k, panel)) && writtenHas(panel, keyToken(k))).length + ghostsIn(panel).length;
+      // Шаг 14: по тому же правилу, что keyStillIn, — старая запись метки,
+      // которую в этой панели держит действующий ключ-двойник, не считается
+      const removing = keys.filter(k => !(keyActive(k) && covers(k, panel)) && writtenHas(panel, keyToken(k)) && !labelLiveOn(k, panel)).length +
+        ghostsIn(panel).filter(g => !labelLiveOn(g, panel)).length;
       return { total: active.length, onPanel: active.length - waiting, waiting: waiting, removing: removing };
     }
 
@@ -7042,13 +7088,16 @@
       const kind = KEY_KINDS[g.kind];
       const o = findNode(g.objectId);
       const still = keyStillIn(g).length;
-      const sub = [kind.short + ' ' + keyValueText(g), 'был выдан: ' + holderText(g)].concat(o && o !== scopedObject() ? [o.name] : []).join(' · ');
+      // Шаг 14 (Н-4): у «Записи без ключа» ни названия, ни владельца нет —
+      // строки различает панель, где метка записана
+      const where = g.gone === 'unknown' && still ? ['в панели «' + keyStillIn(g)[0].name + '»' + (still > 1 ? ' и ещё ' + (still - 1) : '')] : [];
+      const sub = [kind.short + ' ' + keyValueText(g), 'был выдан: ' + holderText(g)].concat(where, o && o !== scopedObject() ? [o.name] : []).join(' · ');
       return '<li class="tree-node tree-access level-1 ghost" data-ghost="' + g.gid + '" data-search="' + escapeHtml(keySearchText(g) + ' удалён') + '"' +
         ' data-exact="|' + escapeHtml(String(g.value).toLowerCase()) + '|" role="treeitem">' +
         '<div class="node-content" title="' + escapeHtml(ghostTitle(g) + ' · ' + ghostWhyText(g)) + '">' +
           '<span aria-hidden="true" class="material-symbols-outlined node-icon type-access">' + kind.icon + '</span>' +
           '<span class="node-text">' + escapeHtml(ghostTitle(g)) + '<span class="node-sub">' + escapeHtml(sub) + '</span></span>' +
-          chipHtml({ cls: 'off', text: g.gone === 'copy' ? 'копия удалена' : (g.gone === 'edited' ? 'прежнее значение' : 'удалён'),
+          chipHtml({ cls: 'off', text: ghostChipText(g),
             title: 'Ключа в облаке нет: ' + ghostWhyText(g) }) +
           (still ? chipHtml({ cls: 'off', text: 'ещё ' + inPanelsText(still), title: 'Метка ещё записана ' + inPanelsText(still) + ': пока панели не записаны, она открывает дверь' }) : '') +
         '</div></li>';
@@ -7102,7 +7151,9 @@
     // записано, любого объекта: список совпадает с «ещё не удалены» карточки
     function accessKeysPool() {
       const o = scopedObject();
-      const ghosts = (state.keyGhosts || []).filter(g => ghostInScope(g, o));
+      // Шаг 14: запись удалённого ключа, чью метку в панелях держит
+      // действующий двойник (копия), не показывается — удалять нечего
+      const ghosts = (state.keyGhosts || []).filter(g => keyStillIn(g).length && ghostInScope(g, o));
       if (!o) return state.accessKeys.concat(ghosts);
       const ids = new Set(panelsOf(o).map(p => p.id));
       const foreign = state.accessKeys.filter(k => k.objectId !== o.id && keyStillIn(k).some(p => ids.has(p.id)));
@@ -7112,7 +7163,7 @@
     function accessKeysShown() {
       const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
       let keys = panel
-        ? state.accessKeys.filter(k => covers(k, panel) || writtenHas(panel, keyToken(k))).concat(ghostsIn(panel))
+        ? state.accessKeys.filter(k => covers(k, panel) || writtenHas(panel, keyToken(k))).concat(ghostsIn(panel).filter(g => !labelLiveOn(g, panel)))
         : accessKeysPool();
       if (accessUi.premiseId) keys = keys.filter(k => !k.gone && keyForPremise(k, accessUi.premiseId));
       const f = ACCESS_FILTERS.find(x => x.mode === accessUi.filter) || ACCESS_FILTERS[0];
@@ -8723,27 +8774,35 @@
         text: (r) => keySearchText(r.key) + ' ' + r.object,
         cols: [
           { key: 'name', label: 'Владелец', html: (r) => nameCell(KEY_KINDS[r.key.kind].icon, r.name) },
-          { key: 'kind', label: 'Вид', cls: 'muted' },
+          { key: 'kind', label: 'Вид', cls: 'muted nw' },
           { key: 'value', label: 'UID или код', cls: 'mono', title: 'Код доступа — секрет: вместо него точки' },
-          { key: 'label', label: 'Подпись', cls: 'muted' },
-          { key: 'where', label: 'Где действует', cls: 'muted' },
-          { key: 'term', label: 'Срок', cls: 'muted' },
-          { key: 'state', label: 'Статус', html: (r) => pillHtml(r.state === 'active' ? 'on' : (r.state === 'blocked' || r.state === 'gone' ? 'off' : 'mute'), KEY_STATE_TEXT[r.state]) +
+          { key: 'label', label: 'Подпись', cls: 'muted wd' },
+          { key: 'where', label: 'Где действует', cls: 'muted wd' },
+          { key: 'term', label: 'Срок', cls: 'muted wd' },
+          { key: 'state', label: 'Статус', cls: 'st', html: (r) => pillHtml(r.state === 'active' ? 'on' : (r.state === 'blocked' || r.state === 'gone' ? 'off' : 'mute'), KEY_STATE_TEXT[r.state]) +
             (r.still ? ' ' + pillHtml('off', 'ещё ' + inPanelsText(r.still), stillInText(r.key, r.still) + ': пока панели не записаны, ключ открывает дверь') : '') }
         ],
-        filters: ACCESS_FILTERS.map(f => ({ mode: f.mode, label: f.label, title: f.title, test: f.test ? (r) => f.test(r.key) : undefined })),
+        // Шаг 14 (Н-3 по 40/19): одна база — ключи объекта. «Действуют»,
+        // «Заблокированы», «Истекли» и другие фильтры статуса — только его
+        // ключи (как первая плитка); «Ждут удаления из панелей» — всё, что
+        // ещё записано в его панелях: и ключи других объектов, и записи
+        // удалённых. Так плитка и строки фильтра всегда сходятся
+        filters: ACCESS_FILTERS.map(f => ({ mode: f.mode, label: f.label, title: f.title,
+          test: f.test ? (f.mode === 'stale' ? (r) => f.test(r.key) : (r) => keyRowOwn(r) && f.test(r.key)) : undefined })),
         stats: (rows) => {
           const F = DATA_TABLES.keys.filters;
           const n = (mode) => rows.filter(F.find(f => f.mode === mode).test).length;
-          // Шаг 13: в первой плитке — только ключи объекта, без записей
-          // удалённых и ключей других объектов
           const o = scopedObject();
-          const own = rows.filter(r => !r.key.gone && (!o || r.key.objectId === o.id)).length;
-          return statHtml('key', own, 'Ключей и кодов', 'Ключи и коды доступа выбранного объекта или всех объектов') +
-            filterStat(F, 'active', 'check_circle', n('active'), 'Открывают дверь сегодня') +
-            filterStat(F, 'blocked', 'block', n('blocked'), 'Из панелей их удалят при следующей записи') +
-            filterStat(F, 'expired', 'event_busy', n('expired'), 'Срок закончился') +
-            filterStat(F, 'stale', 'running_with_errors', n('stale'));
+          const own = rows.filter(keyRowOwn).length;
+          const foreign = rows.length - own;
+          return statHtml('key', own, 'Ключей и кодов', (o ? 'Ключи и коды доступа объекта «' + o.name + '»' : 'Ключи и коды доступа всех объектов') +
+              (foreign ? '. Ещё ' + foreign + ' в таблице — ключи других объектов и записи удалённых: они не считаются здесь, но ещё записаны в его панелях («Ждут удаления из панелей»)' : '')) +
+            filterStat(F, 'active', 'check_circle', n('active'), o ? 'Ключи объекта, которые открывают дверь сегодня' : 'Открывают дверь сегодня') +
+            filterStat(F, 'blocked', 'block', n('blocked'), (o ? 'Ключи объекта. ' : '') + 'Из панелей их удалят при следующей записи') +
+            filterStat(F, 'expired', 'event_busy', n('expired'), (o ? 'Ключи объекта. ' : '') + 'Срок закончился') +
+            filterStat(F, 'stale', 'running_with_errors', n('stale'), o
+              ? 'Всё, что ещё записано в панелях объекта и должно быть удалено: его ключи, ключи других объектов и записи удалённых. Пока панели не записаны, они открывают дверь'
+              : null);
         }
       }
     };
@@ -10574,7 +10633,10 @@
       const states = panels.map(p => keyOnPanel(k, p));
       const covered = panels.filter(p => covers(k, p));
       const active = keyActive(k);
-      const inPanels = (active ? covered : panels).filter(p => writtenHas(p, keyToken(k))).length;
+      // Шаг 14: старая запись метки, которую держит двойник (копия или
+      // исходный), — не «ещё записан»: при записи её заменят
+      const replaced = keyReplacedIn(k);
+      const inPanels = (active ? covered : panels).filter(p => writtenHas(p, keyToken(k)) && replaced.indexOf(p) === -1).length;
       const leftover = active ? keyStillIn(k) : [];
       const busy = panels.some(p => panelBusy.get(p.id) === 'write');
 
@@ -10619,6 +10681,13 @@
           '<b>' + escapeHtml(capFirst(stillInText(k, still.length))) + '</b>: пока эти панели не записаны, ключ открывает дверь. ' +
           'Запишите их — кнопкой ниже или «Записать во все панели».<div class="settings-actions" style="margin-top:8px">' +
           accessBtn('key-write', k.id, 'upload', 'Записать ' + countText(still.length, 'panel') + ' сейчас', { id: 'stillWrite' }) + '</div></div></div>');
+      }
+      if (replaced.length) {
+        const twin = labelTwinOn(k, replaced[0]);
+        alerts.push('<div class="note-row" id="replacedNote" role="status"><span aria-hidden="true" class="material-symbols-outlined">sync</span><div>' +
+          escapeHtml(capFirst(inPanelsText(replaced.length)) + ' ' + leftWhereText(k, replaced).replace(/^вне своей зоны$/, 'вне его зоны') +
+            ' записана старая запись этого ' + (k.kind === 'rfid' ? 'ключа' : 'кода') + '. Там действует ' + twinNoun(k, twin) +
+            ' с той же меткой — удалять нечего: при записи этих панелей запись перейдёт к ' + (twinNoun(k, twin) === 'копия' ? 'ней' : 'нему') + '.') + '</div></div>');
       }
       if (holderNoMembership(k)) {
         const st = keyState(k);
@@ -12238,14 +12307,19 @@
     // После удаления членств, помещений или домов: заблокировать ключи по
     // флажку и сразу предложить записать панели (шаг 10, мелочь a) — как
     // после любой блокировки. Ключей нет — только тост
-    function finishKeyLoss(keys, flags, text) {
+    // Шаг 14 (Н-2): extra — ещё панели и записи, которые надо удалить
+    // (записи ключей закрытого объекта в панелях других объектов)
+    function finishKeyLoss(keys, flags, text, extra) {
       const blocked = blockMemberKeys(keys, flags);
       if (blocked) saveState();
       const tail = blocked ? ' · заблокировано ' + accessCountText(blocked)
         : (keys.length ? ' · ключи и коды не заблокированы — без членства они не действуют' : '');
-      if (!keys.length) { showToast(text); return; }
+      const more = extra && extra.panels.length ? extra : null;
+      if (!keys.length && !more) { showToast(text); return; }
       const panels = [];
       keys.forEach(k => keyPanelsAll(k).forEach(p => { if (panels.indexOf(p) === -1) panels.push(p); }));
+      if (more) more.panels.forEach(p => { if (panels.indexOf(p) === -1) panels.push(p); });
+      keys = keys.concat(more ? more.items.filter(x => keys.indexOf(x) === -1) : []);
       // Окно уже занято другим действием (удаление фиксируется по таймеру) —
       // не перехватываем его, а говорим тостом
       if (modalOverlay.classList.contains('visible')) {
@@ -12853,8 +12927,11 @@
           offerWrite('«' + keyTitle(k) + '» ' + (blocking ? 'заблокирован — из панелей его удалят при записи'
             : 'разблокирован — дверь он снова откроет после записи') +
             (also.length ? ' · заблокированы и связанные копии: ' + also.map(x => '«' + ((findNode(x.objectId) || {}).name || '—') + '»').join(', ') : '') +
-            (linked.length && !also.length ? ' · связанные копии не заблокированы — в других объектах ключ ещё действует' : ''),
-            panels, { removing: blocking ? [k].concat(also) : null });
+            (linked.length && !also.length ? ' · ' + linkedLeftText(linked) : ''),
+            // Шаг 14 (п. 7): связанный, оставшийся незаблокированным, мог
+            // сам стать «ждёт удаления» — его старая запись в панелях, где
+            // действовал только этот ключ, больше никем не прикрыта
+            panels, { removing: blocking ? [k].concat(also, linkedAll.filter(x => also.indexOf(x) === -1 && keyStillIn(x).length)) : null });
         }, linkedKeysHtml(linked));
     }
 
@@ -13026,7 +13103,7 @@
         (removing.length
           ? '<div class="card-alert lost" id="writeOfferDanger" role="alert" style="margin:0 0 10px"><span aria-hidden="true" class="material-symbols-outlined">running_with_errors</span>' +
             '<div><b>Пока панели не записаны, ' + (removing.length === 1 ? 'ключ открывает' : 'эти ключи и коды открывают') + ' дверь.</b> ' +
-            escapeHtml(removing.length === 1 ? (removing[0].gone ? ghostTitle(removing[0]) : '«' + keyTitle(removing[0]) + '»') + ' ещё записан ' + inPanelsText(here(removing[0])) + (here(removing[0]) === n ? '' : ' из ' + n) + ' ниже'
+            escapeHtml(removing.length === 1 ? (removing[0].gone ? ghostTitle(removing[0]) : '«' + keyTitle(removing[0]) + '»' + linkedTag(removing[0])) + ' ещё ' + (removing[0].gone ? ghostWritten(removing[0]) : 'записан') + ' ' + inPanelsText(here(removing[0])) + (here(removing[0]) === n ? '' : ' из ' + n) + ' ниже'
               : accessCountText(removing.length) + ' ещё записаны в панелях ниже') + '. Запишите панели сейчас.</div></div>'
           : '') +
         (away.size
@@ -13331,7 +13408,14 @@
         blockers.push('Разные серверы Kamailio (' + a.meta.server + ' и ' + b.meta.server + '): слияние требует миграции ' +
           'помещений и панелей и в один шаг не делается.');
       }
-      notes.push('Дома: +' + countText(housesOf(b).length, 'house') + ' — ' + housesOf(b).map(houseShort).join('; ') + '.');
+      // Шаг 14 (п. 8): куда сливается и какие дома в итоге — словами, а не
+      // «+1 дом» от второго объекта: окно открывают с любой стороны
+      const allHouses = housesOf(a).concat(housesOf(b));
+      notes.push('К «' + a.name + '» (' + countText(housesOf(a).length, 'house') + ') добавляется «' + b.name + '» (+' +
+        countText(housesOf(b).length, 'house') + ' — ' + housesOf(b).map(houseShort).join('; ') + '). Отдельным объектом «' + b.name +
+        '» больше не будет: его дома, ключи и посты переходят в объединённый.');
+      notes.push('Объединённый объект — ' + countText(allHouses.length, 'house') + ': ' + allHouses.map(houseShort).join('; ') +
+        '. Его название — в поле выше.');
 
       const growA = premisesOf(b);
       const growB = premisesOf(a);
@@ -13441,6 +13525,23 @@
         : { head: 'Исходный ключ — с него сделана эта копия', short: 'исходный ключ' };
       return { head: 'Связанные копии — та же метка в других объектах', short: 'копии' };
     }
+    // Шаг 14 (п. 7): кто остался незаблокированным — по факту: исходный
+    // ключ, копия или и те и другие, и в каком объекте
+    function linkedLeftText(linked) {
+      const noun = linkedNoun(linked).short;
+      const objs = [];
+      linked.forEach(x => { const n = (findNode(x.objectId) || {}).name || '—'; if (objs.indexOf(n) === -1) objs.push(n); });
+      const where = (objs.length === 1 ? 'в объекте ' : 'в объектах ') + objs.map(n => '«' + n + '»').join(', ');
+      const live = linked.some(keyActive);
+      const tail = live ? ' — ' + where + ' метка ещё действует' : ' (' + where + ')';
+      if (noun === 'исходный ключ') return 'исходный ключ не заблокирован' + tail;
+      if (noun === 'копии') return (linked.length === 1 ? 'копия не заблокирована' : 'копии не заблокированы') + tail;
+      return (noun === 'исходные' ? 'исходные ключи' : noun) + ' не заблокированы' + tail;
+    }
+    // Шаг 14 (п. 7): у исходного и копии одно название — в окне записи
+    // ключ, у которого есть связанные, подписан: исходный или копия и объект
+    const linkedTag = (x) => keyLinked(x).length
+      ? ' (' + (linkedRole(x) === 'исходный' ? 'исходный' : 'копия') + ', объект «' + ((findNode(x.objectId) || {}).name || '—') + '»)' : '';
     // Флажок «заблокировать и связанные» — по умолчанию включён
     function linkedKeysHtml(linked) {
       if (!linked.length) return '';
@@ -13825,9 +13926,12 @@
         // Шаг 13: и оставленные действующие (их зона больше не на панелях
         // дома), и записи удалённых ключей. Перенесённые копией — не в счёт:
         // копия той же меткой встанет на их место при записи
+        // Шаг 14: это правило теперь общее (keyStillIn — по метке), поэтому
+        // отдельного исключения для перенесённых не нужно: окно, список,
+        // плитка и панели считают одинаково
         const offerHouseWrite = () => {
           if (!plan.housePanels.some(needsWrite)) return;
-          const stillKeys = leftoversIn(plan.housePanels).items.filter(k => keyCopy.indexOf(k) === -1);
+          const stillKeys = leftoversIn(plan.housePanels).items;
           offerWrite('Дом вынесен в «' + fresh.name + '» — в панелях дома ещё записан доступ старого объекта', plan.housePanels,
             { removing: stillKeys });
         };
@@ -13986,6 +14090,8 @@
 
       const orphans = orphanObjects(p.ids);
       const subs = countSubscribers(p.ids);
+      // Шаг 14 (Н-2): панели других объектов, где ещё записаны ключи закрываемого
+      const awayPanels = deletePlan(p.ids).awayPanels;
       const removed = [];
       const lis = [];
       p.ids.forEach(id => {
@@ -14023,11 +14129,15 @@
       const done = removed.length === 1
         ? removed[0].title + ' ' + TYPES[removed[0].type].deleted + tail
         : 'Удалено ' + removed.length + ' ' + pluralRu(removed.length, 'объект', 'объекта', 'объектов') + tail;
-      if (p.keyLoss) {
+      // Шаг 14 (Н-2): ключи ушли вместе с объектом, а в панелях других
+      // объектов остались их записи — сразу окно записи этих панелей
+      const away = awayPanels.length ? leftoversIn(awayPanels.filter(x => findNode(x.id))) : { panels: [], items: [] };
+      if (p.keyLoss || away.panels.length) {
         // Ключи, которые за время отсчёта удалили сами, уже не нужны
-        const keys = p.keyLoss.keys.filter(k => state.accessKeys.indexOf(k) !== -1);
-        finishKeyLoss(keys, p.keyLoss.flags, done);
-        if (keys.length) renderCard();
+        const keys = p.keyLoss ? p.keyLoss.keys.filter(k => state.accessKeys.indexOf(k) !== -1) : [];
+        finishKeyLoss(keys, p.keyLoss ? p.keyLoss.flags : null,
+          done + (away.panels.length ? ' · ключи и коды объекта ещё записаны в панелях других объектов' : ''), away);
+        if (keys.length || away.panels.length) renderCard();
         return;
       }
       showToast(done);
@@ -14132,7 +14242,32 @@
         if (!hit || !String(o.meta.contract || '').trim()) return;
         contracts.push({ object: o, houses: hit, closed: closed.has(o.id) });
       });
+      // Шаг 14 (Н-2 по 40/19): ключи закрываемого объекта, ещё записанные в
+      // панелях, которые остаются (дом вынесли в другой объект, а панели не
+      // записали). После удаления это записи удалённых ключей: пока панели не
+      // записаны, они открывают дверь. Если там же действует ключ с той же
+      // меткой (копия), запись не тревожная — её только называют
+      const keysAway = [];
+      const awayPanels = [];
+      let keysAwayQuiet = 0;
+      const stayPanels = collectAll('panel').filter(p => !gone.has(p.id));
+      keysGone.forEach(k => {
+        const tok = keyToken(k);
+        const ps = stayPanels.filter(p => writtenHas(p, tok));
+        if (!ps.length) return;
+        const danger = ps.filter(p => !labelLiveOn(k, p));
+        if (!danger.length) { keysAwayQuiet++; return; }
+        keysAway.push(k);
+        danger.forEach(p => { if (awayPanels.indexOf(p) === -1) awayPanels.push(p); });
+      });
+      // Шаг 14 (Н-5): что записано в удаляемых панелях — в устройстве это
+      // остаётся, а облако больше не видит
+      const writtenGone = new Set();
+      panels.forEach(p => String((p.meta.written && p.meta.written.keys) || '').split(';').forEach(t => { if (t) writtenGone.add(t.slice(t.indexOf('=') + 1)); }));
       return {
+        keysAway: keysAway, awayPanels: awayPanels, keysAwayQuiet: keysAwayQuiet, writtenGone: writtenGone.size,
+        writtenGonePanels: panels.filter(p => p.meta.written && p.meta.written.keys).length,
+        writtenGoneStale: panels.length ? leftoversIn(panels).items.length : 0,
         houses: count('house'), entrances: count('entrance'), floors: count('floor'), premises: count('premise'),
         panels: panels.length, members: members, subs: countSubscribers(ids), orphans: orphans,
         keysGone: keysGone.length, keysHit: keysHit.length, keysLost: keysLost, postsGone: postsGone.length, postsHit: postsHit.length,
@@ -14166,6 +14301,40 @@
     // слово «удалить». После подтверждения остаётся отложенная фиксация с
     // «Отменить» в тосте — вторая страховка
     const DELETE_WORD = 'удалить';
+
+    // Шаг 14 (Н-2 по 40/19): ключи закрываемого объекта ещё записаны в
+    // панелях других объектов — окно говорит, сколько и где, и что после
+    // удаления сразу откроется окно записи этих панелей
+    function deleteAwayHtml(plan) {
+      if (!plan.keysAway.length && !plan.keysAwayQuiet) return '';
+      const objs = [];
+      plan.awayPanels.forEach(p => { const o = objectOf(p.id); if (o && objs.indexOf(o) === -1) objs.push(o); });
+      const where = inPanelsText(plan.awayPanels.length) + ' ' + (objs.length === 1 ? 'объекта «' + objs[0].name + '»' : 'других объектов');
+      const quiet = plan.keysAwayQuiet ? (plan.keysAway.length ? ' Ещё ' : '') + accessCountText(plan.keysAwayQuiet) + (plan.keysAway.length ? '' : ' удаляемого объекта') +
+        ' ' + (plan.keysAwayQuiet === 1 ? 'записан' : 'записаны') + ' в панелях других объектов, но там действует копия с той же меткой — удалять ' +
+        (plan.keysAwayQuiet === 1 ? 'его' : 'их') + ' не нужно.' : '';
+      if (!plan.keysAway.length) return '<div class="modal-hint" id="delKeysAwayQuiet" style="margin:0 0 10px">' + escapeHtml(quiet.trim()) + '</div>';
+      return '<div class="card-alert lost" id="delKeysAway" role="alert" style="margin:0 0 10px"><span aria-hidden="true" class="material-symbols-outlined">running_with_errors</span><div>' +
+        '<b>' + escapeHtml(accessCountText(plan.keysAway.length)) + ' удаляемого объекта ещё ' + (plan.keysAway.length === 1 ? 'записан' : 'записаны') + ' ' + escapeHtml(where) + '</b> — ' +
+        'эти панели остаются. После удаления это станут записи удалённых ключей: пока панели не записаны, они открывают дверь. ' +
+        'Сразу после удаления откроется окно записи этих панелей.' + escapeHtml(quiet) + '</div></div>';
+    }
+
+    // Шаг 14 (Н-5 по 40/19): удаление панели из облака не стирает её
+    // память. Что облако записало в неё, остаётся в устройстве, пока его не
+    // сбросят; облако эту панель больше не видит и записать не сможет. Как
+    // сбрасывают панель, прототип не моделирует
+    function deleteWrittenHtml(plan, single, bulkDel) {
+      if (!plan.writtenGone) return '';
+      const one = !bulkDel && single.type === 'panel';
+      return '<div class="card-alert" id="delWritten" style="margin:0 0 10px"><span aria-hidden="true" class="material-symbols-outlined">memory</span><div>' +
+        escapeHtml((one ? 'В панели записаны ' : 'В удаляемых панелях (' + plan.writtenGonePanels + ') записаны ') + accessCountText(plan.writtenGone) +
+          (plan.writtenGoneStale ? ', из них ' + plan.writtenGoneStale + (plan.writtenGoneStale % 10 === 1 && plan.writtenGoneStale % 100 !== 11
+            ? ' уже не должен открывать дверь (удалён, заблокирован или вне своей зоны)' : ' уже не должны открывать дверь (удалены, заблокированы или вне своей зоны)') : '') + '. ' +
+          'Удаление из облака их из ' + (one ? 'устройства' : 'устройств') + ' не стирает: они останутся в памяти ' + (one ? 'панели' : 'панелей') +
+          ', пока ' + (one ? 'её' : 'их') + ' не сбросят, а облако ' + (one ? 'эту панель' : 'эти панели') + ' больше не видит и записать не сможет. ' +
+          'Если устройство остаётся на двери — до сброса эти ключи и коды открывают её.') + '</div></div>';
+    }
 
     function openDeleteModal(ids, opts) {
       opts = opts || {};
@@ -14202,6 +14371,7 @@
         (plan.contracts.length ? '<div class="card-alert" id="delContracts"><span aria-hidden="true" class="material-symbols-outlined">description</span><div>' +
           'Объекты с договорами: ' + escapeHtml(plan.contracts.map(c => '«' + c.object.name + '» (договор ' + c.object.meta.contract + ')' +
             (c.closed ? ' — закроется' : ' — уйдёт ' + countText(c.houses, 'house'))).join('; ')) + '.</div></div>' : '') +
+        deleteAwayHtml(plan) + deleteWrittenHtml(plan, single, bulkDel) +
         (plan.keysLost.length ? '<div id="delKeysBox">' + memberKeysHtml(plan.keysLost, 'Ключи и коды жильцов этих помещений') + '</div>' : '') +
         // Шаг 11 (В.9): поле подтверждения — отдельным блоком, с отступом от пояснений выше
         (typed ? '<div id="delConfirmBox" style="margin-top:18px">' + modalInput('delConfirm', 'Чтобы подтвердить, введите ' + prompt, '', word,
@@ -17076,12 +17246,21 @@
     // Таблица ключей и кодов во вкладке «Доступ»: значения кодов скрыты
     // Шаг 13: и ключи других объектов, ждущие удаления из панелей этого, и
     // записи удалённых ключей (без отметки для массовых действий)
+    // Строка — ключ выбранного объекта (или любого, если объект не выбран)
+    function keyRowOwn(r) {
+      const o = scopedObject();
+      return !r.key.gone && (!o || r.key.objectId === o.id);
+    }
     function keyRows() {
+      const o = scopedObject();
       return accessKeysPool().map(k => {
         const st = keyState(k);
+        // Шаг 14 (Н-3): ключ другого объекта — с его объектом в «Где действует»
+        const awayName = '«' + ((findNode(k.objectId) || {}).name || '—') + '»';
+        const away = !k.gone && o && k.objectId !== o.id ? (k.scope === 'object' ? ' ' + awayName : ' · объект ' + awayName) : '';
         return {
           id: k.gone ? 'g:' + k.gid : k.id, key: k, name: k.gone ? ghostTitle(k) : holderText(k), noBulk: !!k.gone, kind: KEY_KINDS[k.kind].label, value: keyValueText(k), label: k.label || '',
-          where: k.gone ? ghostWhyText(k) : keyScopeShort(k), term: k.gone ? '' : termText(k), state: st, still: keyStillIn(k).length, object: (findNode(k.objectId) || {}).name || ''
+          where: k.gone ? ghostWhyText(k) : keyScopeShort(k) + away, term: k.gone ? '' : termText(k), state: st, still: keyStillIn(k).length, object: (findNode(k.objectId) || {}).name || ''
         };
       });
     }
