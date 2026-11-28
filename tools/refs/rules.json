@@ -8,7 +8,7 @@
     "07 - Прототип WEBUI - настройка SIP.md": {"default": "index"},
     "09 - план изменений прототипа настроек SIP.md": {"default": "index"},
     "10 - Модель географии, помещений и панелей.md": {"default": "index"},
-    "12 Анализ комментариев.MD": {"default": "index"},
+    "12 - Анализ замечаний к прототипу раздела SIP.md": {"default": "index"},
     "prototypes/README.md": {"default": "index"},
     "prototypes/sip-setup/README.md": {"default": "index"}
   }
