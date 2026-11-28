@@ -6,6 +6,7 @@
 - дата в имени файла (`… - 2026-11-28.md`) ⇔ `вид: датированный`, и `дата` совпадает с ней;
 - `дата` в виде ГГГГ-ММ-ДД (у исторических может не быть);
 - у актуального `дата` не раньше «обновлено ГГГГ-ММ-ДД» в шапке (первые строки файла);
+- дата у документа в индексе README.md совпадает со свойством `дата` (у актуальных и датированных);
 - нет вшитых картинок `data:image/…;base64` (картинки — в img/<номер>/);
 - относительные ссылки Markdown `[…](путь)` и `![…](путь)` ведут на существующие файлы
   (во всех .md репозитория, не только в разделах).
@@ -77,6 +78,16 @@ def main():
         upd = re.findall(r"обновлено (\d{4}-\d\d-\d\d)", "\n".join(t.split("\n")[:14]))
         if kind == "актуальный" and date and upd and max(upd) > date:
             errs.append(f"DATE {r}: дата «{date}», а в шапке «обновлено {max(upd)}»")
+    # индекс README: «[[имя|подпись]] — … · ГГГГ-ММ-ДД» — первая дата после ссылки
+    bydate = {}
+    for p in docs:
+        pr = props(open(p, encoding="utf-8").read()) or {}
+        bydate[os.path.basename(p)[:-3]] = pr.get("дата")
+    readme = os.path.join(root, "README.md")
+    for ln, line in enumerate(open(readme, encoding="utf-8"), 1):
+        m = re.search(r"\[\[([^|\]]+)(?:\|[^\]]*)?\]\][^\n]*?(\d{4}-\d\d-\d\d)", line)
+        if m and m.group(1) in bydate and bydate[m.group(1)] and m.group(2) != bydate[m.group(1)]:
+            errs.append(f"INDEX README.md:{ln}: {m.group(1)} — {m.group(2)}, а свойство «дата» {bydate[m.group(1)]}")
     nlinks = 0
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in SKIP]
