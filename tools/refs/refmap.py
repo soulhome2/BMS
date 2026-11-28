@@ -13,7 +13,7 @@
 Примеры:
   tools/refs/refmap.py --base HEAD                       # все документы из rules.json, только показать
   tools/refs/refmap.py --base 80149ea --apply            # переписать
-  tools/refs/refmap.py --base HEAD~1 "0005 - Прототипы SIP/07 - Прототип WEBUI - настройка SIP.md"
+  tools/refs/refmap.py --base HEAD~1 "0005 - Прототипы SIP/Прототип раздела SIP/07 - Прототип WEBUI - настройка SIP.md"
   tools/refs/refmap.py --base HEAD --default none --section 110-136:index ДОКУМЕНТ.md
 """
 import argparse

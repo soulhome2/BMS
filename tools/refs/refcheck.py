@@ -4,7 +4,7 @@
 namecheck.py и чтение глазами.
 
   tools/refs/refcheck.py                          # все документы из rules.json
-  tools/refs/refcheck.py "0005 - Прототипы SIP"/*.md
+  tools/refs/refcheck.py "0005 - Прототипы SIP"/*/*.md
   tools/refs/refcheck.py --default index ДОКУМЕНТ.md
   tools/refs/refcheck.py --list-other ДОКУМЕНТ.md # ещё показать голые `:N`, отнесённые
                                                   # к чужим файлам (kamailio.cfg и т. п.)

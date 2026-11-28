@@ -29,7 +29,7 @@ STEP15_ONLY=1 npm test   # только раздел шага 15 (так же ST
 
 ## Снимки инструкции — `tools/guide-shots`
 
-Снимки для `0005 - Прототипы SIP/14 - Инструкция по работе с админкой SIP.md` лежат в `0005 - Прототипы SIP/img/14/`. Каждый снимок — набор действий на странице прототипа (выбрать роль, открыть карточку, нажать кнопку…), снятый headless Chrome в окне шириной 1440.
+Снимки для `0005 - Прототипы SIP/Прототип раздела SIP/14 - Инструкция по работе с админкой SIP.md` лежат в `0005 - Прототипы SIP/Прототип раздела SIP/img/14/`. Каждый снимок — набор действий на странице прототипа (выбрать роль, открыть карточку, нажать кнопку…), снятый headless Chrome в окне шириной 1440.
 
 | Файл | Что это |
 |---|---|
@@ -65,6 +65,7 @@ python3 tools/guide-shots/dbg.py "role('integrator');scope('ob-5');" 'return $("
 | `linemap.py` | куда переехали отдельные строки (`--show` — с текстом) |
 | `frange.py` | начало и конец функции в `index.html` / `run.js` — для точного диапазона |
 | `wikilinks.py` | ссылки Obsidian (имя файла в двойных квадратных скобках, можно с `#заголовком`): есть ли файл и заголовок |
+| `doccheck.py` | устройство документов: свойства `вид` и `дата` в начале файла, нет вшитых картинок, ссылки `[…](путь)` ведут на файлы |
 | `rules.json` | какие документы переносить и к какому файлу относятся голые `:N` в начале строки |
 | `common.py` | общие части |
 
@@ -72,9 +73,10 @@ python3 tools/guide-shots/dbg.py "role('integrator');scope('ob-5');" 'return $("
 python3 tools/refs/refmap.py --base 80149ea              # показать перенос во всех документах из rules.json
 python3 tools/refs/refmap.py --base 80149ea --apply      # переписать ссылки со статусом OK
 python3 tools/refs/refcheck.py                           # проверить документы из rules.json
-python3 tools/refs/refcheck.py "0005 - Прототипы SIP"/*.md
+python3 tools/refs/refcheck.py "0005 - Прототипы SIP"/*/*.md
 python3 tools/refs/namecheck.py
 python3 tools/refs/wikilinks.py                          # все .md репозитория
+python3 tools/refs/doccheck.py                           # свойства, картинки, ссылки на файлы
 python3 tools/refs/linemap.py --base 80149ea index 3897 10268 --show
 python3 tools/refs/frange.py index panelDoorHtml
 ```
@@ -91,6 +93,6 @@ python3 tools/refs/frange.py index panelDoorHtml
 ## Порядок после правки прототипа
 
 1. Тесты: `cd prototypes/sip-setup/tests && npm test` — всё проходит; при намеренной смене поведения поправить ожидания в `run.js` и `tests/checklist.md`.
-2. Снимки инструкции: `tools/guide-shots/defs.py --install`, затем `git diff --stat "0005 - Прототипы SIP/img/14"` — посмотреть изменившиеся снимки и при нужде текст инструкции.
+2. Снимки инструкции: `tools/guide-shots/defs.py --install`, затем `git diff --stat "0005 - Прототипы SIP/Прототип раздела SIP/img/14"` — посмотреть изменившиеся снимки и при нужде текст инструкции.
 3. Перенос ссылок: `tools/refs/refmap.py --base <коммит до правки>` — просмотреть, затем то же с `--apply`; ссылки `CHG` и `BAD` поправить руками (помогут `linemap.py --show` и `frange.py`). Если правка ещё не закоммичена, коммит до правки — `HEAD` (умолчание).
-4. Проверка ссылок: `tools/refs/refcheck.py`, `tools/refs/namecheck.py`, `tools/refs/wikilinks.py`.
+4. Проверка ссылок: `tools/refs/refcheck.py`, `tools/refs/namecheck.py`, `tools/refs/wikilinks.py`, `tools/refs/doccheck.py`.

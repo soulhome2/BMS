@@ -3,7 +3,7 @@
 где-нибудь в репозитории и, если указан `#заголовок`, есть ли такой заголовок в нём.
 
   tools/refs/wikilinks.py                       # все .md в репозитории
-  tools/refs/wikilinks.py "0005 - Прототипы SIP"/*.md README.md
+  tools/refs/wikilinks.py "0005 - Прототипы SIP"/*/*.md README.md
 
 NOFILE — файла нет; NOANCHOR — нет заголовка. Код возврата 1 при ошибках.
 """

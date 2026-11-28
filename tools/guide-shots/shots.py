@@ -7,8 +7,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROTO = "prototypes/sip-setup/index.html"
-IMG_DIR = "0005 - Прототипы SIP/img/14"
-GUIDE = "0005 - Прототипы SIP/14 - Инструкция по работе с админкой SIP.md"
+IMG_DIR = "0005 - Прототипы SIP/Прототип раздела SIP/img/14"
+GUIDE = "0005 - Прототипы SIP/Прототип раздела SIP/14 - Инструкция по работе с админкой SIP.md"
 CHROME = os.environ.get("CHROME", "google-chrome")
 
 

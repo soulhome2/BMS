@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Проверка устройства документов в папках разделов (0000 … 0005):
+
+- в начале файла есть свойства YAML между строками `---`;
+- `вид` — один из: актуальный, датированный, исторический, исходный материал;
+- дата в имени файла (`… - 2026-11-28.md`) ⇔ `вид: датированный`, и `дата` совпадает с ней;
+- `дата` в виде ГГГГ-ММ-ДД (у исторических может не быть);
+- нет вшитых картинок `data:image/…;base64` (картинки — в img/<номер>/);
+- относительные ссылки Markdown `[…](путь)` и `![…](путь)` ведут на существующие файлы
+  (во всех .md репозитория, не только в разделах).
+
+  tools/refs/doccheck.py
+
+Код возврата 1 при ошибках.
+"""
+import glob
+import os
+import re
+import sys
+import urllib.parse
+
+sys.dont_write_bytecode = True  # без __pycache__ в репозитории
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common as c  # noqa: E402
+
+KINDS = {"актуальный", "датированный", "исторический", "исходный материал"}
+DATED = re.compile(r" - (\d{4}-\d\d-\d\d)\.md$")
+LINK = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)")
+SKIP = (".git", "node_modules")
+
+
+def props(text):
+    if not text.startswith("---\n"):
+        return None
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return None
+    out = {}
+    for line in text[4:end].split("\n"):
+        if ":" in line:
+            k, v = line.split(":", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return
+    root = c.repo_root()
+    errs = []
+    docs = sorted(glob.glob(os.path.join(root, "000[0-9]*", "**", "*.md"), recursive=True))
+    for p in docs:
+        r = c.rel(root, p)
+        t = open(p, encoding="utf-8").read()
+        if "data:image/" in t:
+            errs.append(f"BASE64 {r}: вшитая картинка")
+        pr = props(t)
+        if pr is None:
+            errs.append(f"NOPROPS {r}")
+            continue
+        kind, date = pr.get("вид"), pr.get("дата")
+        if kind not in KINDS:
+            errs.append(f"KIND {r}: вид «{kind}»")
+        m = DATED.search(os.path.basename(p))
+        if m and kind != "датированный":
+            errs.append(f"KIND {r}: дата в имени, а вид «{kind}»")
+        if not m and kind == "датированный":
+            errs.append(f"KIND {r}: вид датированный, а даты в имени нет")
+        if m and date != m.group(1):
+            errs.append(f"DATE {r}: дата «{date}», в имени {m.group(1)}")
+        if date and not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
+            errs.append(f"DATE {r}: «{date}» не ГГГГ-ММ-ДД")
+        if not date and kind != "исторический":
+            errs.append(f"DATE {r}: нет даты")
+    nlinks = 0
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [d for d in dn if d not in SKIP]
+        for f in fn:
+            if not f.lower().endswith(".md"):
+                continue
+            p = os.path.join(dp, f)
+            t = open(p, encoding="utf-8").read()
+            # код в обратных кавычках не считаем ссылками
+            t = re.sub(r"```.*?```", "", t, flags=re.S)
+            t = re.sub(r"`[^`\n]*`", "", t)
+            for m in LINK.finditer(t):
+                u = m.group(1).strip("<>")
+                if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", u) or u.startswith("#"):
+                    continue
+                path = urllib.parse.unquote(u.split("#")[0])
+                if not path:
+                    continue
+                nlinks += 1
+                if not os.path.exists(os.path.normpath(os.path.join(dp, path))):
+                    errs.append(f"NOFILE {c.rel(root, p)} -> {u}")
+    for e in errs:
+        print(e)
+    print(f"документов {len(docs)}, ссылок на файлы {nlinks}, ошибок {len(errs)}")
+    sys.exit(1 if errs else 0)
+
+
+if __name__ == "__main__":
+    main()
