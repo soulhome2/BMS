@@ -254,9 +254,9 @@ async function migrationCheck() {
   assert(!mErrors.length, 'снимок v12 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
   assert(!d2.querySelector('#treeContainer .tree-node[data-type="account"]') &&
     d2.querySelectorAll('#treeContainer .tree-node[data-type="premise"]').length === 2, 'аккаунтов в дереве нет, помещения на месте');
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
   assert(!!saved && Array.isArray(saved.people) && !JSON.stringify(saved.root).includes('"account"'),
-    'сведённый снимок записан по ключу sip-setup-v18, без аккаунтов');
+    'сведённый снимок записан по ключу sip-setup-v19, без аккаунтов');
   if (!saved) return;
   assert(saved.people.length === 2 && saved.people.map(p => p.email).sort().join(',') === 'owner@mail.ru,second@mail.ru',
     'одинаковый email без учёта регистра и пробелов — один человек: ' + saved.people.map(p => p.email).join(', '));
@@ -309,8 +309,8 @@ async function migrationV13Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v13 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
-  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v18');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v19');
   if (!saved) return;
   const p11 = saved.objects[0].children[0].meta;
   const p12 = saved.root[0].children[0].children[0].children[1].meta;
@@ -342,9 +342,9 @@ async function migrationV13Check() {
 async function migrationV14Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
   first.w2.close();
-  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v18 — снимок v14 не собрать'); return; }
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v14 не собрать'); return; }
   delete v15.accessKeys;
   delete v15.concierges;
   const strip = (n) => {
@@ -360,9 +360,9 @@ async function migrationV14Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v14 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
   assert(!!saved && Array.isArray(saved.accessKeys) && !saved.accessKeys.length && Array.isArray(saved.concierges) && !saved.concierges.length,
-    'снимок v14 записан по ключу sip-setup-v18 — ключей, кодов и постов нет, списки пустые');
+    'снимок v14 записан по ключу sip-setup-v19 — ключей, кодов и постов нет, списки пустые');
   c2(d2.querySelector('.tree-tab[data-tab="equip"]'));
   c2(d2.querySelector('#treeContainer .tree-view-row'));
   c2(d2.querySelector('.fleet-filter-btn[data-mode="write"]'));
@@ -380,9 +380,9 @@ async function migrationV14Check() {
 async function migrationV15Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
   first.w2.close();
-  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v18 — снимок v15 не собрать'); return; }
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v15 не собрать'); return; }
   delete v15.role;
   const find = (list, test) => {
     for (const n of list) {
@@ -405,11 +405,11 @@ async function migrationV15Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v15 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
   const all = [];
   const walk = (n) => { all.push(n); (n.children || []).forEach(walk); };
   (saved ? saved.root.concat(saved.objects) : []).forEach(walk);
-  assert(!!saved && !all.some(n => n.meta && 'description' in n.meta), 'снимок v15 записан по ключу sip-setup-v18, описаний не осталось');
+  assert(!!saved && !all.some(n => n.meta && 'description' in n.meta), 'снимок v15 записан по ключу sip-setup-v19, описаний не осталось');
   const sRu = all.find(n => n.type === 'country' && n.name === 'Россия');
   const s7a = all.find(n => n.type === 'house' && n.name === 'дом 7А');
   const sOtr = saved.objects.find(o => o.name === 'Отрадное');
@@ -442,9 +442,9 @@ async function migrationV15Check() {
 async function migrationV16Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v16 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const v16 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
   first.w2.close();
-  if (!v16) { fail('демо не сохранилось по ключу sip-setup-v18 — снимок v16 не собрать'); return; }
+  if (!v16) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v16 не собрать'); return; }
   const panels = [];
   const walk = (n) => { if (n.type === 'panel') panels.push(n); (n.children || []).forEach(walk); };
   v16.root.concat(v16.objects).forEach(walk);
@@ -462,12 +462,12 @@ async function migrationV16Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v16 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
   const sp = [];
   const walk2 = (n) => { if (n.type === 'panel') sp.push(n); (n.children || []).forEach(walk2); };
   (saved ? saved.root.concat(saved.objects) : []).forEach(walk2);
   assert(!!saved && sp.length === panels.length && sp.every(p => !('unlock' in p.meta)),
-    'снимок v16 записан по ключу sip-setup-v18, «способа открытия» у панелей нет: ' + sp.length + ' панелей');
+    'снимок v16 записан по ключу sip-setup-v19, «способа открытия» у панелей нет: ' + sp.length + ' панелей');
   assert(sp.every(p => p.meta.dtmfCode === codes.get(p.id)) && sp.filter(p => p.meta.dtmfCode === '').length === 1,
     'DTMF-коды сохранены как были, пустой — у одной панели');
   assert(sp.every(p => Array.isArray(p.meta.openLog) && Array.isArray(p.meta.routesDrift) && p.meta.passwordPrev === '') &&
@@ -487,9 +487,9 @@ async function migrationV16Check() {
 async function migrationV17Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v17 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const v17 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
   first.w2.close();
-  if (!v17) { fail('демо не сохранилось по ключу sip-setup-v18 — снимок v17 не собрать'); return; }
+  if (!v17) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v17 не собрать'); return; }
   const m = v17.members[0];
   const objOfPremise = (id) => {
     let found = null;
@@ -504,9 +504,40 @@ async function migrationV17Check() {
   if (!opened) return;
   const { w2, mErrors } = opened;
   assert(!mErrors.length, 'снимок v17 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v18') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
   const dv = saved ? saved.devices.find(x => x.id === 'dvMig17') : null;
-  assert(!!server && !!dv && dv.server === server, 'снимок v17 записан по ключу sip-setup-v18, SIP-клиенту дан сервер ' + (dv ? dv.server : '—'));
+  assert(!!server && !!dv && dv.server === server, 'снимок v17 записан по ключу sip-setup-v19, SIP-клиенту дан сервер ' + (dv ? dv.server : '—'));
+  w2.close();
+}
+
+// Шаг 13: снимок v18 — записей удалённых ключей нет, а в панели осталась
+// метка ключа, которого нет. Первое сохранение заводит «запись без ключа»
+// и пишет по ключу v19; в «Ждут удаления» она видна
+async function migrationV18Check() {
+  const first = await openSnapshot('sip-setup-none', {});
+  if (!first) return;
+  const v18 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  first.w2.close();
+  if (!v18) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v18 не собрать'); return; }
+  assert(Array.isArray(v18.keyGhosts) && v18.keyGhosts.length === 0, 'в свежем демо записей удалённых ключей нет');
+  delete v18.keyGhosts;
+  let panel = null;
+  const walk = (n) => { if (!panel && n.type === 'panel' && n.meta.written && n.meta.written.keys) panel = n; (n.children || []).forEach(walk); };
+  v18.root.concat(v18.objects).forEach(walk);
+  panel.meta.written.keys = panel.meta.written.keys.split(';').concat('ak-99999=rfid:00AA11BB22').sort().join(';');
+  const opened = await openSnapshot('sip-setup-v18', v18);
+  if (!opened) return;
+  const { w2, d2, mErrors } = opened;
+  const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
+  assert(!mErrors.length, 'снимок v18 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const g = saved && saved.keyGhosts ? saved.keyGhosts.find(x => x.id === 'ak-99999') : null;
+  assert(!!g && g.gone === 'unknown' && g.value === '00AA11BB22' && saved.keyGhosts.length === 1,
+    'снимок v18 записан по ключу sip-setup-v19, метка без ключа стала «записью без ключа»: ' + JSON.stringify(g));
+  c2(d2.querySelector('.tree-tab[data-tab="access"]'));
+  c2(d2.querySelector('[data-access-filter="stale"]'));
+  const row = Array.from(d2.querySelectorAll('#treeContainer .tree-access.ghost')).find(li => li.textContent.includes('Запись без ключа «RFID 00AA11BB22»'));
+  assert(!!row && row.textContent.includes('ещё в 1 панели'), '«Ждут удаления из панелей»: «Запись без ключа «RFID 00AA11BB22»» — ещё в 1 панели');
   w2.close();
 }
 
@@ -810,13 +841,21 @@ async function step10Checks() {
   assert(statValue('Кого вызывает') === '0', 'въезд «Отрадного» никого не вызывает по правилу — молча весь объект не стал');
   scopeTo('Юрловский проезд, дом 7Б');
   accessTab();
-  assert(accessRows().length === 1 + 1 && accessHolders().indexOf('уборка') === -1 && accessHolders().indexOf('УК') !== -1,
-    'в новом объекте — копии ключей (и ключи «на дом»), без оставленного: ' + accessHolders().join(', '));
+  // Шаг 13 (Н-2 по 40/18): в списке нового объекта — и ключи старого,
+  // которые ждут удаления из его панелей (с именем своего объекта и «ещё в N»)
+  const ownRows = accessRows().filter(li => !li.querySelector('.node-sub').textContent.endsWith('· Отрадное'));
+  const foreignRows = accessRows().filter(li => ownRows.indexOf(li) === -1);
+  const ownHolders = ownRows.map(li => li.querySelector('.node-text').firstChild.textContent);
+  assert(ownRows.length === 1 + 1 && ownHolders.indexOf('уборка') === -1 && ownHolders.indexOf('УК') !== -1 &&
+    foreignRows.length > 0 && foreignRows.every(li => /ещё в \d+ панел/.test(li.textContent)),
+    'в новом объекте — копии ключей (и ключи «на дом»), без оставленного; ключи старого объекта — только как ждущие удаления: ' + accessHolders().join(', '));
   scopeTo('Отрадное');
   click(action('merge'), 'merge back');
   pickOption('mTarget', t => t.startsWith('Юрловский проезд, дом 7Б'));
   assert(!d.getElementById('mOk').disabled && line('mPreview').includes('сольются с исходными'), 'обратное слияние доступно: копии сольются с исходными');
   click(d.getElementById('mOk'), 'объединить');
+  // Шаг 13 (Н-1): в панелях дома ещё записаны ключи «Отрадного» — после слияния окно записи, «Позже»
+  if (d.getElementById('writeLater')) click(d.getElementById('writeLater'), 'Позже');
   accessTab();
   assert(accessRows().length === 9, 'после слияния ключей снова 9 — копии слились: ' + accessRows().length);
   change(scopeSelect, '');
@@ -909,7 +948,8 @@ async function step11Checks() {
   change(scopeSelect, 'list');
   click(d.getElementById('newObjectBtn'), 'Новый объект');
   change(d.getElementById('wzParent'), optionOf('wzParent', t => t.endsWith('Юрловский проезд')).value);
-  click(d.getElementById('wzObjectSuggestBtn'), 'Добавить в «Отрадное»');
+  // Шаг 13 (Н-6а): кнопки «Добавить в …» при невыбранном объекте нет — выбор переключателем
+  pickObj('wz', t => t.includes('«Отрадное»'));
   assert(objPicked('wz').includes('«Отрадное»'), 'выбран «Отрадное»');
   const otrId = d.getElementById('wzObject').value;
   change(d.getElementById('wzParent'), optionOf('wzParent', t => t.includes('Baker Street')).value);
@@ -1422,8 +1462,265 @@ async function step12Checks() {
   change(scopeSelect, '');
 }
 
+// ===== Шаг 13: исправления по проверке 40/18 =====
+// STEP13_ONLY=1 — только эти проверки
+async function step13Checks() {
+  const scopeSelect = d.getElementById('scopeSelect');
+  const reset = () => { service('service-reset'); click(d.getElementById('resetOk'), 'resetOk'); };
+  const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
+  const accessTab = () => click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
+  const addrTab = () => click(d.querySelector('.tree-tab[data-tab="addr"]'), 'вкладка «Адреса»');
+  const accessRows = () => Array.from(d.querySelectorAll('#treeContainer .tree-access')).filter(li => !li.classList.contains('hidden'));
+  const accessRow = (text) => accessRows().find(li => li.textContent.includes(text)) || null;
+  const openAccessRow = (text) => { const li = accessRow(text); if (!li) { fail('нет строки «' + text + '»'); return; } click(li.querySelector('.node-content'), text); };
+  const filterTo = (mode) => click(d.querySelector('[data-access-filter="' + mode + '"]'), 'фильтр ' + mode);
+  const splitHouse = (name) => click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes(name)), 'вынести ' + name);
+  const later = () => { const l = d.getElementById('writeLater'); if (l) click(l, 'Позже'); };
+  const writeNow = async () => { const b = d.getElementById('writeNowBtn'); if (!b) { fail('нет кнопки «Записать … сейчас»'); return; } click(b, 'записать'); await sleep(1600); };
+  const css = Array.from(d.querySelectorAll('style')).map(x => x.textContent).join('\n');
+  const stale = () => { accessTab(); click(d.querySelector('[data-access-view="keys"]'), 'ключи'); filterTo('stale'); return accessRows(); };
+  const keysTable = () => { accessTab(); filterTo('all'); click(d.querySelector('#treeContainer .tree-view-row[data-view="keys"]'), 'таблица ключей'); };
+  const tileVal = (mode) => { const t = d.querySelector('#cardStats [data-tile-filter="' + mode + '"] .value'); return t ? Number(t.textContent) : -1; };
+  // Вынос 7Б «Отрадного»: пароль поста — «Готово», окно записи — по ответу
+  const split7B = async (answer) => {
+    addrTab();
+    scopeTo('Отрадное');
+    splitHouse('7Б');
+    click(d.getElementById('mOk'), 'вынести');
+    click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
+    if (answer === 'write') await writeNow(); else later();
+  };
+  const merge7B = () => {
+    addrTab();
+    scopeTo('Отрадное');
+    click(action('merge'), 'объединить');
+    pickOption('mTarget', t => t.startsWith('Юрловский проезд, дом 7Б'));
+    click(d.getElementById('mOk'), 'объединить');
+  };
+  const allKeysCount = () => { change(scopeSelect, ''); accessTab(); const b = d.querySelector('[data-access-view="keys"]'); return Number((b.textContent.match(/\((\d+)\)/) || [])[1]); };
+  reset();
+  service('role-cloud');
+
+  console.log('— шаг 13, Н-1 и Н-6в: вынос → блокировка копии → слияние без записи — запись копии переходит к исходному —');
+  await split7B('write');
+  scopeTo('Юрловский проезд, дом 7Б');
+  accessTab();
+  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
+  filterTo('all');
+  openAccessRow('уборка');
+  click(d.getElementById('keyBlockToggle'), 'заблокировать копию уборки');
+  assert(line('confirmText').includes('исходный ключ — ещё в 7 панелях (всего в 10 панелях)') && !line('confirmText').includes('копии — ещё'),
+    'окно блокировки копии: панели исходного названы исходным, а не копиями: ' + line('confirmText'));
+  const linkedLabel = d.getElementById('linkedKeys').closest('.modal-field').querySelector('label').textContent;
+  assert(linkedLabel === 'Исходный ключ — с него сделана эта копия' && line('linkedKeys').includes('· исходный ·') && modalText().includes('Этот ключ — копия'),
+    'список связанных у копии — «Исходный ключ», пункт помечен «исходный»: ' + linkedLabel);
+  confirmOk();
+  later();
+  scopeTo('Отрадное');
+  accessTab();
+  openAccessRow('уборка');
+  click(d.getElementById('stillWrite'), 'записать панели «Отрадного»');
+  await sleep(1600);
+  merge7B();
+  assert(modalVisible() && line('writeOffer').includes('в панелях ещё записаны ключи, которых там быть не должно') && !!d.getElementById('writeOfferDanger') &&
+    line('writeOfferDanger').includes('«Код — уборка» ещё записан в 3 панелях ниже') && line('writeNowBtn') === 'Записать в 3 панели сейчас',
+    'после слияния — окно записи: запись копии стала записью заблокированного исходного: ' + line('writeOfferDanger'));
+  later();
+  scopeTo('Отрадное');
+  const st1 = stale();
+  assert(st1.length === 1 && st1[0].textContent.includes('уборка') && st1[0].textContent.includes('ещё в 3 панелях') && !st1.some(li => li.classList.contains('ghost')),
+    '«Ждут удаления из панелей»: «Код — уборка» ещё в 3 панелях дома, «ничьих» записей нет: ' + st1.map(li => li.textContent).join(' | '));
+  openAccessRow('уборка');
+  assert(statValue('Ждёт записи — удалить из панелей') === 'Ещё в 3 панелях из 10' && listNames('kpanels').filter(n => n.includes('7Б')).length > 0,
+    'карточка исходного: «Ещё в 3 панелях из 10», панели дома в списке: ' + statValue('Ждёт записи — удалить из панелей'));
+  keysTable();
+  assert(tileVal('stale') === 1, 'плитка «Ждут удаления из панелей» таблицы ключей — 1: ' + tileVal('stale'));
+  openPanel('Дверь: Подъезд 1 (7Б)', 'Отрадное');
+  assert(line('offlineKeys').includes('ещё не удалены: 1'), 'панель дома: «ещё не удалены: 1»: ' + line('offlineKeys'));
+  click(d.getElementById('offlineKeysLink'), 'Ключи и коды панели');
+  filterTo('stale');
+  assert(accessRows().length === 1 && accessRows()[0].textContent.includes('уборка'), '«Ключи и коды панели» → «Ждут удаления»: та же одна запись');
+  filterTo('all');
+  openAccessRow('уборка');
+  click(d.getElementById('stillWrite'), 'записать');
+  await sleep(1600);
+  assert(stale().length === 0, 'записали — «Ждут удаления» пусто');
+  openPanel('Дверь: Подъезд 1 (7Б)', 'Отрадное');
+  assert(!line('offlineKeys').includes('ещё не удалены'), 'панель дома: удалять больше нечего');
+
+  console.log('— шаг 13, Н-1: удаление ключа без блокировки — запись удалённого ключа ждёт удаления —');
+  reset();
+  service('role-cloud');
+  scopeTo('Отрадное');
+  openPanel('Дверь: Подъезд 1', 'Отрадное');
+  const before = Number((line('offlineKeys').match(/ещё не удалены: (\d+)/) || [0, 0])[1]);
+  accessTab();
+  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
+  filterTo('all');
+  openAccessRow('Брелок, кв. 111');
+  click(d.getElementById('keyDelete'), 'удалить ключ');
+  confirmOk();
+  assert(modalVisible() && line('writeOfferDanger').includes('Удалённый ключ «Брелок, кв. 111» ещё записан в 10 панелях ниже'),
+    'удалили действующий ключ — красная плашка: запись ещё в 10 панелях: ' + line('writeOfferDanger'));
+  later();
+  const st2 = stale();
+  const ghost = st2.find(li => li.classList.contains('ghost'));
+  assert(!!ghost && ghost.textContent.includes('Удалённый ключ «Брелок, кв. 111»') && ghost.textContent.includes('удалён') && ghost.textContent.includes('ещё в 10 панелях'),
+    '«Ждут удаления из панелей»: «Удалённый ключ «Брелок, кв. 111»» с меткой «удалён»: ' + (ghost ? ghost.textContent : '—'));
+  const staleN = st2.length;
+  keysTable();
+  assert(tileVal('stale') === staleN && Array.from(d.querySelectorAll('#cardStats .stat-item')).some(x => x.textContent.includes('Ключей и кодов')),
+    'плитка таблицы «Ждут удаления» совпадает со списком: ' + tileVal('stale') + ' = ' + staleN);
+  assert(!!Array.from(d.querySelectorAll('#tblBody tr, #dataTable tbody tr')).find(tr => tr.textContent.includes('Удалённый ключ') && tr.querySelector('.row-check[disabled]')),
+    'в таблице ключей — строка удалённого ключа, без отметки для массовых действий');
+  openPanel('Дверь: Подъезд 1', 'Отрадное');
+  assert(line('offlineKeys').includes('ещё не удалены: ' + (before + 1)), 'у панели «ещё не удалены» стало на 1 больше: ' + line('offlineKeys'));
+  click(d.getElementById('offlineKeysLink'), 'Ключи и коды панели');
+  assert(accessRows().some(li => li.classList.contains('ghost')), '«Ключи и коды панели»: запись удалённого ключа в списке');
+  const g = accessRows().find(li => li.classList.contains('ghost'));
+  click(g.querySelector('.node-content'), 'карточка записи');
+  assert(cardType() === 'Запись удалённого ключа' && line('ghostBanner').includes('Ключ удалён, а метка ещё в 10 панелях') && listItems('kpanels') === 10 &&
+    line('ghostWrite').includes('Записать 10 панелей сейчас'), 'карточка записи удалённого ключа: где ещё записан и кнопка записи: ' + line('ghostBanner'));
+  click(d.getElementById('ghostWrite'), 'записать');
+  await sleep(1600);
+  assert(!stale().some(li => li.classList.contains('ghost')), 'записали панели — записи удалённого ключа больше нет');
+
+  console.log('— шаг 13, Н-1: удаление человека без блокировки — ключи не теряются —');
+  reset();
+  service('role-cloud');
+  peopleTab();
+  openPerson('Иванов Сергей');
+  click(d.getElementById('personDelete'), 'удалить человека');
+  d.getElementById('blockMemberKeys').checked = false;
+  confirmOk();
+  assert(modalVisible() && !!d.getElementById('writeOfferDanger'), 'удалили человека, ключи не блокировали — окно записи с красной плашкой');
+  later();
+  const st3 = stale();
+  assert(st3.some(li => li.textContent.includes('человек удалён') && li.textContent.includes('ещё в 10 панелях')) && !st3.some(li => li.classList.contains('ghost')),
+    'ключ удалённого человека — в «Ждут удаления» как ключ («человек удалён»), записей без ключа нет');
+  change(scopeSelect, '');
+
+  console.log('— шаг 13, цикл: вынос → запись → слияние → запись → вынос — числа не задваиваются, «ничьего» не остаётся —');
+  reset();
+  service('role-cloud');
+  const n0 = allKeysCount();
+  await split7B('write');
+  const n1 = allKeysCount();
+  assert(stale().length === 0, 'после выноса и записи — «Ждут удаления» пусто');
+  merge7B();
+  if (d.getElementById('writeNowBtn')) await writeNow();
+  const n2 = allKeysCount();
+  assert(n2 === n0 && stale().length === 0, 'после слияния — ключей снова ' + n0 + ' (' + n2 + '), «Ждут удаления» пусто');
+  await split7B('write');
+  const n3 = allKeysCount();
+  assert(n3 === n1 && stale().length === 0, 'второй вынос — столько же ключей, сколько после первого (' + n1 + ' = ' + n3 + '), удалять нечего');
+  openPanel('Дверь: Подъезд 1 (7Б)', 'Юрловский проезд, дом 7Б');
+  assert(!line('offlineKeys').includes('ещё не удалены') && !line('offlineKeys').includes('ждут записи'), 'панель дома: всё записано, лишнего нет: ' + line('offlineKeys'));
+
+  console.log('— шаг 13, Н-2, Н-3, Н-4, Н-5, неудобство 7: вынос после блокировки, «Позже» —');
+  reset();
+  service('role-cloud');
+  scopeTo('Отрадное');
+  accessTab();
+  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
+  openAccessRow('Брелок, кв. 111');
+  click(d.getElementById('keyBlockToggle'), 'заблокировать');
+  confirmOk();
+  later();
+  addrTab();
+  scopeTo('Отрадное');
+  splitHouse('7Б');
+  click(d.getElementById('mOk'), 'вынести');
+  // Н-4: окно пароля поста закрыли крестиком — окно записи всё равно открывается
+  click(d.getElementById('modalClose'), 'крестик окна пароля поста');
+  assert(modalVisible() && line('modalTitle') === 'Нужно записать в панели' && !!d.getElementById('writeOfferDanger'),
+    'закрыли окно пароля поста крестиком — окно записи панелей дома открылось');
+  // Н-3: плашка — про панели окна, остальное — строкой со ссылкой
+  assert(line('writeOfferDanger').includes('ещё записаны в панелях ниже') && line('writeNowBtn') === 'Записать в 3 панели сейчас' &&
+    line('writeOfferAway').includes('ещё записаны в 7 панелях других объектов') && !!d.getElementById('writeOfferStale'),
+    'плашка — про 3 панели окна; ещё 7 панелей — отдельной строкой со ссылкой: ' + line('writeOfferAway'));
+  // Н-5: объект назван по дому — адрес один раз
+  const places = Array.from(d.querySelectorAll('#writeOfferList .wl-place')).map(x => x.textContent);
+  assert(places.length === 3 && places.every(t => t === 'Юрловский проезд, дом 7Б'), 'место панели — без повтора адреса: ' + places.join(' | '));
+  click(d.getElementById('writeOfferStale'), 'ссылка «Ждут удаления»');
+  assert(!modalVisible() && d.querySelector('[data-access-filter="stale"]').classList.contains('active') && scopeSelect.value === '' &&
+    accessRows().some(li => li.textContent.includes('Брелок, кв. 111')), 'ссылка открывает «Ждут удаления из панелей» по всем объектам');
+  // Н-2: «Ключи и коды панели» нового объекта — и ключи старого, ждущие удаления
+  scopeTo('Юрловский проезд, дом 7Б');
+  openPanel('Дверь: Подъезд 1 (7Б)', 'Юрловский проезд, дом 7Б');
+  const removingN = Number((line('offlineKeys').match(/ещё не удалены: (\d+)/) || [0, -1])[1]);
+  click(d.getElementById('offlineKeysLink'), 'Ключи и коды панели');
+  filterTo('stale');
+  assert(removingN > 0 && accessRows().length === removingN && accessRows().some(li => li.textContent.includes('Брелок, кв. 111')) &&
+    accessRows().every(li => li.textContent.includes('· Отрадное')),
+    'при выбранном новом объекте «Ключи и коды панели» → «Ждут удаления» — столько же, сколько «ещё не удалены»: ' + accessRows().length + ' = ' + removingN);
+  filterTo('all');
+  // Неудобство 7: карточка действующего ключа, оставленного в старом объекте
+  scopeTo('Отрадное');
+  accessTab();
+  openAccessRow('УК');
+  const ukTile = Array.from(d.querySelectorAll('#cardStats .stat-item')).find(x => x.querySelector('.label').textContent === 'Записан в панели · лишние ждут удаления');
+  assert(!!ukTile && /^\d+ из \d+ · ещё в 3 панелях$/.test(ukTile.querySelector('.value').textContent) && ukTile.title.includes('объекта «Юрловский проезд, дом 7Б»'),
+    'плитка действующего ключа — и панели вынесенного дома: ' + (ukTile ? ukTile.querySelector('.value').textContent + ' · ' + ukTile.title : '—'));
+  const m = ukTile.querySelector('.value').textContent.match(/^(\d+) из (\d+) · ещё в (\d+)/);
+  click(d.getElementById('keyBlockToggle'), 'заблокировать УК');
+  assert(line('confirmText').includes('Сейчас он записан в ' + (Number(m[1]) + Number(m[3])) + ' панелях'), 'окно блокировки — то же число: ' + line('confirmText'));
+  cancelModal();
+  change(scopeSelect, '');
+
+  console.log('— шаг 13, Н-4: окно пароля поста закрыли Esc — окно записи тоже открывается —');
+  reset();
+  service('role-cloud');
+  addrTab();
+  scopeTo('Отрадное');
+  splitHouse('7Б');
+  click(d.getElementById('mOk'), 'вынести');
+  assert(line('modalTitle').startsWith('Учётк'), 'после выноса — окно пароля поста');
+  press(d.body, 'Escape');
+  assert(modalVisible() && line('modalTitle') === 'Нужно записать в панели' && d.activeElement === d.getElementById('writeNowBtn'),
+    'Esc — окно записи открылось, фокус на «Записать … сейчас»');
+  later();
+  change(scopeSelect, '');
+
+  console.log('— шаг 13, Н-6а и Н-6б: мастер — кнопки «Добавить в …» без выбора нет, «Почему?» по нажатию —');
+  change(scopeSelect, 'list');
+  click(d.getElementById('newObjectBtn'), 'Новый объект');
+  change(d.getElementById('wzParent'), Array.from(d.getElementById('wzParent').options).find(o => o.textContent.endsWith('Юрловский проезд')).value);
+  assert(!!d.getElementById('wzObjectSuggest') && !d.getElementById('wzObjectSuggestBtn'), 'объект не выбран — подсказка есть, кнопки «Добавить в …» под переключателем нет');
+  cancelModal();
+  addrTab();
+  menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
+  type(d.getElementById('wz-hp-num'), '13');
+  pickObj('wz', '');
+  wzGo(); wzGo(); wzGo();
+  const why = d.getElementById('wzNonCodesWhy');
+  const whyText = d.getElementById('wzNonCodesWhyText');
+  assert(why.tagName === 'BUTTON' && why.getAttribute('aria-expanded') === 'false' && whyText.classList.contains('hidden') && why.title.includes('м/м 118'),
+    '«Почему?» — кнопка (доступна с клавиатуры), текст пока скрыт, по наведению — title');
+  click(why, 'Почему?');
+  assert(!whyText.classList.contains('hidden') && why.getAttribute('aria-expanded') === 'true' && whyText.textContent.includes('в документах она не решена'),
+    'по нажатию текст раскрыт под подсказкой: ' + whyText.textContent.slice(0, 60));
+  click(why, 'Почему? ещё раз');
+  assert(whyText.classList.contains('hidden'), 'повторное нажатие прячет текст');
+  cancelModal();
+
+  console.log('— шаг 13, неудобство 8: окно удаления дома — список шрифтом окна —');
+  addrTab();
+  menu(liByName('house', 'дом 7А'), 'delete-node');
+  assert(modalVisible() && d.getElementById('delList').classList.contains('key-list') && /\.key-list \{ font-size: 13px; \}/.test(css),
+    'пункты «Что удалится» — шрифтом пояснений окна (13 px)');
+  cancelModal();
+}
+
 (async function main() {
   const t0 = Date.now();
+  if (process.env.STEP13_ONLY) {
+    await step13Checks();
+    await migrationV18Check();
+    console.log('\nвсего за', Date.now() - t0, 'ms');
+    errors.forEach(e => console.log(' - ' + e));
+    process.exit(errors.length ? 1 : 0);
+  }
   if (process.env.STEP12_ONLY) {
     await step12Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
@@ -5028,11 +5325,12 @@ async function step12Checks() {
   change(scopeSelect, 'list');
   click(d.getElementById('newObjectBtn'), 'Новый объект');
   change(d.getElementById('wzParent'), optionOf('wzParent', t => t.endsWith('Юрловский проезд')).value);
+  // Шаг 13 (Н-6а по 40/18): кнопка «Добавить в …» повторяла переключатель — её нет
   assert(line('wzObjectSuggest').startsWith('На этой улице уже есть дома объекта «Отрадное». Выберите явно') &&
-    line('wzObjectSuggestBtn') === 'add_home_workДобавить в «Отрадное»' && d.querySelector('#modalOverlay .modal').classList.contains('modal-tall') &&
+    !d.getElementById('wzObjectSuggestBtn') && d.querySelector('#modalOverlay .modal').classList.contains('modal-tall') &&
     /\.modal\.modal-fixed\.modal-tall \{[^}]*height: min\(86vh, 860px\)/.test(css),
-    'подсказка с кнопкой; окно мастера выше, тело прокручивается: ' + line('wzObjectSuggest'));
-  click(d.getElementById('wzObjectSuggestBtn'), 'Добавить в «Отрадное»');
+    'подсказка без кнопки; окно мастера выше, тело прокручивается: ' + line('wzObjectSuggest'));
+  pickObj('wz', t => t.includes('«Отрадное»'));
   assert(objPicked('wz').includes('«Отрадное»') && !d.getElementById('wzObjectName') && !d.getElementById('wzObjectSuggest'),
     '«Добавить в «Отрадное»» выбирает объект');
   cancelModal();
@@ -5079,24 +5377,28 @@ async function step12Checks() {
   await step10Checks();
   await step11Checks();
   await step12Checks();
+  await step13Checks();
 
-  console.log('— миграция снимка v12 → v18 —');
+  console.log('— миграция снимка v12 → v19 —');
   await migrationCheck();
 
-  console.log('— миграция снимка v13 → v18: поля панели —');
+  console.log('— миграция снимка v13 → v19: поля панели —');
   await migrationV13Check();
 
-  console.log('— миграция снимка v14 → v18: без ключей и консьержа —');
+  console.log('— миграция снимка v14 → v19: без ключей и консьержа —');
   await migrationV14Check();
 
-  console.log('— миграция снимка v15 → v18: примечание, договор, роль —');
+  console.log('— миграция снимка v15 → v19: примечание, договор, роль —');
   await migrationV15Check();
 
-  console.log('— шаг 10: миграция снимка v16 → v18: два пути открытия —');
+  console.log('— шаг 10: миграция снимка v16 → v19: два пути открытия —');
   await migrationV16Check();
 
-  console.log('— шаг 11: миграция снимка v17 → v18: сервер SIP-клиента —');
+  console.log('— шаг 11: миграция снимка v17 → v19: сервер SIP-клиента —');
   await migrationV17Check();
+
+  console.log('— шаг 13: миграция снимка v18 → v19: записи удалённых ключей —');
+  await migrationV18Check();
 
   console.log('\nвсего за', Date.now() - t0, 'ms');
   if (errors.length) {
