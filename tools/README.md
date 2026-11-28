@@ -70,14 +70,14 @@ python3 tools/guide-shots/dbg.py "role('integrator');scope('ob-5');" 'return $("
 | `common.py` | общие части |
 
 ```sh
-python3 tools/refs/refmap.py --base 80149ea              # показать перенос во всех документах из rules.json
-python3 tools/refs/refmap.py --base 80149ea --apply      # переписать ссылки со статусом OK
+python3 tools/refs/refmap.py --base <коммит до правки>   # показать перенос во всех документах из rules.json
+python3 tools/refs/refmap.py --base <коммит до правки> --apply  # переписать ссылки со статусом OK
 python3 tools/refs/refcheck.py                           # проверить документы из rules.json
 python3 tools/refs/refcheck.py "0005 - Прототипы SIP"/*/*.md
 python3 tools/refs/namecheck.py
 python3 tools/refs/wikilinks.py                          # все .md репозитория
 python3 tools/refs/doccheck.py                           # свойства, картинки, ссылки на файлы
-python3 tools/refs/linemap.py --base 80149ea index 3897 10268 --show
+python3 tools/refs/linemap.py --base <коммит до правки> index 3897 10268 --show
 python3 tools/refs/frange.py index panelDoorHtml
 ```
 
