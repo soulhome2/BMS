@@ -1,0 +1,15 @@
+{
+  "_": "Какие документы ссылаются на строки прототипа и к какому файлу относятся голые `:N` в начале строки. Ключ — имя файла документа без папки (переименование папок разделов правила не ломает) или путь от корня репозитория, если имя не уникально (README.md). default: index (prototypes/sip-setup/index.html), run (tests/run.js) или none (не трогать). sections: {текст заголовка: ctx} — раздел документа (до следующего заголовка того же уровня) с другим умолчанием. Явное имя файла в строке (index.html:N, run.js:N, kamailio.cfg:N …) всегда важнее умолчания до конца строки.",
+  "docs": {
+    "03 - Открытие двери - DTMF и HTTP-unlock.md": {
+      "default": "none",
+      "sections": {"HTTP-unlock: что есть в интерфейсе": "index"}
+    },
+    "07 - Прототип WEBUI - настройка SIP.md": {"default": "index"},
+    "09 - план изменений прототипа настроек SIP.md": {"default": "index"},
+    "10 - Модель географии, помещений и панелей.md": {"default": "index"},
+    "12 Анализ комментариев.MD": {"default": "index"},
+    "prototypes/README.md": {"default": "index"},
+    "prototypes/sip-setup/README.md": {"default": "index"}
+  }
+}

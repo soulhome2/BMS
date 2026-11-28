@@ -1,0 +1,1 @@
+scope('ob-5');const P=n=>{const li=liByName('panel',n);expandTo(li);click(li.querySelector(':scope > .node-content'));return li;};P('Дверь: Подъезд 1');

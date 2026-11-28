@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('access');const k=$$('#treeContainer li').find(li=>/Смирнов Олег/.test(li.textContent));click(k.querySelector('.node-content')||k);

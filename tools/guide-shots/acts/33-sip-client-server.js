@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('people');const pr=$$('#treeContainer .tree-person').find(x=>/Иванов Сергей/.test(x.textContent));click(pr.querySelector('.node-content'));await wait(100);click($('#sipClientAdd'));await wait(100);type($('#scName'),'Zoiper на ноутбуке');document.activeElement.blur();

@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('people');const pr=$$('#treeContainer .tree-person')[0];click(pr.querySelector('.node-content'));await wait(100);click(btn('Выдать ключ или код'));await wait(100);if($('#kKind'))change($('#kKind'),'code');await wait(100);type($('#kValue'),'5839');click($('#kOk'));

@@ -1,0 +1,14 @@
+{
+  "name": "sip-setup-tests",
+  "private": true,
+  "description": "Поведенческие проверки прототипа prototypes/sip-setup/index.html в jsdom",
+  "scripts": {
+    "test": "node --max-old-space-size=1200 run.js ../index.html"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

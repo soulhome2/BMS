@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('people');click($('#addButton'));await wait(100);type($('#iPremiseSearch'),'7Б 5');await wait(100);click($('[data-pick-premise]'));type($('#iEmail'),'new.tenant@mail.ru');await wait(100);$('#modalBody').scrollTop=0;

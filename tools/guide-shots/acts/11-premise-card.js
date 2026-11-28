@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const PM=n=>{const li=$$('#treeContainer .tree-node[data-type="premise"]').find(x=>nodeText(x)===n);expandTo(li);click(li.querySelector(':scope > .node-content'));return li;};PM('Квартира 5');

@@ -1,0 +1,1 @@
+role('integrator');const st=liByName('addr','Юрловский проезд');expandTo(st);click(st.querySelector(':scope > .node-content'));menu(st,'add-house-wizard');type($('#wz-hp-num'),'9');const NX=()=>click(mbtn('Далее')||mbtn('Создать'));const PFX=()=>{change($('#wzScheme'),'prefix');type($('#wzPrefix'),'9');change($('#wzPrefix'),'9');};NX();

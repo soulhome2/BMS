@@ -1,0 +1,1 @@
+role('integrator');scope('ob-1239');await wait(100);tab('access');click($('[data-access-view="posts"]'));await wait(100);click($('#addButton'));await wait(100);type($('#cName'),'Пост охраны, корпус 1');$('#cCode').value='9';click($('#cOk'));await wait(200);document.activeElement.blur();

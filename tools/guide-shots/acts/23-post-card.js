@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('access');click($$('#accessBar button').find(b=>/Консьерж/.test(b.textContent)));const k=$$('#treeContainer li').find(li=>/Пост охраны/.test(li.textContent));click(k.querySelector('.node-content')||k);

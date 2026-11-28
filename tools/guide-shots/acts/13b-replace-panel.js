@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const P=n=>{const li=liByName('panel',n);expandTo(li);click(li.querySelector(':scope > .node-content'));return li;};P('Дверь: Подъезд 1 (7Б)');await wait(100);click($('#replacePanelBtn'));type($('#rHost'),'10.0.7.21');click($('#rOk'));await wait(100);$('#modalBody').scrollTop=99999;

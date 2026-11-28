@@ -1,0 +1,1 @@
+role('integrator');scope('');tab('equip');const r=$$('#treeContainer li').find(li=>/Все панели/.test(li.textContent));click(r.querySelector('.node-content'));

@@ -1,0 +1,1 @@
+role('integrator');scope('ob-1072');const P=n=>{const li=liByName('panel',n);expandTo(li);click(li.querySelector(':scope > .node-content'));return li;};P('Калитка подземного въезда');

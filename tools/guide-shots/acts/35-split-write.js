@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const h=liByName('house','дом 7Б');expandTo(h);menu(h,'split-house');await wait(100);const li=$$('#splitAccess .split-acc').find(x=>/Брелок, кв. 111/.test(x.textContent));li.querySelector('input[value="copy"]').checked=true;click($('#mOk'));await wait(200);click($('#scDoneBtn'));await wait(200);

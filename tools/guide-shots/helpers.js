@@ -1,0 +1,25 @@
+(function(){
+const d=document,w=window;
+w.click=(el)=>{if(!el){console.log('no el');return;}el.dispatchEvent(new MouseEvent('click',{bubbles:true}));};
+w.type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+w.change=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));};
+w.$=s=>d.querySelector(s);w.$$=s=>Array.from(d.querySelectorAll(s));
+w.nodeText=li=>li.querySelector(':scope > .node-content > .node-text').textContent;
+w.liByName=(t,name)=>$$('#treeContainer .tree-node[data-type="'+t+'"]').find(li=>nodeText(li)===name);
+w.openNode=(t,name)=>{const li=liByName(t,name);if(li)click(li.querySelector(':scope > .node-content'));return li;};
+w.menu=(li,act)=>{click(li.querySelector(':scope > .node-content .btn-more'));const it=$('.node-dropdown.open [data-action="'+act+'"]');if(it)click(it);};
+w.tab=t=>click($('.tree-tab[data-tab="'+t+'"]'));
+w.role=r=>{click($('#demoBtn'));click($('.node-dropdown.open [data-action="role-'+r+'"]'));};
+w.scope=v=>change($('#scopeSelect'),v);
+w.act=a=>$('#cardSections [data-action="'+a+'"]');
+w.byText=(sel,t)=>$$(sel).find(x=>x.textContent.includes(t));
+w.scrollCardTo=(el,off)=>{const pnl=$('#detailPanel');if(!el)return;pnl.scrollTop=el.getBoundingClientRect().top-pnl.getBoundingClientRect().top+pnl.scrollTop-(off||16);};
+w.scrollTreeTo=(el,off)=>{const pnl=$('#treeWrapper');if(!el)return;pnl.scrollTop=el.getBoundingClientRect().top-pnl.getBoundingClientRect().top+pnl.scrollTop-(off||16);};
+w.expandTo=(li)=>{let p=li;while(p){if(p.classList&&p.classList.contains('tree-node')&&p!==li){p.classList.add('open');p.setAttribute('aria-expanded','true');}p=p.parentElement;}};
+w.expand=(li)=>{li.classList.add('open');li.setAttribute('aria-expanded','true');};
+w.narrow=(px)=>{$('#treePanel').style.width=(px||400)+'px';$('#treePanel').style.flex='0 0 '+(px||400)+'px';};
+w.btn=(t,root)=>$$((root||'#cardSections')+' button').find(b=>b.textContent.includes(t));
+w.mbtn=t=>$$('#modalFooter button, #modalBody button').find(b=>b.textContent.includes(t));
+w.wait=ms=>new Promise(r=>setTimeout(r,ms));
+w.unfocus=()=>{if(!document.querySelector('#modalOverlay.visible')&&document.activeElement)document.activeElement.blur();};
+})();

@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const h=liByName('house','дом 7А');expandTo(h);menu(h,'delete-node');

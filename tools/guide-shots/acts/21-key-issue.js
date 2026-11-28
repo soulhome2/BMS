@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('access');click($('#addButton'));change($('#kKind'),'code');

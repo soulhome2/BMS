@@ -1,0 +1,1 @@
+role('integrator');scope('list');click($('#newObjectBtn'));await wait(100);$('#modalBody').scrollTop=99999;

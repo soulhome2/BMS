@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('people');const pr=$$('#treeContainer .tree-person')[0];click(pr.querySelector('.node-content'));await wait(100);const row=$$('#cardSections .list-item').find(x=>/Квартира 111/.test(x.textContent));click(row.querySelector('[data-people="member-delete"]'));await wait(100);click($('#confirmOk'));await wait(300);

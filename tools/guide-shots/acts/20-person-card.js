@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');tab('people');const pr=$$('#treeContainer .tree-person')[0];click(pr.querySelector('.node-content'));

@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const h=liByName('house','дом 7Б');expandTo(h);menu(h,'split-house');await wait(100);document.activeElement.blur();
