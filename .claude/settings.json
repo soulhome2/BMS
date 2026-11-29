@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/check.sh --hook",
+            "timeout": 900,
+            "statusMessage": "Проверки перед «готово» (tools/check.sh)…"
+          }
+        ]
+      }
+    ]
+  }
+}
