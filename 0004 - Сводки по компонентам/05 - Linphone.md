@@ -1,11 +1,11 @@
 ---
 вид: актуальный
-дата: 2026-11-27
+дата: 2026-12-01
 ---
 
 # Linphone SDK в мобильных клиентах
 
-> **Статус:** 🟢 справочная заметка · **Дата:** 2026-11-27
+> **Статус:** 🟢 справочная заметка · **Дата:** 2026-11-27, обновлено 2026-12-01
 > **Предмет:** какая версия Linphone SDK стоит в мобильных прототипах, что из SDK реально используется, как решён вопрос лицензии.
 > **Коротко:** iOS — `linphone-sdk-swift-ios` 5.4.88, Android — `linphone-sdk-android` 5.4.46 (сборка `bundled`). SDK используется как SIP-стек и медиа: регистрация, приём вызова, видео (на iOS только приём, H.264), DTMF. Шифрования медиа нет. Встроенный в SDK механизм push на сервере не используется: push шлёт sipmanager по подписке устройства, а iOS-приложение на push в облаке не подписывается. Для iOS и Android покупается коммерческая лицензия Linphone SDK — это расход в деньгах, не в человеко-месяцах.
 
@@ -57,23 +57,23 @@ Linphone SDK (liblinphone) — библиотека SIP-клиента от Bell
 | Ядро | `Factory.Instance.createCoreWithConfig` с файлом `linphonerc` | `IntercomCore/Sources/IntercomCore/Core/Linphone.swift:153-165` |
 | Транспорт | задаёт учётка, по умолчанию TCP; вариант TLS в коде есть, но не используется. В общем конфиге тоже стоит `tcp`, но учётка явно ставит свой транспорт | `Account/SipAccount.swift:21`; `Core/LinphoneAccountBuilder.swift:79-86`; `Linphone.swift:175` |
 | Шифрование | медиа без шифрования, ZRTP и LIME выключены | `Linphone.swift:176-178, 273` |
-| CallKit силами SDK | выключен (`callkitEnabled = false`), CallKit ведёт своё приложение | `Linphone.swift:256` |
+| CallKit силами SDK | выключен (`callkitEnabled = false`), CallKit ведёт своё приложение. В живом тесте BuildingClient SDK при каждом ответе пишет ошибку `AudioSession activation notified but not in Callkit mode: this is an application mistake` ([[23 - Расследование push о входящем звонке на iOS|40/23]], раздел 4.4): SDK не знает, что аудиосессию включил CallKit | `Linphone.swift:256` |
 | Видео | только приём: захват камеры выключен, показ включён; ответ с `videoDirection = .RecvOnly` | `Linphone.swift:262-264, 405-407` |
 | Кодеки | видео только H.264; аудио PCMU, PCMA, G.726, G.722 (Opus выключен) | `Linphone.swift:282-294` |
 | Число вызовов | один (`maxCalls = 1`) | `Linphone.swift:275` |
 | Открыть дверь | DTMF `#`, зашит в коде | `Linphone.swift:428` |
 | Учётка | `AuthInfo` + `AccountParams`, транспорт из модели учётки (UDP, TCP или TLS) | `Core/LinphoneAccountBuilder.swift:20-88` |
 | Push средствами SDK | `pushNotificationAllowed = true`, провайдер `apns` / `apns.dev`, VoIP-токен из PushKit кладётся в параметры push учётки | `LinphoneAccountBuilder.swift:62-76`; `pushNotificationEnabled` — `Linphone.swift:180-187`; токен из PushKit — `Support/VoipPushLogger.swift:35-40` → `Public/IntercomService.swift:285-286` → `Linphone.swift:297-300` |
-| Обработка push | `handlePushNotification` только пишет в журнал | `Linphone.swift:473-475` |
+| Обработка push | `handlePushNotification` только пишет в журнал. По журналу живого запуска BuildingClient SDK заводит свой PushKit и получает тот же VoIP-токен (40/23, раздел 4.1); что он делает с пришедшим push при выключенном CallKit SDK, не проверено | `Linphone.swift:473-475` |
 
 Приём вызова в фоне по VoIP push **не доведён**:
 
 - сервер шлёт на iOS именно VoIP push (`PushTypeVOIP`, topic `….voip`, в `aps` только `content-available`) (`sipmanager/push/push_service.go:94-116`). Такой push iOS требует сразу передавать в CallKit;
 - обработчик PushKit `didReceiveIncomingPushWith` пишет payload в журнал и больше ничего не делает: CallKit не вызывает, `completion()` не зовёт (`Support/VoipPushLogger.swift:43-51`);
 - экран CallKit показывается только после прихода SIP INVITE (`Linphone.swift:515-520` → `Public/IntercomService.swift:168-172`), а не на push;
-- push с сервера до iOS-приложения не дойдёт: VoIP-токен уходит только в регистрацию Linphone (`LinphoneAccountBuilder.swift:72-73`), в облако приложение его не передаёт. Цель «ITV Intercom» зависит только от `IntercomUI` и `IntercomCore` (`IntercomApp/IntercomApp.swift:1-2`, `Packages/IntercomUI/Package.swift:18-31`), а вызов `/notifications/subscription` есть только в пакетах видеоприложения (`Packages/ApiNext/Sources/ApiNext/Next/NextNotifications+Api.swift:7-8`).
+- в лабораторном приложении apple-v5 push с сервера до iOS-приложения не дойдёт (в BuildingClient v6 подписка есть, см. [[01 - Состояние iOS прототипа|40/01]]): VoIP-токен уходит только в регистрацию Linphone (`LinphoneAccountBuilder.swift:72-73`), в облако приложение его не передаёт. Цель «ITV Intercom» зависит только от `IntercomUI` и `IntercomCore` (`IntercomApp/IntercomApp.swift:1-2`, `Packages/IntercomUI/Package.swift:18-31`), а вызов `/notifications/subscription` есть только в пакетах видеоприложения (`Packages/ApiNext/Sources/ApiNext/Next/NextNotifications+Api.swift:7-8`).
 
-Параметры push, которые SDK добавляет в регистрацию (`pn-provider`, `pn-prid`, `pn-param`), сервер не читает: в коде Kamailio и sipmanager этих имён нет (поиск по обоим репозиториям пуст). Push шлёт сам sipmanager, через APNS и FCM (`sipmanager/push/push_service.go:85-157`, вызов — `service/service.go:205-211`), всем подпискам устройств по email абонента. Подписка создаётся запросом `POST /notifications/subscription` (`handlers/boilerplate/server.go:735`). iOS-приложение этот запрос не делает (см. выше), Android-лаборатория делает (ниже).
+Параметры push, которые SDK добавляет в регистрацию (`pn-provider`, `pn-prid`, `pn-param`), сервер не читает: в коде Kamailio и sipmanager этих имён нет (поиск по обоим репозиториям пуст). Push шлёт сам sipmanager, через APNS и FCM (`sipmanager/push/push_service.go:85-157`, вызов — `service/service.go:205-211`), всем подпискам устройств по email абонента. Подписка создаётся запросом `POST /notifications/subscription` (`handlers/boilerplate/server.go:735`). Лабораторное iOS-приложение этот запрос не делает (см. выше), BuildingClient делает, Android-лаборатория делает (ниже).
 
 ### Android (android-intercom)
 

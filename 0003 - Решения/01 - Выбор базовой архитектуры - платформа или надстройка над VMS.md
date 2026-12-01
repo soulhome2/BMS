@@ -1,11 +1,11 @@
 ---
 вид: актуальный
-дата: 2026-11-27
+дата: 2026-12-01
 ---
 
 # Выбор базовой архитектуры: платформа или надстройка над VMS
 
-> **Статус:** решение принято — вариант А · **Дата:** 2026-11-27
+> **Статус:** решение принято — вариант А · **Дата:** 2026-11-27, обновлено 2026-12-01
 >
 > **Предмет:** выбор базовой архитектуры системы управления многоквартирным домом.
 >
@@ -98,7 +98,7 @@
 **Чего в ядре нет или что не доведено:**
 
 - sipmanager **не влит в develop облака**: коммит `a93399952` не является предком `origin/develop`. Вынос в отдельный сервис по образцу Incident Manager и выпуск — отдельная работа ([[03 - Цель и этапы|00/03]]).
-- **Живой сквозной звонок не проверен.** На стенде Kamailio — заглушка и нет push. По коду цепочка до телефона для iOS не замкнута. В iOS-клиенте BuildingClient (v6) вход через облако и подписка на push есть (`v6` UI/CloudUI/IntercomUI/Sources/IntercomUI/Cloud/IntercomCloudSession.swift:44-49, :88-103), но обработчик VoIP push только пишет в журнал (`apple-v5` `Packages/IntercomCore/Sources/IntercomCore/Support/VoipPushLogger.swift:43-51`, в v6 тот же файл), а признак ОС клиент шлёт `iOS` вместо ожидаемого сервером `ios` / `ios.dev` — push уйдёт через FCM (`sipmanager/model/model.go:9-11, 86-88`). На Android push только показывает уведомление (`android-intercom` `app/src/main/java/com/axxonsoft/intercom/FcmService.kt:89-101`). Подробно — §10.
+- **Живой сквозной звонок с push не проверен.** На локальном стенде Kamailio — заглушка и нет push; на стенде sip-test1 звонок на iPhone прошёл по открытой регистрации, push не отправлялся ([[23 - Расследование push о входящем звонке на iOS|40/23]]). По коду цепочка до телефона для iOS не замкнута. В iOS-клиенте BuildingClient (v6) вход через облако и подписка на push есть (`v6` UI/CloudUI/IntercomUI/Sources/IntercomUI/Cloud/IntercomCloudSession.swift:44-49, :88-103), но обработчик VoIP push только пишет в журнал (`apple-v5` `Packages/IntercomCore/Sources/IntercomCore/Support/VoipPushLogger.swift:43-51`, в v6 тот же файл); признак ОС при подписке исправлен 2026-12-01 (v6 `dcfafa6`). На Android push только показывает уведомление (`android-intercom` `app/src/main/java/com/axxonsoft/intercom/FcmService.kt:89-101`). Подробно — §10.
 - **Push уходит одному устройству.** Подписка ищется и обновляется по email (`sipmanager/service/service.go:175-189`, `sipmanager/store/store.go:750-760`): новое устройство затирает токен прежнего.
 - **Подписаться на push может только интегратор.** `SubscribeDevice` требует право `sip.manage` (`sipmanager/service/service.go:158-163`, маршрут `POST /notifications/subscription` — `handlers/boilerplate/server.go:735`). У жильца этого права нет: телефон жильца в нынешнем коде на push не подпишется, даже если приложение начнёт вызывать этот метод. Нужно своё право или отдельный путь подписки для жильца — это часть модели жильца (§6).
 - **`POST /calls` открыт без авторизации.** Маршрут зарегистрирован без проверки токена (`sipmanager/handlers/boilerplate/server.go:730`), а обработчик рассылает push на все подписки учётки с этим SIP-номером (`sipmanager/service/service.go:195-220`). Любой, кто достучится до sipmanager, может вызвать push на телефоны жильца. Маршрут нужно закрыть от внешних запросов.

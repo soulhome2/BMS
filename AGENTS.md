@@ -1,6 +1,6 @@
 # BMS — правила для агентов
 
-> **Обновлено:** 2026-11-29. Если ваша среда подставила этот файл в начало сессии, сверьте с файлом на диске: `git log -1 --format='%h %ad' -- AGENTS.md`. Решает версия на диске.
+> **Обновлено:** 2026-12-01. Если ваша среда подставила этот файл в начало сессии, сверьте с файлом на диске: `git log -1 --format='%h %ad' -- AGENTS.md`. Решает версия на диске.
 
 Этот файл читает любой агент или модель, которая работает с репозиторием (Claude, Codex, Cursor и другие). Человеку он тоже полезен как краткая памятка.
 
@@ -75,7 +75,7 @@
 | Меню облака (пункт SIP) | axxon-web, `packages/cloud-menu` | `feature/im_operator`, `04ebeb1` (2026-11-12) |
 | Kamailio + RTPEngine | `NEW/kamailio` | `main`, `3d21855` (2026-11-12) |
 | iOS, ядро SIP | `MC/apple-v5` (IntercomApp, Packages/IntercomCore, IntercomUI) | `dev`, `8b2183c` (2026-08-19) |
-| iOS, клиент BMS (BuildingClient) | v6 (`Apps/BuildingClient`, `Env/SipEnv`, `Env/IntercomCore`, `UI/CloudUI/IntercomUI`) | `main`, `afa9134` (2026-11-26) |
+| iOS, клиент BMS (BuildingClient) | v6 (`Apps/BuildingClient`, `Env/SipEnv`, `Env/IntercomCore`, `UI/CloudUI/IntercomUI`) | `main`, `dcfafa6` (2026-12-01) |
 | Android SIP lab | `MC/android-intercom` | `master`, `219e934` (2026-04-20) |
 | Прототип раздела SIP | этот репозиторий, `prototypes/sip-setup` | `index.html` — `80149ea` (шаг 15, 2026-11-28, заморожен); `tests/run.js` — `2fb0c92` (добавлен счётчик проверок) |
 | Документация и тесты v6 | v6qa | `main`, `eda7fde` (2026-11-03); домофон описан как заглушка — отстаёт от кода |

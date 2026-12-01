@@ -1,16 +1,18 @@
 ---
 вид: актуальный
-дата: 2026-11-27
+дата: 2026-12-01
 ---
 
 # Состояние iOS прототипа SIP / домофонии
 
-> **Статус:** 🟡 прототип, приём по push не доведён · **Дата:** 2026-11-27
+> **Статус:** 🟡 прототип, приём по push не доведён · **Дата:** 2026-11-27, обновлено 2026-12-01
 > **Предмет:** iOS-клиент домофонии. Основа клиента BMS — приложение BuildingClient в репозитории v6 (раздел «BuildingClient в v6»). Его ядро SIP взято из приложения ITV Intercom в apple-v5 (ветка `dev`), которое разобрано подробно в остальных разделах.
 >
-> **Краткий вердикт:** это SIP-лаборатория на Linphone SDK с одним экраном вызова. Учётку вводят вручную или кнопкой Demo. Приложение регистрируется по TCP, принимает входящий вызов через системный экран CallKit, получает видео только на приём и открывает дверь DTMF «#» после ответа. **Приём звонка по push не доведён.** Обработчик VoIP push только пишет в журнал, CallKit на push не вызывается, в sipmanager приложение на push не подписывается. Сквозной сценарий «push из фона → ответ» кодом не подтверждён. На локальном стенде он не проверялся: там нет push (описание стенда — вне репозитория, в локальных настройках агента). Кроме того, первый вход после установки по коду не доходит до Linphone: ядро к этому моменту ещё не создано (см. «Вход и учётная запись»).
+> **Краткий вердикт:** это SIP-лаборатория на Linphone SDK с одним экраном вызова. Учётку вводят вручную или кнопкой Demo. Приложение регистрируется по TCP, принимает входящий вызов через системный экран CallKit, получает видео только на приём и открывает дверь DTMF «#» после ответа. **Приём звонка по push не доведён.** Обработчик VoIP push приложения только пишет в журнал и CallKit не вызывает; сообщает ли о вызове в CallKit сам Linphone SDK, не проверено. В sipmanager приложение на push не подписывается. Сквозной сценарий «push из фона → ответ» кодом не подтверждён. На локальном стенде он не проверялся: там нет push (описание стенда — вне репозитория, в локальных настройках агента). Кроме того, первый вход после установки по коду не доходит до Linphone: ядро к этому моменту ещё не создано (см. «Вход и учётная запись»).
 >
-> **BuildingClient (v6)** берёт то же ядро и добавляет вход через облако, подписку на push, entitlements и открытие двери через реле камеры VMS. Приём по push из фона не доведён и в нём: обработчик VoIP push тот же. Кроме того, клиент подписывается с признаком ОС `iOS`, а sipmanager ждёт `ios` или `ios.dev` — такая подписка уйдёт в FCM, VoIP push через APNs не придёт. Список панелей клиент запрашивает методом `GET my-panels`, которого в sipmanager нет.
+> **BuildingClient (v6)** берёт то же ядро и добавляет вход через облако, подписку на push, entitlements и открытие двери через реле камеры VMS. Приём по push из фона не доведён и в нём: обработчик VoIP push тот же. Признак ОС в подписке исправлен 2026-12-01 (`ios.dev` в отладочной сборке, `ios` в релизной). Список панелей клиент запрашивает методом `GET my-panels`, которого в sipmanager нет.
+>
+> **Живой звонок 2026-12-01** (расследование коллег, [[23 - Расследование push о входящем звонке на iOS|0005/23]]): 6 звонков на iPhone с BuildingClient дошли и показались в CallKit, в том числе в фоне и на заблокированном экране, но **ни одного push не было**: Kamailio стенда sip-test1 не достучался до sipmanager (`POST /calls` — «Connection refused»). Звонки пришли по уже открытой SIP-регистрации. Приём именно по push так и не проверен (раздел «Живой звонок 2026-12-01»).
 
 ---
 
@@ -19,7 +21,8 @@
 | Что | Где | Версия |
 |---|---|---|
 | iOS-клиент ITV Intercom: ядро SIP и лабораторное приложение | [apple-v5](https://src.axxonsoft.dev/bitbucket/scm/mc/apple-v5.git), ветка `dev` | `8b2183cf` (2026-08-19) |
-| iOS-клиент BMS (BuildingClient) | v6, ветка `main` | `afa9134` (2026-11-26); домофон — коммит `40b0d53` (2026-09-18) |
+| iOS-клиент BMS (BuildingClient) | v6, ветка `main` | `dcfafa6` (2026-12-01); домофон — коммит `40b0d53` (2026-09-18) |
+| Живой звонок: логи Kamailio, sipmanager и приложения | расследование коллег [[23 - Расследование push о входящем звонке на iOS|0005/23]], логи — в задаче DQC-118912 | 2026-12-01 |
 | Документация и тесты v6 | v6qa, ветка `main` | `eda7fde` (2026-11-03) |
 | sipmanager (приём вызова, push) | [axxoncloudgo](https://src.axxonsoft.dev/bitbucket/scm/proj/axxoncloudgo.git), ветка `feature/sipmanager_microservice`, каталог `sipmanager/` | `a93399952` (2026-10-06) |
 | Kamailio | [kamailio](https://src.axxonsoft.dev/bitbucket/scm/new/kamailio.git), ветка `main`, файл `kamailio/kamailio.cfg` | `3d21855` (2026-11-12) |
@@ -47,17 +50,32 @@ v6 — общий iOS/tvOS-клиент: из одних пакетов соби
 |---|---|---|
 | Вход через облако | Учётка облака приложения → `GET /api/v1/sipmanager/my-sip-account` → вход в Linphone. Ручного ввода нет | `UI/CloudUI/IntercomUI/Sources/IntercomUI/Cloud/IntercomCloudSession.swift:29-62`; `Env/SipEnv/Sources/SipEnv/SipApi.swift` |
 | Нет SIP-номера | Экран «This account has no SIP number. Ask your integrator to enable intercom.» | `UI/CloudUI/IntercomUI/Sources/IntercomUI/Screens/BuildingIntercomScreen.swift:43-47` |
-| Подписка на push | Ждёт VoIP-токен до 10 с, отправляет `POST notifications/subscription` с токеном, ОС `"iOS"` (с заглавной), email, часовым поясом и языком. Ошибку не обрабатывает (`try?`) | `IntercomCloudSession.swift:88-118`; `Env/SipEnv/Sources/SipEnv/SipDeviceSubscription.swift` |
+| Подписка на push | Ждёт VoIP-токен до 10 с, отправляет `POST notifications/subscription` с токеном, ОС (`ios.dev` в отладочной сборке, `ios` в релизной), email, часовым поясом и языком. Ошибку не обрабатывает (`try?`). Токен для подписки приходит только из `VoipPushLogger`: `didUpdate` → `IntercomService.onVoipTokenReceived` → `voipToken` | `IntercomCloudSession.swift:88-118`; `Env/SipEnv/Sources/SipEnv/SipDeviceSubscription.swift:17-21`; `VoipPushLogger.swift:40`; `IntercomService.swift:285-290` |
 | Список панелей | `GET my-panels`: имя, номер, путь в дереве, онлайн, связь с камерой VMS (`vmsLink`). Ответ 403 или 404 клиент считает «домофон не подключён» и показывает пустой список: «No panels assigned to this account.» «Panel list is not available yet» — только при других ошибках (5xx, сеть). Без `vmsLink` под панелью подсказка «No camera link — open without a call is not available»; больше эта связь ни на что не влияет | `Env/SipEnv/Sources/SipEnv/SipPanel.swift`; `SipEnvError.swift` (`classify`: 403/404 → `notProvisioned`); `SipManager.swift:29-42`; `BuildingIntercomScreen.swift:66-103` |
 | Открытие двери без звонка | Через реле камеры VMS, без связи с панелью и с sipmanager. Слайдер строится из реле самой камеры (`model.camera.relay`, только включённые и активированные) и шлёт `POST v1/state:set` с командой `STATE_DIRECTIVE_ON` на точку доступа реле. На экране камеры слайдер виден, только если в настройках включено «показывать реле на камере» (по умолчанию выключено); второй слайдер — в карточке камеры. Свойство панели `canOpenWithoutCall` используется только в тесте | `Env/NextEnv/Sources/NextEnv/Relay/StateControlAPI.swift:31-34`; `Env/NextEnv/Sources/NextEnv/Relay/RelayManager.swift:16-31`; `UI/OneUI/CameraUI/Sources/CameraUI/Overlay/CameraOverlay.swift:55-56, 150-156, 162-178, 194-200`; `CameraBrowserUI/…/CameraDetailsSheet.swift:429-435` |
 | Entitlements | `aps-environment = development`, доступ к Keychain | `Apps/BuildingClient/BuildingClient.entitlements` |
-| Приход VoIP push | Как в apple-v5: только запись в журнал, CallKit и `completion()` не вызываются | `Env/IntercomCore/Sources/IntercomCore/Support/VoipPushLogger.swift` |
+| Приход VoIP push | Как в apple-v5: обработчик приложения только пишет в журнал, CallKit и `completion()` не вызывает. По журналу живого запуска Linphone SDK заводит и свой PushKit и получает тот же токен (0005/23, раздел 4.1). Что SDK делает с пришедшим push при выключенном встроенном CallKit, не проверено | `Env/IntercomCore/Sources/IntercomCore/Support/VoipPushLogger.swift:43-51`; `Linphone.swift:180-186, 256` |
 
 **Что не сходится с сервером:**
 
 - **`my-panels` в sipmanager нет.** Метода нет в swagger ветки `feature/sipmanager_microservice` и ни в одной ветке axxoncloudgo (`git log --all -S my-panels` пуст). Поэтому список панелей на текущем сервере всегда пустой. Открытие через реле от этого не зависит: оно идёт через камеры VMS.
 - **Подписка** требует от пользователя право `sip.manage` (`sipmanager/service/service.go:158-164`) и хранится по email (`service.go:175-190`). Жилец без этого права подписаться не сможет, а клиент об ошибке не сообщит.
-- **Признак ОС.** Клиент шлёт `"iOS"` (`Env/SipEnv/Sources/SipEnv/SipDeviceSubscription.swift`, `os: String = "iOS"`). sipmanager сравнивает строку с учётом регистра с `ios` и `ios.dev` (`sipmanager/model/model.go:9-11, 86-88`), приведения к нижнему регистру нет. Всё остальное он отправляет через FCM (`sipmanager/push/push_service.go:85-91`). Значит, даже успешная подписка BuildingClient получит push через FCM, а не VoIP push через APNs. Для отладочной сборки (`aps-environment = development`) нужен `ios.dev`.
+- **Признак ОС** исправлен коммитом `dcfafa6` (2026-12-01): клиент шлёт `ios.dev` в отладочной сборке и `ios` в релизной (`SipDeviceSubscription.swift:17-21`), как ждёт sipmanager (`sipmanager/model/model.go:9-11, 86-88`). До него клиент слал `iOS`, а всё, кроме `ios` и `ios.dev`, sipmanager отправляет через FCM (`sipmanager/push/push_service.go:85-91`). Остаётся риск: признак выбирается по конфигурации сборки, а окружение APNs — по профилю подписи. Релизная сборка, подписанная профилем разработчика, получит токен песочницы, а пометку `ios` — и push уйдёт в боевой APNs. Не проверено.
+- **Bundle id.** В репозитории `com.example.building.client` (`Apps/BuildingClient/BuildingClient.xcconfig:3`), а на телефоне в живом тесте стоял `ru.itv.Intercom` (0005/23, раздел 1). Значит, тестовую сборку подписывали с настройкой вне репозитория. Topic APNs в sipmanager (`SIPMANAGER_APNS_TOPIC`) и param в регистрации (`<TeamID>.<bundle id>.voip`, `Account+.swift:52`) зависят от bundle id: сборка из репозитория без этой правки push под topic `ru.itv.Intercom.voip` не получит.
+
+### Живой звонок 2026-12-01
+
+Коллеги звонили с SIP-аккаунта `187` на iPhone с BuildingClient (сборка 951, стенд sip-test1) и разобрали логи Kamailio, sipmanager и журнал приложения. Подробно — [[23 - Расследование push о входящем звонке на iOS|0005/23]]; здесь — что подтверждено и что из этого следует.
+
+| Что | Что показали логи | Что это значит |
+|---|---|---|
+| Push при звонке | sipmanager ни разу не получил `POST /calls`: Kamailio обращается к `host.docker.internal:9010` и получает «Connection refused» | Push не отправлялся ни для одного звонка. Это настройка стенда, а не код: адрес sipmanager в Kamailio правится руками под площадку ([[03 - Состояние Kamailio|0005/03]]) |
+| Звонки в фоне и на блокировке | Все 6 звонков дошли и показались в CallKit, записи о приходе push нет | Пришли по открытой TCP-регистрации. Что держало приложение живым, не выяснено: возможно, отладчик Xcode (под ним приложение не засыпает). Вывод «в фоне без push звонки не доходят» этим не опровергнут |
+| PushKit в Linphone SDK | В журнале строки SDK `[PushKit] … credentials updated with voip token` | SDK заводит свой PushKit — то, что раньше было «не проверено». Обрабатывает ли SDK сам приход push, по логам не видно: push не приходил |
+| Токен в первой регистрации | При одном запуске токен в Contact первой регистрации попал через `VoipPushLogger`, при другом — раньше от самого SDK | `VoipPushLogger` — не только журнал: он единственный источник токена для подписки и страховка для регистрации |
+| Аудиосессия | Ошибка SDK `AudioSession activation notified but not in Callkit mode: this is an application mistake` при каждом ответе | Следствие `callkitEnabled = false` (`Linphone.swift:256`). Звук в тесте шёл; может мешать при ответе с заблокированного экрана. Не проверено |
+
+По коду найден ещё один риск: `fixAccountPushParams` подставляет токен, только если в учётке он пустой (`Account+.swift:36-39`). Если у учётки остался старый токен (переустановка, смена токена APNs), он не заменится, и push пойдёт на мёртвый токен. В тесте не наблюдался.
 
 **Возможный дефект:** вход вызывается сразу после асинхронного запуска ядра (`IntercomCloudSession.swift:41-48`; `Env/IntercomCore/Sources/IntercomCore/Core/Linphone.swift:138-141`). Если ядро не успело создаться за время запроса учётки, вход молча пропускается (`Linphone.swift:69-70`, `:308-310`). Та же гонка, что при первом входе в apple-v5. На устройстве не проверено.
 
@@ -180,7 +198,7 @@ IntercomApp (SwiftUI)
 | Регистрация PushKit | `PKPushRegistry` с типом `.voIP` создаётся в `init` синглтона `VoipPushLogger` при первом обращении к `.shared` из `IntercomService.bootstrap()`, то есть после входа, когда главный экран появился. Сам `VoipPushLogger.bootstrap()` пустой. Обработчика отзыва токена (`didInvalidatePushTokenFor`) нет | `IntercomCore/Support/VoipPushLogger.swift:12-25, 28-52`; `IntercomService.swift:59` |
 | VoIP-токен | Переводится в hex и передаётся в Linphone. Попадает только в параметры push в регистрации SIP (Contact) | `VoipPushLogger.swift:30-41`; `Linphone.swift:298-301`; `LinphoneAccountBuilder.swift:72-76` |
 | Приход VoIP push | `didReceiveIncomingPushWith` только пишет payload в журнал. CallKit не вызывается, `completion()` не вызывается | `VoipPushLogger.swift:43-51` |
-| Push в ядре Linphone | В ядре включён `pushNotificationEnabled` (с переключением выкл./вкл. вокруг `start()`), встроенный CallKit SDK выключен. Регистрирует ли SDK при этом свой PushKit и чей токен попадает в Contact, по коду приложения не видно. Не проверено, нужна сборка на устройстве | `Linphone.swift:180-186, 256` |
+| Push в ядре Linphone | В ядре включён `pushNotificationEnabled` (с переключением выкл./вкл. вокруг `start()`), встроенный CallKit SDK выключен. По коду приложения не видно, регистрирует ли SDK свой PushKit. Журнал живого запуска BuildingClient (то же ядро) показывает: регистрирует и получает тот же токен (0005/23). Что SDK делает с пришедшим push, не проверено | `Linphone.swift:180-186, 256` |
 | Push через Linphone | `onPushNotificationReceived` → `handlePushNotification` тоже только пишет в журнал | `CoreDelegateAdapter.swift:123-126`; `Linphone.swift:473-475` |
 | Подписка в sipmanager | Нет: `POST /notifications/subscription` не вызывается, HTTP-клиента к облаку нет | поиск по `Intercom*` пуст |
 | Права сборки (entitlements) | У цели `IntercomApp` нет файла `.entitlements` и нет `CODE_SIGN_ENTITLEMENTS`. У других целей проекта они есть | `pbxproj:792-870`; ср. `pbxproj:641, 689, 735, 885` |
@@ -198,7 +216,7 @@ IntercomApp (SwiftUI)
 Цепочка «панель звонит → push будит приложение → системный экран вызова → ответ» в коде рвётся в двух местах:
 
 1. **Push до телефона не доходит:** приложение не подписывается в sipmanager, а sipmanager шлёт push только по подпискам. Токен из Contact никто не использует.
-2. **Пришедший push не обрабатывается:** CallKit не вызывается. По документации Apple (PushKit, iOS 13 и новее), приложение, которое получило VoIP push и не сообщило о вызове в CallKit, система завершает, а после повторов перестаёт доставлять ему VoIP push.
+2. **Пришедший push не обрабатывается кодом приложения:** CallKit не вызывается. Сообщает ли о вызове сам Linphone SDK при выключенном встроенном CallKit, не проверено ни по коду, ни вживую. По документации Apple (PushKit, iOS 13 и новее), приложение, которое получило VoIP push и не сообщило о вызове в CallKit, система завершает, а после повторов перестаёт доставлять ему VoIP push.
 
 К этому добавляются ещё три вещи:
 
@@ -206,7 +224,7 @@ IntercomApp (SwiftUI)
 - В сборке нет entitlements. По правилам Apple для push нужно право Push Notifications (`aps-environment`). Выдаст ли iOS токен без него, видно только на сборке на устройстве. Не проверено.
 - `ATS` открыт для любых HTTP-соединений (`NSAllowsArbitraryLoads`, `Info.plist:7-15`). Для прототипа это допустимо, в релиз так нельзя.
 
-В открытом приложении вызов работает без push: SIP по TCP держится, INVITE приходит напрямую. Работает ли приём из фона без push, зависит от того, сохранит ли iOS TCP-соединение у свёрнутого приложения. Код на это не рассчитывает: keep-alive выключается уже по `willResignActive` (`Linphone.swift:205-211, 240`).
+В открытом приложении вызов работает без push: SIP по TCP держится, INVITE приходит напрямую. Работает ли приём из фона без push, зависит от того, сохранит ли iOS TCP-соединение у свёрнутого приложения. Код на это не рассчитывает: keep-alive выключается уже по `willResignActive` (`Linphone.swift:205-211, 240`). В живом тесте BuildingClient звонки в фоне и на блокировке дошли без push (раздел «Живой звонок 2026-12-01»), но проверка без отладчика и с долгой блокировкой не делалась.
 
 ---
 
@@ -237,7 +255,7 @@ IntercomApp (SwiftUI)
 - обработка части состояний регистрации и ошибок вызова (`TODO`), состояния `ending` и `error` не выставляются;
 - README и тесты.
 
-В BuildingClient (v6) из этого списка уже есть: получение учётки из облака, подписка на push в sipmanager (с неверным признаком ОС), entitlements, открытие двери вне вызова через реле камеры VMS (см. «BuildingClient в v6»).
+В BuildingClient (v6) из этого списка уже есть: получение учётки из облака, подписка на push в sipmanager, entitlements, открытие двери вне вызова через реле камеры VMS (см. «BuildingClient в v6»).
 
 **Дефекты:**
 
@@ -251,7 +269,8 @@ IntercomApp (SwiftUI)
 
 1. **Запуск ядра:** создавать ядро Linphone до входа (при запуске приложения) или повторять вход после старта ядра.
 2. **Приём по push:** регистрировать PushKit при запуске приложения и в обработчике push сразу показывать вызов в CallKit, затем вызывать `completion()`. После этого дождаться регистрации SIP и INVITE (Kamailio повторяет его до 6 раз, общее время не измерено) и связать вызов CallKit с SIP-вызовом по Call-ID из push.
-3. **Подписка устройства в sipmanager** (`/notifications/subscription`; в BuildingClient вызов есть, нужно обрабатывать ошибку и слать `ios` / `ios.dev` вместо `iOS`) с VoIP-токеном и признаком ОС `ios` / `ios.dev` (`sipmanager/model/model.go:10-11, 86-96`; всё прочее sipmanager шлёт через FCM, `sipmanager/push/push_service.go:85-91`). На стороне сервера: подписка не должна требовать `sip.manage` от жильца, одна подписка на устройство, а не на email.
+3. **Подписка устройства в sipmanager** (`/notifications/subscription`; в BuildingClient вызов есть, нужно обрабатывать ошибку) с VoIP-токеном и признаком ОС `ios` / `ios.dev` (`sipmanager/model/model.go:10-11, 86-96`; всё прочее sipmanager шлёт через FCM, `sipmanager/push/push_service.go:85-91`). На стороне сервера: подписка не должна требовать `sip.manage` от жильца, одна подписка на устройство, а не на email.
+3а. **Токен и CallKit в ядре:** заменять устаревший токен в учётке, а не только пустой (сравнивать с `Linphone.voipToken`, затем `refreshRegisters()`); решить, включать ли CallKit-режим Linphone (`callkitEnabled`) или сообщать SDK об активации аудиосессии самим.
 4. **Вход по учётке облака:** в BuildingClient сделан; устранить гонку с запуском ядра, пароль хранить в Keychain.
 4а. **Список панелей:** на сервере нужен метод «мои панели» (`my-panels`), которого ждёт BuildingClient: имя, путь в доме, онлайн, связь с камерой, по модели жильца — помещение.
 5. **Модель жильца:** SIP-учётка на устройство, несколько учётных записей в приложении, на экране вызова видно помещение.
@@ -272,11 +291,13 @@ IntercomApp (SwiftUI)
 | Выдаётся ли VoIP-токен без entitlements | Нужна подпись и запуск на устройстве | Сборка на устройстве |
 | Значение `SIPMANAGER_APNS_TOPIC` на стендах | В коде только имя переменной | Доступ к конфигурации стенда |
 | Первый вход и регистрация на устройстве | По коду первый вход не доходит до ядра | Сборка на устройстве |
-| BuildingClient: сборка, вход через облако, звонок | Не собирался и не запускался | Сборка на устройстве, рабочий Kamailio, метод `my-panels` на сервере |
-| Как SDK работает с push при `pushNotificationEnabled` | По коду приложения не видно | Сборка на устройстве |
+| BuildingClient: приём по push | Собран и запущен коллегами 2026-12-01 (0005/23): вход через облако, подписка и звонок по открытой регистрации работают; push не отправлялся — Kamailio стенда не достучался до sipmanager | Исправить адрес sipmanager в Kamailio стенда; звонок на заблокированный телефон без отладчика, после долгой паузы и после закрытия приложения |
+| Что держит BuildingClient на связи в фоне без push | В тесте звонки дошли без push, но, возможно, под отладчиком | Тот же звонок без отладчика |
+| Список панелей BuildingClient | Метода `my-panels` в sipmanager нет | Метод на сервере |
+| Как SDK обрабатывает пришедший push при `callkitEnabled = false` | Свой PushKit SDK заводит (журнал 0005/23), но push в тесте не приходил | Звонок с работающим push; разбор исходников Linphone SDK 5.4 |
 | Что получает панель, если контакта в location нет | Код ответа в Kamailio берётся из `$rc` после `xlog` | Живой вызов на рабочем Kamailio |
 
-Адрес в комментарии к Demo указывает на контур sip-test1 (`SipAccount+Demo.swift:4`). Этот контур в проекте не используется, стенд — `https://axxonnet.test`.
+Адрес в комментарии к Demo указывает на контур sip-test1 (`SipAccount+Demo.swift:4`). BuildingClient по умолчанию входит в облако sip-test1 (v6 `UI/CloudUI/IntercomUI/Sources/IntercomUI/Screens/LoginScreen.swift:35`), на нём и прошёл живой тест 0005/23. Локальный стенд этой работы — `https://axxonnet.test`.
 
 ---
 
@@ -288,6 +309,7 @@ IntercomApp (SwiftUI)
 - [[06 - Устройство SIPManager|40/06 — Устройство SIPManager]]
 - [[03 - Открытие двери - DTMF и HTTP-unlock|30/03 — Открытие двери]]
 - [[05 - Linphone|30/05 — Linphone]]
+- [[23 - Расследование push о входящем звонке на iOS|40/23 — Расследование push на живом звонке]]
 - [[05 - Готовность решения - 2026-11-27|10/05 — Готовность решения]]
 - [[04 - Оценка трудозатрат - МКД|10/04 — Оценка трудозатрат]]
 - [[02 - Концепция интегрированной цифровой экосистемы управления МКД (v2)|00/02 — Концепция v2]]
