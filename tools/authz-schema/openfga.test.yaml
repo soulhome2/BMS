@@ -1,0 +1,69 @@
+# Проверка схемы OpenFGA: связи и ожидаемые ответы. Запуск: fga model test --tests openfga.test.yaml
+model_file: ./openfga.fga
+tuples:
+  - {user: user:a_alice, relation: member, object: group:a_g1}
+  - {user: user:a_bob, relation: member, object: group:a_sg1}
+  - {user: "group:a_sg1#member", relation: member, object: group:a_g1}
+  - {user: user:a_carol, relation: member, object: group:a_g2}
+  - {user: device_group:a_r1, relation: parent, object: device_group:a_s1}
+  - {user: device_group:a_r1, relation: parent, object: device_group:a_s2}
+  - {user: device_group:a_s1, relation: device_group, object: device:a_d1}
+  - {user: device_group:a_s2, relation: device_group, object: device:a_d2}
+  - {user: "group:a_g1#member", relation: viewer, object: device_group:a_r1}
+  - user: "group:a_g2#member"
+    relation: viewer
+    object: device_group:a_s2
+    condition: {name: event_in, context: {allowed: ["a_fire"]}}
+  - {user: "group:a_g1#member", relation: grantee, object: access_rule:a_rule1}
+  - {user: "group:a_g2#member", relation: grantee, object: access_rule:a_rule2}
+  - {user: user:a_ivan, relation: member, object: group:a_ig1}
+  - {user: user:a_petr, relation: member, object: group:a_ig2}
+  - {user: user:a_sveta, relation: member, object: group:a_sc1}
+  - {user: "group:a_ig1#member", relation: integrator, object: service_object:a_so1}
+  - {user: "group:a_sc1#member", relation: shared_with, object: service_object:a_so1}
+  - {user: "group:a_ig2#member", relation: integrator, object: service_object:a_so2}
+  - {user: service_object:a_so1, relation: parent, object: building:a_b1}
+  - {user: service_object:a_so2, relation: parent, object: building:a_b2}
+  - {user: building:a_b1, relation: building, object: panel:a_p1}
+  - {user: building:a_b2, relation: building, object: panel:a_p2}
+  - {user: "group:a_g2#member", relation: member, object: domain_role:a_dr1}
+  - {user: panel:a_p1, relation: panel, object: camera:a_cam_p1}
+  - {user: device:a_d2, relation: device, object: camera:a_cam_d2}
+  - {user: domain_role:a_dr1, relation: vms_role, object: camera:a_cam_v1}
+  - {user: user:b_eve, relation: member, object: group:b_g1}
+  - {user: "group:b_g1#member", relation: viewer, object: device_group:b_s1}
+  - {user: device_group:b_s1, relation: device_group, object: device:b_d1}
+tests:
+  - name: МИ — группы, вложенность, тип события
+    check:
+      - {user: user:a_alice, object: device:a_d1, context: {event_type: a_fire}, assertions: {viewer: true}}
+      - {user: user:a_bob, object: device:a_d1, context: {event_type: a_fire}, assertions: {viewer: true}}
+      - {user: user:a_carol, object: device:a_d2, context: {event_type: a_fire}, assertions: {viewer: true}}
+      - {user: user:a_carol, object: device:a_d2, context: {event_type: a_theft}, assertions: {viewer: false}}
+      - {user: user:a_carol, object: device:a_d1, context: {event_type: a_fire}, assertions: {viewer: false}}
+      - {user: user:a_carol, object: access_rule:a_rule2, assertions: {grantee: true}}
+      - {user: user:a_bob, object: access_rule:a_rule1, assertions: {grantee: true}}
+      - {user: user:a_carol, object: access_rule:a_rule1, assertions: {grantee: false}}
+    list_objects:
+      - {user: user:a_bob, type: access_rule, assertions: {grantee: [access_rule:a_rule1]}}
+  - name: Домофония — интеграторы и сервисная компания
+    check:
+      - {user: user:a_ivan, object: panel:a_p1, assertions: {configurer: true, viewer: true}}
+      - {user: user:a_sveta, object: panel:a_p1, assertions: {configurer: false, viewer: true}}
+      - {user: user:a_ivan, object: panel:a_p2, assertions: {viewer: false}}
+      - {user: user:a_petr, object: panel:a_p1, assertions: {configurer: false}}
+    list_objects:
+      - {user: user:a_ivan, type: panel, assertions: {configurer: [panel:a_p1]}}
+  - name: Камеры — три пути
+    check:
+      - {user: user:a_ivan, object: camera:a_cam_p1, context: {event_type: a_fire}, assertions: {viewer: true}}
+      - {user: user:a_carol, object: camera:a_cam_v1, context: {event_type: a_fire}, assertions: {viewer: true}}
+      - {user: user:a_carol, object: camera:a_cam_d2, context: {event_type: a_fire}, assertions: {viewer: true}}
+    list_users:
+      - object: camera:a_cam_p1
+        user_filter: [{type: user}]
+        assertions: {viewer: {users: [user:a_ivan, user:a_sveta]}}
+  - name: Изоляция заказчиков
+    check:
+      - {user: user:a_alice, object: device:b_d1, context: {event_type: a_fire}, assertions: {viewer: false}}
+      - {user: user:b_eve, object: device:a_d1, context: {event_type: a_fire}, assertions: {viewer: false}}

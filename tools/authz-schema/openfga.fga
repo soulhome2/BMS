@@ -1,0 +1,74 @@
+model
+  schema 1.1
+
+type customer
+
+type user
+
+type group
+  relations
+    define member: [user, group#member]
+
+type event_type
+  relations
+    define viewer: [group#member]
+
+type device_type
+  relations
+    define viewer: [group#member, group#member with event_in]
+
+type device_group
+  relations
+    define parent: [device_group]
+    define viewer: [group#member, group#member with event_in] or viewer from parent
+
+type device
+  relations
+    define device_group: [device_group]
+    define dtype: [device_type]
+    define viewer: [group#member, group#member with event_in] or viewer from device_group or viewer from dtype
+
+type access_rule
+  relations
+    define grantee: [group#member]
+
+type service_object
+  relations
+    define integrator: [group#member]
+    define shared_with: [group#member]
+    define viewer: integrator or shared_with
+    define manager: integrator
+    define can_share: integrator
+
+type building
+  relations
+    define parent: [service_object]
+    define viewer: viewer from parent
+    define manager: manager from parent
+
+type panel
+  relations
+    define building: [building]
+    define viewer: viewer from building
+    define configurer: manager from building
+
+type domain
+  relations
+    define customer: [customer]
+
+type domain_role
+  relations
+    define domain: [domain]
+    define member: [user, group#member]
+
+type camera
+  relations
+    define domain: [domain]
+    define vms_role: [domain_role]
+    define device: [device]
+    define panel: [panel]
+    define viewer: member from vms_role or viewer from device or viewer from panel
+
+condition event_in(allowed: list<string>, event_type: string) {
+  event_type in allowed
+}

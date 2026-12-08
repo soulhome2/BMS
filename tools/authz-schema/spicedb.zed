@@ -1,0 +1,79 @@
+caveat event_in(allowed list<string>, event_type string) {
+  event_type in allowed
+}
+
+definition customer {}
+
+definition user {}
+
+definition group {
+  relation member: user | group#member
+}
+
+// ---------- Incident Manager ----------
+// Правило «только тип события, с любого устройства».
+definition event_type {
+  relation viewer: group#member
+}
+
+definition device_type {
+  relation viewer: group#member | group#member with event_in
+}
+
+definition device_group {
+  relation parent: device_group
+  relation viewer: group#member | group#member with event_in
+  permission view = viewer + parent->view
+}
+
+definition device {
+  relation device_group: device_group
+  relation dtype: device_type
+  relation viewer: group#member | group#member with event_in
+  permission view = viewer + device_group->view + dtype->viewer
+}
+
+// Способ Б: правило как объект; сопоставление с устройствами — в SQL продукта.
+definition access_rule {
+  relation grantee: group#member
+  permission applies = grantee
+}
+
+// ---------- Домофония ----------
+definition service_object {
+  relation integrator: group#member
+  relation shared_with: group#member
+  permission view = integrator + shared_with
+  permission manage = integrator
+  permission share = integrator
+}
+
+definition building {
+  relation parent: service_object
+  permission view = parent->view
+  permission manage = parent->manage
+}
+
+definition panel {
+  relation building: building
+  permission view = building->view
+  permission configure = building->manage
+}
+
+// ---------- Облако: домены и камеры ----------
+definition domain {
+  relation customer: customer
+}
+
+definition domain_role {
+  relation domain: domain
+  relation member: user | group#member
+}
+
+definition camera {
+  relation domain: domain
+  relation vms_role: domain_role
+  relation device: device
+  relation panel: panel
+  permission view = vms_role->member + device->view + panel->view
+}

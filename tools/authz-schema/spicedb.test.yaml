@@ -1,0 +1,56 @@
+# Проверка схемы SpiceDB: связи и ожидаемые ответы. Запуск: zed validate spicedb.test.yaml
+schemaFile: ./spicedb.zed
+relationships: |-
+  group:a_g1#member@user:a_alice
+  group:a_sg1#member@user:a_bob
+  group:a_g1#member@group:a_sg1#member
+  group:a_g2#member@user:a_carol
+  device_group:a_s1#parent@device_group:a_r1
+  device_group:a_s2#parent@device_group:a_r1
+  device:a_d1#device_group@device_group:a_s1
+  device:a_d2#device_group@device_group:a_s2
+  device_group:a_r1#viewer@group:a_g1#member
+  device_group:a_s2#viewer@group:a_g2#member[event_in:{"allowed":["a_fire"]}]
+  access_rule:a_rule1#grantee@group:a_g1#member
+  access_rule:a_rule2#grantee@group:a_g2#member
+  group:a_ig1#member@user:a_ivan
+  group:a_ig2#member@user:a_petr
+  group:a_sc1#member@user:a_sveta
+  service_object:a_so1#integrator@group:a_ig1#member
+  service_object:a_so1#shared_with@group:a_sc1#member
+  service_object:a_so2#integrator@group:a_ig2#member
+  building:a_b1#parent@service_object:a_so1
+  building:a_b2#parent@service_object:a_so2
+  panel:a_p1#building@building:a_b1
+  panel:a_p2#building@building:a_b2
+  domain_role:a_dr1#member@group:a_g2#member
+  camera:a_cam_p1#panel@panel:a_p1
+  camera:a_cam_d2#device@device:a_d2
+  camera:a_cam_v1#vms_role@domain_role:a_dr1
+  group:b_g1#member@user:b_eve
+  device_group:b_s1#viewer@group:b_g1#member
+  device:b_d1#device_group@device_group:b_s1
+assertions:
+  assertTrue:
+    - 'device:a_d1#view@user:a_alice'
+    - 'device:a_d1#view@user:a_bob'
+    - 'device:a_d2#view@user:a_carol with {"event_type": "a_fire"}'
+    - 'access_rule:a_rule2#applies@user:a_carol'
+    - 'access_rule:a_rule1#applies@user:a_bob'
+    - 'panel:a_p1#configure@user:a_ivan'
+    - 'panel:a_p1#view@user:a_sveta'
+    - 'camera:a_cam_p1#view@user:a_ivan'
+    - 'camera:a_cam_v1#view@user:a_carol'
+    - 'camera:a_cam_d2#view@user:a_carol with {"event_type": "a_fire"}'
+  assertCaveated:
+    - 'device:a_d2#view@user:a_carol'
+    - 'camera:a_cam_d2#view@user:a_carol'
+  assertFalse:
+    - 'device:a_d2#view@user:a_carol with {"event_type": "a_theft"}'
+    - 'device:a_d1#view@user:a_carol with {"event_type": "a_fire"}'
+    - 'panel:a_p1#configure@user:a_sveta'
+    - 'panel:a_p2#view@user:a_ivan'
+    - 'panel:a_p1#configure@user:a_petr'
+    - 'device:b_d1#view@user:a_alice'
+    - 'device:a_d1#view@user:b_eve'
+    - 'access_rule:a_rule1#applies@user:a_carol'
