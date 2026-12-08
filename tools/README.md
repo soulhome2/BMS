@@ -103,14 +103,6 @@ python3 tools/refs/frange.py index panelDoorHtml
 - `0004 - Сводки по компонентам/03 - Открытие двери - DTMF и HTTP-unlock.md`: умолчание `none`, переносится только раздел «HTTP-unlock: что есть в интерфейсе» (про прототип); остальные голые номера там — про Kamailio, iOS и Android.
 - Документы без правила (ревизии и проверки 40/13, 40/15–40/21, сводки по iOS, Android, Kamailio, sipmanager) пропускаются: ревизии датированы и не правятся, в сводках номера — про другой код. Разово проверить такой документ — `--default index`; переопределить разделы — `--section 110-136:index`.
 
-## Сайт GitHub Pages — `tools/pages`
-
-Документы читают на сайте https://soulhome2.github.io/BMS/. Сайт собирает workflow `.github/workflows/pages.yml` при каждом пуше в `master`: `tools/pages/build.py` копирует репозиторий в `_src` и в копии превращает ссылки Obsidian (в двойных квадратных скобках) и ссылки с `%20` в ссылках на `.md` в ссылки на страницы сайта, затем Jekyll собирает сайт. Файлы репозитория не меняются, писать ссылки по-прежнему в виде Obsidian.
-
-```bash
-python3 tools/pages/build.py --check   # какие ссылки не найдут цель на сайте
-```
-
 ## Порядок после правки прототипа
 
 1. Тесты: `cd prototypes/sip-setup/tests && npm test` — всё проходит; при намеренной смене поведения поправить ожидания в `run.js` и `tests/checklist.md`.
