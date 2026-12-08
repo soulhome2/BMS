@@ -57,7 +57,7 @@ Linphone SDK (liblinphone) — библиотека SIP-клиента от Bell
 | Ядро | `Factory.Instance.createCoreWithConfig` с файлом `linphonerc` | `IntercomCore/Sources/IntercomCore/Core/Linphone.swift:153-165` |
 | Транспорт | задаёт учётка, по умолчанию TCP; вариант TLS в коде есть, но не используется. В общем конфиге тоже стоит `tcp`, но учётка явно ставит свой транспорт | `Account/SipAccount.swift:21`; `Core/LinphoneAccountBuilder.swift:79-86`; `Linphone.swift:175` |
 | Шифрование | медиа без шифрования, ZRTP и LIME выключены | `Linphone.swift:176-178, 273` |
-| CallKit силами SDK | выключен (`callkitEnabled = false`), CallKit ведёт своё приложение. В живом тесте BuildingClient SDK при каждом ответе пишет ошибку `AudioSession activation notified but not in Callkit mode: this is an application mistake` ([[23 - Расследование push о входящем звонке на iOS|40/23]], раздел 4.4): SDK не знает, что аудиосессию включил CallKit | `Linphone.swift:256` |
+| CallKit силами SDK | выключен (`callkitEnabled = false`), CallKit ведёт своё приложение. В живом тесте BuildingClient SDK при каждом ответе пишет ошибку `AudioSession activation notified but not in Callkit mode: this is an application mistake` ([40/23](../0005%20-%20Прототипы%20SIP/Клиенты%20и%20сервер/23%20-%20Расследование%20push%20о%20входящем%20звонке%20на%20iOS.md), раздел 4.4): SDK не знает, что аудиосессию включил CallKit | `Linphone.swift:256` |
 | Видео | только приём: захват камеры выключен, показ включён; ответ с `videoDirection = .RecvOnly` | `Linphone.swift:262-264, 405-407` |
 | Кодеки | видео только H.264; аудио PCMU, PCMA, G.726, G.722 (Opus выключен) | `Linphone.swift:282-294` |
 | Число вызовов | один (`maxCalls = 1`) | `Linphone.swift:275` |
@@ -71,7 +71,7 @@ Linphone SDK (liblinphone) — библиотека SIP-клиента от Bell
 - сервер шлёт на iOS именно VoIP push (`PushTypeVOIP`, topic `….voip`, в `aps` только `content-available`) (`sipmanager/push/push_service.go:94-116`). Такой push iOS требует сразу передавать в CallKit;
 - обработчик PushKit `didReceiveIncomingPushWith` пишет payload в журнал и больше ничего не делает: CallKit не вызывает, `completion()` не зовёт (`Support/VoipPushLogger.swift:43-51`);
 - экран CallKit показывается только после прихода SIP INVITE (`Linphone.swift:515-520` → `Public/IntercomService.swift:168-172`), а не на push;
-- в лабораторном приложении apple-v5 push с сервера до iOS-приложения не дойдёт (в BuildingClient v6 подписка есть, см. [[01 - Состояние iOS прототипа|40/01]]): VoIP-токен уходит только в регистрацию Linphone (`LinphoneAccountBuilder.swift:72-73`), в облако приложение его не передаёт. Цель «ITV Intercom» зависит только от `IntercomUI` и `IntercomCore` (`IntercomApp/IntercomApp.swift:1-2`, `Packages/IntercomUI/Package.swift:18-31`), а вызов `/notifications/subscription` есть только в пакетах видеоприложения (`Packages/ApiNext/Sources/ApiNext/Next/NextNotifications+Api.swift:7-8`).
+- в лабораторном приложении apple-v5 push с сервера до iOS-приложения не дойдёт (в BuildingClient v6 подписка есть, см. [40/01](../0005%20-%20Прототипы%20SIP/Клиенты%20и%20сервер/01%20-%20Состояние%20iOS%20прототипа.md)): VoIP-токен уходит только в регистрацию Linphone (`LinphoneAccountBuilder.swift:72-73`), в облако приложение его не передаёт. Цель «ITV Intercom» зависит только от `IntercomUI` и `IntercomCore` (`IntercomApp/IntercomApp.swift:1-2`, `Packages/IntercomUI/Package.swift:18-31`), а вызов `/notifications/subscription` есть только в пакетах видеоприложения (`Packages/ApiNext/Sources/ApiNext/Next/NextNotifications+Api.swift:7-8`).
 
 Параметры push, которые SDK добавляет в регистрацию (`pn-provider`, `pn-prid`, `pn-param`), сервер не читает: в коде Kamailio и sipmanager этих имён нет (поиск по обоим репозиториям пуст). Push шлёт сам sipmanager, через APNS и FCM (`sipmanager/push/push_service.go:85-157`, вызов — `service/service.go:205-211`), всем подпискам устройств по email абонента. Подписка создаётся запросом `POST /notifications/subscription` (`handlers/boilerplate/server.go:735`). Лабораторное iOS-приложение этот запрос не делает (см. выше), BuildingClient делает, Android-лаборатория делает (ниже).
 
@@ -90,7 +90,7 @@ Linphone SDK (liblinphone) — библиотека SIP-клиента от Bell
 | Кодеки | не настраиваются, стоят умолчания SDK | поиск `PayloadType` по коду пуст |
 | Push средствами SDK | не используется | поиск `pushNotification` по коду пуст |
 
-Android-лаборатория при входе в облако передаёт FCM-токен в sipmanager (`ui/cloud_login/CloudLoginModel.kt:127-131`, `cloudClient.sip().register(deviceToken = …, email = …)`). Push принимает свой `FcmService`: он только показывает уведомление (`FcmService.kt:90-101`). SIP-сервис — обычный `Service`, не foreground (`SipService.kt:62`). Подробнее — [[02 - Состояние Android прототипа|40/02 — Android]].
+Android-лаборатория при входе в облако передаёт FCM-токен в sipmanager (`ui/cloud_login/CloudLoginModel.kt:127-131`, `cloudClient.sip().register(deviceToken = …, email = …)`). Push принимает свой `FcmService`: он только показывает уведомление (`FcmService.kt:90-101`). SIP-сервис — обычный `Service`, не foreground (`SipService.kt:62`). Подробнее — [40/02 — Android](../0005%20-%20Прототипы%20SIP/Клиенты%20и%20сервер/02%20-%20Состояние%20Android%20прототипа.md).
 
 ### Что из возможностей SDK не задействовано
 
@@ -100,8 +100,8 @@ Android-лаборатория при входе в облако передаё�
 
 ## 4. Лицензия
 
-- **Решение:** покупается коммерческая лицензия Linphone SDK для **iOS и Android**. Она должна войти в оценку ([[04 - Оценка трудозатрат - МКД|10/04 — Оценка трудозатрат]]) отдельной строкой расходов в деньгах, вне человеко-месяцев.
-- **Сумма.** В ТЗ v1 заложено 18 тыс. € единоразово ([[01 - Экосистема для многоквартирных домов (ТЗ v1)|ТЗ v1]]). Публичного прайса у Belledonne нет, сумма — по запросу.
+- **Решение:** покупается коммерческая лицензия Linphone SDK для **iOS и Android**. Она должна войти в оценку ([10/04 — Оценка трудозатрат](../0002%20-%20Аналитика%20и%20оценки/04%20-%20Оценка%20трудозатрат%20-%20МКД.md)) отдельной строкой расходов в деньгах, вне человеко-месяцев.
+- **Сумма.** В ТЗ v1 заложено 18 тыс. € единоразово ([ТЗ v1](../0001%20-%20ТЗ%20и%20Концепция/01%20-%20Экосистема%20для%20многоквартирных%20домов%20%28ТЗ%20v1%29.md)). Публичного прайса у Belledonne нет, сумма — по запросу.
 - **Что уточнить у Belledonne при покупке:**
   - одна лицензия на обе платформы или по одной на каждую;
   - срок обновлений и поддержки, какие версии SDK входят;
@@ -122,11 +122,11 @@ Android-лаборатория при входе в облако передаё�
 
 ## Ссылки
 
-- [[01 - Состояние iOS прототипа|40/01 — Состояние iOS прототипа]]
-- [[02 - Состояние Android прототипа|40/02 — Состояние Android прототипа]]
-- [[03 - Открытие двери - DTMF и HTTP-unlock|30/03 — Открытие двери]]
-- [[01 - RTPEngine - роль и текущая конфигурация|30/01 — RTPEngine]]
-- [[02 - Концепция интегрированной цифровой экосистемы управления МКД (v2)|Концепция v2]]
-- [[04 - Оценка трудозатрат - МКД|10/04 — Оценка трудозатрат]]
-- [[05 - Готовность решения - 2026-11-27|10/05 — Готовность решения]]
+- [40/01 — Состояние iOS прототипа](../0005%20-%20Прототипы%20SIP/Клиенты%20и%20сервер/01%20-%20Состояние%20iOS%20прототипа.md)
+- [40/02 — Состояние Android прототипа](../0005%20-%20Прототипы%20SIP/Клиенты%20и%20сервер/02%20-%20Состояние%20Android%20прототипа.md)
+- [30/03 — Открытие двери](03%20-%20Открытие%20двери%20-%20DTMF%20и%20HTTP-unlock.md)
+- [30/01 — RTPEngine](01%20-%20RTPEngine%20-%20роль%20и%20текущая%20конфигурация.md)
+- [Концепция v2](../0001%20-%20ТЗ%20и%20Концепция/02%20-%20Концепция%20интегрированной%20цифровой%20экосистемы%20управления%20МКД%20%28v2%29.md)
+- [10/04 — Оценка трудозатрат](../0002%20-%20Аналитика%20и%20оценки/04%20-%20Оценка%20трудозатрат%20-%20МКД.md)
+- [10/05 — Готовность решения](../0002%20-%20Аналитика%20и%20оценки/05%20-%20Готовность%20решения%20-%202026-11-27.md)
 - Linphone: <https://www.linphone.org> · SDK на GitHub: <https://github.com/BelledonneCommunications/linphone-sdk> · Swift-пакет: <https://github.com/BelledonneCommunications/linphone-sdk-swift-ios> · лицензирование: <https://www.linphone.org/contact/linphone-sdk-license>

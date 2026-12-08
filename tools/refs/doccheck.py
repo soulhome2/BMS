@@ -8,7 +8,8 @@
 - у актуального `дата` не раньше «обновлено ГГГГ-ММ-ДД» в шапке (первые строки файла);
 - дата у документа в индексе README.md совпадает со свойством `дата` (у актуальных и датированных);
 - нет вшитых картинок `data:image/…;base64` (картинки — в img/<номер>/);
-- относительные ссылки Markdown `[…](путь)` и `![…](путь)` ведут на существующие файлы
+- относительные ссылки Markdown `[…](путь)` и `![…](путь)` ведут на существующие файлы,
+  а `#якорь` в ссылке на .md — на существующий заголовок (якорь как у GitHub)
   (во всех .md репозитория, не только в разделах).
 
   tools/refs/doccheck.py
@@ -43,6 +44,32 @@ def props(text):
             k, v = line.split(":", 1)
             out[k.strip()] = v.strip()
     return out
+
+
+_anchors = {}
+
+
+def gh_slug(head):
+    """Якорь заголовка, как его делает GitHub: строчные буквы, без знаков, пробел → «-»."""
+    return re.sub(r"[^\w\- ]", "", head.strip().lower()).replace(" ", "-")
+
+
+def anchors(path):
+    """Якоря всех заголовков файла (повторы — с суффиксом -1, -2, как у GitHub)."""
+    if path not in _anchors:
+        seen, res, fence = {}, set(), False
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.lstrip().startswith("```"):
+                    fence = not fence
+                m = None if fence else re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
+                if m:
+                    s = gh_slug(re.sub(r"[`*_]|\[([^\]]*)\]\([^)]*\)", r"\1", m.group(1)))
+                    k = seen.get(s, 0)
+                    res.add(s if k == 0 else f"{s}-{k}")
+                    seen[s] = k + 1
+        _anchors[path] = res
+    return _anchors[path]
 
 
 def main():
@@ -107,8 +134,13 @@ def main():
                 if not path:
                     continue
                 nlinks += 1
-                if not os.path.exists(os.path.normpath(os.path.join(dp, path))):
+                target = os.path.normpath(os.path.join(dp, path))
+                if not os.path.exists(target):
                     errs.append(f"NOFILE {c.rel(root, p)} -> {u}")
+                elif "#" in u and target.endswith(".md"):
+                    anc = urllib.parse.unquote(u.split("#", 1)[1])
+                    if anc not in anchors(target):
+                        errs.append(f"NOANCHOR {c.rel(root, p)} -> {u}")
     for e in errs:
         print(e)
     print(f"документов {len(docs)}, ссылок на файлы {nlinks}, ошибок {len(errs)}")
