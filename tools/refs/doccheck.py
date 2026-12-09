@@ -10,7 +10,8 @@
 - нет вшитых картинок `data:image/…;base64` (картинки — в img/<номер>/);
 - относительные ссылки Markdown `[…](путь)` и `![…](путь)` ведут на существующие файлы,
   а `#якорь` в ссылке на .md — на существующий заголовок (якорь как у GitHub)
-  (во всех .md репозитория, не только в разделах).
+  (во всех .md репозитория, не только в разделах); путь с ведущим «/» считается
+  от корня репозитория, как на GitHub (так ссылаются файлы openspec/, см. AGENTS.md).
 
   tools/refs/doccheck.py
 
@@ -134,7 +135,9 @@ def main():
                 if not path:
                     continue
                 nlinks += 1
-                target = os.path.normpath(os.path.join(dp, path))
+                # «/…» — от корня репозитория, как на GitHub; иначе — от папки файла
+                base = root if path.startswith("/") else dp
+                target = os.path.normpath(os.path.join(base, path.lstrip("/")))
                 if not os.path.exists(target):
                     errs.append(f"NOFILE {c.rel(root, p)} -> {u}")
                 elif "#" in u and target.endswith(".md"):
