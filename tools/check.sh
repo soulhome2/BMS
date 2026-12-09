@@ -6,6 +6,8 @@
 #   tools/check.sh --hook   режим hook Stop для Claude Code (.claude/settings.json): читает JSON со stdin,
 #                           молчит, если в рабочем дереве нет изменений; при провале — код 2 и отчёт в stderr
 #
+# Если установлен CLI OpenSpec — ещё openspec validate --all --strict; нет — проверка пропускается.
+#
 # Удачный прогон тестов запоминается по содержимому изменённых файлов прототипа
 # (.git/bms-check-tests.ok): пока они не менялись, тесты повторно не запускаются (кроме --all).
 
@@ -35,6 +37,20 @@ for s in refcheck namecheck wikilinks doccheck; do
     report+="── tools/refs/$s.py: код $rc"$'\n'"$(printf '%s\n' "$out" | grep -v -E '^(OK|KNOWN)\b' | tail -n 30)"$'\n'
   fi
 done
+
+# спецификации и изменения OpenSpec — если CLI установлен; без него проверка пропускается, код не меняется
+if command -v openspec >/dev/null 2>&1; then
+  say "Проверка OpenSpec (openspec validate --all --strict)…"
+  out="$(openspec validate --all --strict --no-interactive 2>&1)"; rc=$?
+  if [ $rc -ne 0 ]; then
+    fail=1
+    report+="── openspec validate --all --strict: код $rc"$'\n'"$(printf '%s\n' "$out" | tail -n 30)"$'\n'
+  else
+    say "$(printf '%s\n' "$out" | tail -n 1)"
+  fi
+else
+  say "openspec не установлен, проверка спецификаций пропущена"
+fi
 
 proto="prototypes/sip-setup"
 stamp="$(git rev-parse --git-path bms-check-tests.ok)"

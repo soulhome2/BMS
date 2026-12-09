@@ -1,0 +1,58 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+context: |
+  Все артефакты OpenSpec пишутся на русском, простыми словами.
+  Репозиторий BMS — документы проекта (папки 0000–0006) и HTML-прототипы (prototypes/); кода продукта здесь нет.
+  Изменение здесь — это изменение документов, требований или прототипа, а не кода сервисов.
+  Код для сверки лежит вне репозитория и только для чтения (список и версии — в AGENTS.md); выводы о системе — со ссылкой на файл и строку или на коммит, непроверенное помечать «не проверено».
+  Правила репозитория — в AGENTS.md, текущее состояние — в СОСТОЯНИЕ.md; принятые решения (0003 - Решения и раздел 2 файла ЗАДАЧИ) не переспрашивать.
+  Прототип prototypes/sip-setup заморожен: задачи на его правку — только по явной просьбе человека.
+  Датированные, исторические и исходные документы не правятся; новый взгляд — новый файл.
+  Коммит и push — только по просьбе человека.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+
+rules:
+  proposal:
+    - "Заголовки двух главных разделов — ровно `## Why` и `## What Changes`, по-английски и без приписок: OpenSpec ищет их точно, заголовок «## Why (Зачем)» уже не находит и при архивации предупреждает. Остальной текст и прочие заголовки — по-русски."
+  specs:
+    - Слово требования — «ДОЛЖЕН (MUST)» или «НЕ ДОЛЖЕН (MUST NOT)»; без английского слова в скобках `openspec validate --strict` не проходит.
+    - "У каждого требования — ссылка на источник: решение в `0003 - Решения`, документ раздела или ответ из `0006 - Запросы и ответы`."
+    - Спецификация описывает, какой система должна стать, а не какая она в коде; что есть в коде — в сводках `0004` и актах сверки.
+    - Ссылки — обычные относительные ссылки Markdown (пробел — `%20`), как во всём репозитории; ссылки Obsidian `[[…]]` не использовать.
+
+operations:
+  archive:
+    guidance:
+      - Крупное решение из `design.md` (то, на которое будут ссылаться другие документы или изменения) до архивации вынести документом в `0003 - Решения`; мелкие остаются в архиве.
+      - Убрать изменение из строки «Активные изменения OpenSpec» в `СОСТОЯНИЕ.md` (если изменений не осталось — «нет») в том же коммите.
+      - Изменение только в документах или прототипе архивировать без спецификаций — `openspec archive <имя> --skip-specs`.
