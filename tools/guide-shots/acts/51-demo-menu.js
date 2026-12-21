@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');await wait(300);click($('#demoBtn'));const dd=$('.node-dropdown.open');if(dd)dd.remove=()=>{};

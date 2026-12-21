@@ -121,13 +121,10 @@ const pickOption = (selectId, test) => {
   return opt;
 };
 const cancelModal = () => click(d.querySelector('[data-modal-cancel]'), 'cancel');
-// Шаг 8: после сохранения ключа или поста окно предлагает записать панели —
+// Шаг 8: после сохранения ключа окно предлагает записать панели —
 // старые проверки отвечают «Позже»
 const okLater = (id, what) => {
   click(d.getElementById(id), what);
-  // Шаг 11 (Н-4): новый пост сначала показывает пароль учётки один раз
-  const once = d.getElementById('scDoneBtn');
-  if (id === 'cOk' && once) click(once, 'Готово');
   const later = d.getElementById('writeLater');
   if (later) click(later, 'Позже');
 };
@@ -255,9 +252,9 @@ async function migrationCheck() {
   assert(!mErrors.length, 'снимок v12 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
   assert(!d2.querySelector('#treeContainer .tree-node[data-type="account"]') &&
     d2.querySelectorAll('#treeContainer .tree-node[data-type="premise"]').length === 2, 'аккаунтов в дереве нет, помещения на месте');
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
   assert(!!saved && Array.isArray(saved.people) && !JSON.stringify(saved.root).includes('"account"'),
-    'сведённый снимок записан по ключу sip-setup-v19, без аккаунтов');
+    'сведённый снимок записан по ключу sip-setup-v21, без аккаунтов');
   if (!saved) return;
   assert(saved.people.length === 2 && saved.people.map(p => p.email).sort().join(',') === 'owner@mail.ru,second@mail.ru',
     'одинаковый email без учёта регистра и пробелов — один человек: ' + saved.people.map(p => p.email).join(', '));
@@ -310,8 +307,8 @@ async function migrationV13Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v13 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
-  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v19');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
+  assert(!!saved, 'снимок v13 прочитан и записан по ключу sip-setup-v21');
   if (!saved) return;
   const p11 = saved.objects[0].children[0].meta;
   const p12 = saved.root[0].children[0].children[0].children[1].meta;
@@ -343,9 +340,9 @@ async function migrationV13Check() {
 async function migrationV14Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
   first.w2.close();
-  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v14 не собрать'); return; }
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v14 не собрать'); return; }
   delete v15.accessKeys;
   delete v15.concierges;
   const strip = (n) => {
@@ -361,9 +358,12 @@ async function migrationV14Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v14 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
-  assert(!!saved && Array.isArray(saved.accessKeys) && !saved.accessKeys.length && Array.isArray(saved.concierges) && !saved.concierges.length,
-    'снимок v14 записан по ключу sip-setup-v19 — ключей, кодов и постов нет, списки пустые');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
+  assert(!!saved && Array.isArray(saved.accessKeys) && !saved.accessKeys.length && !('concierges' in saved),
+    'снимок v14 записан по ключу sip-setup-v21 — ключей и кодов нет, список пустой; списка постов консьержа нет (v20)');
+  // Шаг 16: ключи — будущая функция; проверки ниже — с ними
+  c2(d2.getElementById('demoBtn'));
+  c2(d2.querySelector('.node-dropdown.open [data-action="service-future-keys"]'));
   c2(d2.querySelector('.tree-tab[data-tab="equip"]'));
   c2(d2.querySelector('#treeContainer .tree-view-row'));
   c2(d2.querySelector('.fleet-filter-btn[data-mode="write"]'));
@@ -381,9 +381,9 @@ async function migrationV14Check() {
 async function migrationV15Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const v15 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
   first.w2.close();
-  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v15 не собрать'); return; }
+  if (!v15) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v15 не собрать'); return; }
   delete v15.role;
   const find = (list, test) => {
     for (const n of list) {
@@ -406,11 +406,11 @@ async function migrationV15Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v15 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
   const all = [];
   const walk = (n) => { all.push(n); (n.children || []).forEach(walk); };
   (saved ? saved.root.concat(saved.objects) : []).forEach(walk);
-  assert(!!saved && !all.some(n => n.meta && 'description' in n.meta), 'снимок v15 записан по ключу sip-setup-v19, описаний не осталось');
+  assert(!!saved && !all.some(n => n.meta && 'description' in n.meta), 'снимок v15 записан по ключу sip-setup-v21, описаний не осталось');
   const sRu = all.find(n => n.type === 'country' && n.name === 'Россия');
   const s7a = all.find(n => n.type === 'house' && n.name === 'дом 7А');
   const sOtr = saved.objects.find(o => o.name === 'Отрадное');
@@ -443,9 +443,9 @@ async function migrationV15Check() {
 async function migrationV16Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v16 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const v16 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
   first.w2.close();
-  if (!v16) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v16 не собрать'); return; }
+  if (!v16) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v16 не собрать'); return; }
   const panels = [];
   const walk = (n) => { if (n.type === 'panel') panels.push(n); (n.children || []).forEach(walk); };
   v16.root.concat(v16.objects).forEach(walk);
@@ -463,14 +463,18 @@ async function migrationV16Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v16 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
   const sp = [];
   const walk2 = (n) => { if (n.type === 'panel') sp.push(n); (n.children || []).forEach(walk2); };
   (saved ? saved.root.concat(saved.objects) : []).forEach(walk2);
   assert(!!saved && sp.length === panels.length && sp.every(p => !('unlock' in p.meta)),
-    'снимок v16 записан по ключу sip-setup-v19, «способа открытия» у панелей нет: ' + sp.length + ' панелей');
-  assert(sp.every(p => p.meta.dtmfCode === codes.get(p.id)) && sp.filter(p => p.meta.dtmfCode === '').length === 1,
-    'DTMF-коды сохранены как были, пустой — у одной панели');
+    'снимок v16 записан по ключу sip-setup-v21, «способа открытия» у панелей нет: ' + sp.length + ' панелей');
+  // Шаг 16: «Дверь: Подъезд 1 (7Б)» ждёт записи из-за ключа Козлова — с ключами
+  c2(d2.getElementById('demoBtn'));
+  c2(d2.querySelector('.node-dropdown.open [data-action="service-future-keys"]'));
+  // Шаг 17: пустых два — «Дверь: Офис 1» и терминал Hikvision (DTMF-код у него не известен)
+  assert(sp.every(p => p.meta.dtmfCode === codes.get(p.id)) && sp.filter(p => p.meta.dtmfCode === '').length === 2,
+    'DTMF-коды сохранены как были, пустые — у двух панелей');
   assert(sp.every(p => Array.isArray(p.meta.openLog) && Array.isArray(p.meta.routesDrift) && p.meta.passwordPrev === '') &&
     sp[0].meta.openLog.length === 1 && sp[0].meta.openLog[0].at === '2026-11-27 10:00',
     'журнал открытий заведён из последнего открытия, сверка маршрутов и прежний пароль — пустые');
@@ -488,9 +492,9 @@ async function migrationV16Check() {
 async function migrationV17Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v17 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const v17 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
   first.w2.close();
-  if (!v17) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v17 не собрать'); return; }
+  if (!v17) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v17 не собрать'); return; }
   const m = v17.members[0];
   const objOfPremise = (id) => {
     let found = null;
@@ -505,21 +509,21 @@ async function migrationV17Check() {
   if (!opened) return;
   const { w2, mErrors } = opened;
   assert(!mErrors.length, 'снимок v17 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
   const dv = saved ? saved.devices.find(x => x.id === 'dvMig17') : null;
-  assert(!!server && !!dv && dv.server === server, 'снимок v17 записан по ключу sip-setup-v19, SIP-клиенту дан сервер ' + (dv ? dv.server : '—'));
+  assert(!!server && !!dv && dv.server === server, 'снимок v17 записан по ключу sip-setup-v21, SIP-клиенту дан сервер ' + (dv ? dv.server : '—'));
   w2.close();
 }
 
 // Шаг 13: снимок v18 — записей удалённых ключей нет, а в панели осталась
 // метка ключа, которого нет. Первое сохранение заводит «запись без ключа»
-// и пишет по ключу v19; в «Ждут удаления» она видна
+// и пишет по ключу v21; в «Ждут удаления» она видна
 async function migrationV18Check() {
   const first = await openSnapshot('sip-setup-none', {});
   if (!first) return;
-  const v18 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const v18 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
   first.w2.close();
-  if (!v18) { fail('демо не сохранилось по ключу sip-setup-v19 — снимок v18 не собрать'); return; }
+  if (!v18) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v18 не собрать'); return; }
   assert(Array.isArray(v18.keyGhosts) && v18.keyGhosts.length === 0, 'в свежем демо записей удалённых ключей нет');
   delete v18.keyGhosts;
   let panel = null;
@@ -531,10 +535,13 @@ async function migrationV18Check() {
   const { w2, d2, mErrors } = opened;
   const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
   assert(!mErrors.length, 'снимок v18 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
-  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v19') || 'null');
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
   const g = saved && saved.keyGhosts ? saved.keyGhosts.find(x => x.id === 'ak-99999') : null;
   assert(!!g && g.gone === 'unknown' && g.value === '00AA11BB22' && saved.keyGhosts.length === 1,
-    'снимок v18 записан по ключу sip-setup-v19, метка без ключа стала «записью без ключа»: ' + JSON.stringify(g));
+    'снимок v18 записан по ключу sip-setup-v21, метка без ключа стала «записью без ключа»: ' + JSON.stringify(g));
+  // Шаг 16: ключи — будущая функция, вкладка «Доступ» — после включения
+  c2(d2.getElementById('demoBtn'));
+  c2(d2.querySelector('.node-dropdown.open [data-action="service-future-keys"]'));
   c2(d2.querySelector('.tree-tab[data-tab="access"]'));
   c2(d2.querySelector('[data-access-filter="stale"]'));
   const row = Array.from(d2.querySelectorAll('#treeContainer .tree-access.ghost')).find(li => li.textContent.includes('Запись без ключа «RFID 00AA11BB22»'));
@@ -634,15 +641,16 @@ async function step10Checks() {
   reset();
   openPanel('Въезд на территорию', 'Раменки-парк');
   assert(!!d.getElementById('doorDtmf') && !!d.getElementById('doorHttp') && meta('dtmfCode').value === '1#' &&
-    line('doorDtmf').includes('демо, не проверено') && !d.getElementById('dtmfWarn'),
-    'у панели оба пути: «В звонке — DTMF-код» (по модели 1#, демо, не проверено) и «Из админки — HTTP-команда»');
+    line('doorDtmf').includes('1# — демо, параметры не проверены') && !d.getElementById('dtmfWarn'),
+    'у панели оба пути: «В звонке — DTMF-код» (по модели 1#, демо, параметры не проверены) и «Из админки — HTTP-команда»');
   assert(!/Способ открытия/.test(sections()), 'выбора «Способ открытия» больше нет');
   const fleetCodes = [];
   openFleet();
   Array.from(d.querySelectorAll('#fleetBody tr')).forEach(tr => fleetCodes.push(fleetName(tr)));
   openPanel('Дверь: Офис 1');
+  // Шаг 17: вторая панель без кода — терминал Hikvision, у него код не известен
   assert(meta('dtmfCode').value === '' && !!d.getElementById('dtmfWarn') && sections().includes('DTMF-код не задан'),
-    'единственная панель демо без DTMF-кода — с предупреждением');
+    'панель демо без DTMF-кода — с предупреждением');
   openPanel('Дверь: Подъезд 1', 'Ивановские дачи');
   assert(statValue('Связь') !== null && meta('dtmfCode').value === '1#' && !!d.getElementById('httpMissing') &&
     line('httpMissing').includes('не открывает дверь командой облака') && action('open-door').getAttribute('aria-disabled') === 'true' &&
@@ -657,8 +665,8 @@ async function step10Checks() {
   assert(line('pDtmfWarn').includes('жилец не откроет дверь из звонка'), 'пустой DTMF-код — предупреждение в окне');
   cancelModal();
   openPanel('Въезд на территорию', 'Отрадное');
-  assert(line('modelDemoNote').includes('демо, не проверено') && line('psState').includes('демо, не проверено'),
-    'С1: в «Модели» и «Состоянии» — пометка «демо, не проверено»');
+  assert(line('modelDemoNote').includes('демо, параметры не проверены') && line('psState').includes('демо, не проверено'),
+    'С1: в «Модели» — «демо, параметры не проверены», в «Состоянии» — «демо, не проверено»');
 
   console.log('— шаг 10, Г3: открытие двери из админки — в журнал —');
   click(action('open-door'), 'Открыть дверь');
@@ -823,18 +831,18 @@ async function step10Checks() {
   assert(!!zoneSel && zoneSel.value === '' && optionTexts(zoneSel)[0].includes('никого') && optionTexts(zoneSel).some(t => t.includes('весь объект')),
     'зона въезда: по умолчанию «никого по правилу», «весь объект» — явным выбором: ' + optionTexts(zoneSel).join(' | '));
   const accItems = Array.from(d.querySelectorAll('#splitAccess .split-acc'));
-  // Шаг 11 (В.3): по умолчанию «перенести» — только служебные действующие
-  // и пост; ключ жильца другого дома, истёкший и заблокированный — «оставить»
+  // Шаг 11 (В.3): по умолчанию «перенести» — только служебные действующие;
+  // ключ жильца другого дома, истёкший и заблокированный — «оставить»
   // Шаг 12 (неудобство 7): у истёкшего и заблокированного переключателей нет
-  assert(accItems.length === 6 && accItems.filter(li => (li.querySelector('input[value="copy"]') || {}).checked).length === 3 &&
-    line('splitAccess').includes('Пост консьержа «Пост охраны у въезда»'), 'ключи «весь объект» и пост названы, «перенести» — у трёх из шести: ' + accItems.length);
+  // Шаг 16: поста консьержа в списке больше нет — пять ключей, два «перенести»
+  assert(accItems.length === 5 && accItems.filter(li => (li.querySelector('input[value="copy"]') || {}).checked).length === 2 &&
+    !line('splitAccess').includes('онсьерж'), 'ключи «весь объект» названы, поста нет, «перенести» — у двух из пяти: ' + accItems.length);
   const keepLi = accItems.find(li => li.textContent.includes('Код — уборка'));
   keepLi.querySelector('input[value="keep"]').checked = true;
   click(d.getElementById('mOk'), 'вынести');
-  click(d.getElementById('scDoneBtn'), 'Готово — пароль нового поста показан');
   assert(lastToast().textContent.includes('зоны: «Въезд на территорию» — никого по правилу') && lastToast().textContent.includes('перенесено ключей и кодов: 1') &&
-    lastToast().textContent.includes('постов консьержа: 1') && lastToast().textContent.includes('оставлено в старом объекте: 4'),
-    'вынесли: зона не расширилась молча, ключи и пост перенесены, один оставлен: ' + lastToast().textContent);
+    !lastToast().textContent.includes('консьерж') && lastToast().textContent.includes('оставлено в старом объекте: 4'),
+    'вынесли: зона не расширилась молча, ключ перенесён, остальные оставлены: ' + lastToast().textContent);
   // Шаг 12 (Н-1): после выноса сразу окно записи панелей дома — «Позже»
   if (d.getElementById('writeLater')) click(d.getElementById('writeLater'), 'Позже');
   change(scopeSelect, '');
@@ -912,8 +920,9 @@ async function step10Checks() {
   console.log('— шаг 10, П7, Г4, С2: не моделируются — сказано прямо —');
   click(d.getElementById('demoBtn'), 'Демо');
   const demoMenu = d.querySelector('.node-dropdown.open') ? d.querySelector('.node-dropdown.open').textContent : '';
-  assert(demoMenu.includes('Роли этапа 1 — как в коде облака') && demoMenu.includes('изоляция интеграторов не показана') &&
-    demoMenu.includes('в документах целей её нет'), 'в «Смотреть как»: роли — как в облаке, изоляции интеграторов нет, роль «администратор облака» — прототипа');
+  // Шаг 16 (А7): изоляция интеграторов — допущение, в демо видны все объекты
+  assert(demoMenu.includes('Роли этапа 1 — как в коде облака') && demoMenu.includes('в демо видны все объекты установки') &&
+    demoMenu.includes('в документах целей её нет'), 'в «Смотреть как»: роли — как в облаке, изоляция интеграторов не смоделирована, роль «администратор облака» — прототипа');
   click(d.getElementById('demoBtn'), 'Демо закрыть');
   openFleet();
   click(d.getElementById('addButton'), 'новая панель');
@@ -979,8 +988,8 @@ async function step11Checks() {
   splitHouse('7Б');
   const dflt = (t) => (accLi(t) || { dataset: {} }).dataset.default;
   assert(dflt('Брелок, кв. 111') === 'keep' && accLi('Брелок, кв. 111').textContent.includes('жилец другого дома') &&
-    dflt('Код — УК') === 'copy' && dflt('Пост консьержа') === 'copy',
-    'жилец другого дома — «оставить», служебный и пост — «перенести»');
+    dflt('Код — УК') === 'copy' && !accLi('Пост консьержа'),
+    'жилец другого дома — «оставить», служебный — «перенести», поста консьержа нет');
   const dead = accLi('RFID 9A3F12C7');
   const blk = accLi('Брелок Козлова');
   // Шаг 12 (неудобство 7): вместо недоступных переключателей — текст
@@ -994,9 +1003,6 @@ async function step11Checks() {
   console.log('— шаг 11, Н-2: копия ключа связана с исходным — блокируются вместе —');
   accLi('Брелок, кв. 111').querySelector('input[value="copy"]').checked = true;
   click(d.getElementById('mOk'), 'вынести');
-  assert(modalVisible() && line('modalTitle') === 'Учётки постов консьержа' && !!d.getElementById('scPassword') &&
-    line('scOnce').includes('«Перевыпустить пароль» в карточке поста'), 'Н-4: пароль перенесённого поста показан один раз');
-  click(d.getElementById('scDoneBtn'), 'Готово');
   later();
   scopeTo('Отрадное');
   accessTab();
@@ -1034,7 +1040,6 @@ async function step11Checks() {
   splitHouse('7Б');
   accLi('Брелок, кв. 111').querySelector('input[value="copy"]').checked = true;
   click(d.getElementById('mOk'), 'вынести');
-  click(d.getElementById('scDoneBtn'), 'Готово');
   scopeTo('Юрловский проезд, дом 7Б');
   accessTab();
   openAccessRow('Брелок, кв. 111');
@@ -1055,34 +1060,7 @@ async function step11Checks() {
   assert(statValue('Статус') === 'Заблокирован', 'заблокирована была только копия — после слияния брелок заблокирован');
   change(scopeSelect, '');
 
-  console.log('— шаг 11, Н-4: пароль поста консьержа — один раз, перевыпуск —');
-  scopeTo('CityBay (Сити Бэй)');
-  accessTab();
-  click(d.querySelector('[data-access-view="posts"]'), 'посты');
-  click(d.getElementById('addButton'), 'новый пост');
-  type(d.getElementById('cName'), 'Пост шаг 11');
-  d.getElementById('cCode').value = '9';
-  click(d.getElementById('cOk'), 'создать');
-  const postPwd = d.getElementById('scPassword') ? d.getElementById('scPassword').value : '';
-  assert(modalVisible() && line('modalTitle') === 'Учётка поста консьержа' && postPwd.length >= 8 && line('scServer') === 'sip2.axxonnet.test' &&
-    line('scOnce').includes('Пароль больше не покажем'), 'новый пост: пароль один раз, сервер объекта: ' + line('scServer'));
-  click(d.getElementById('scDoneBtn'), 'Готово');
-  assert(modalVisible() && line('modalTitle') === 'Нужно записать в панели', 'после «Готово» — окно записи панелей');
-  later();
-  assert(cardType() === 'Пост консьержа' && line('postPwdNote').includes('показан один раз') && !!d.getElementById('postRegen') && !sections().includes(postPwd),
-    'в карточке поста пароль не виден, есть «Перевыпустить пароль»');
-  click(d.getElementById('postRegen'), 'перевыпустить');
-  confirmOk();
-  assert(modalVisible() && d.getElementById('scPassword').value !== postPwd, 'перевыпуск — новый пароль один раз');
-  click(d.getElementById('scDoneBtn'), 'Готово');
-  service('role-viewer');
-  scopeTo('CityBay (Сити Бэй)');
-  accessTab();
-  click(d.querySelector('[data-access-view="posts"]'), 'посты');
-  openAccessRow('Пост шаг 11');
-  assert(d.getElementById('postRegen').getAttribute('aria-disabled') === 'true', 'sip.view: перевыпуск поста недоступен');
-  service('role-cloud');
-  change(scopeSelect, '');
+  // Шаг 16: проверки пароля поста консьержа удалены вместе с консьержем
 
   console.log('— шаг 11, В.2 и Н-11: SIP-клиент — один сервер; в выгрузке пароля нет —');
   addrTab();
@@ -1116,7 +1094,6 @@ async function step11Checks() {
   assert(!cmds().includes(scPwd) && cmds().includes('"username":"' + scNo + '","password":"<показан один раз при выдаче>"') &&
     sum.split('\n').filter(l => l.startsWith(scNo + '@')).length === 1 && sum.split('\n').some(l => l.startsWith(scNo + '@') && l.includes('[sip2.axxonnet.test]')),
     'выгрузка: SIP-клиент только на своём сервере, пароль не показан и с «Показать пароли»');
-  assert(!cmds().includes(postPwd) && /консьерж|"password":"<показан один раз/.test(cmds()), 'пароль поста в выгрузке тоже не показан');
   cancelModal();
 
   console.log('— шаг 11, Н-5: подписи — ключ живёт, пока живёт членство —');
@@ -1125,7 +1102,6 @@ async function step11Checks() {
     'в «Месте и зоне»: смена жильцов с ключами требует записи');
   scopeTo('Отрадное');
   accessTab();
-  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
   click(d.querySelector('[data-access-filter="orphan"]'), 'фильтр orphan');
   openAccessRow('Смирнов Олег');
   assert(line('orphanBanner').includes('дверь откроет, только когда панели запишут') && !line('orphanBanner').includes('заработает сам'),
@@ -1164,9 +1140,9 @@ async function step11Checks() {
 
   console.log('— шаг 11, В.10 и П3: шаг «Панели» — DTMF-код правится, DKS-15122 не предлагается —');
   wzGo();
-  assert(d.getElementById('wzDtmf').value === '1#' && d.querySelector('label[for="wzDtmf"]').textContent.includes('демо, не проверено') &&
+  assert(d.getElementById('wzDtmf').value === '1#' && d.querySelector('label[for="wzDtmf"]').textContent.includes('демо, параметры не проверены') &&
     !optionTexts(d.getElementById('wzModel')).some(t => t.includes('DKS-15122')) && line('wzModelHidden').includes('DKS-15122'),
-    'поле DTMF-кода по модели (демо, не проверено); DKS-15122 не предлагается — с пояснением');
+    'поле DTMF-кода по модели (демо, параметры не проверены); DKS-15122 не предлагается — с пояснением');
   type(d.getElementById('wzDtmf'), '5#');
   wzGo();
   assert(line('wzPanels').includes('DTMF-код открытия в звонке — 5#'), 'предпросмотр называет код: ' + line('wzPanels'));
@@ -1282,7 +1258,6 @@ async function step12Checks() {
   console.log('— шаг 12, Н-1: вынос дома — записанный, но заблокированный ключ остаётся в учёте —');
   scopeTo('Отрадное');
   accessTab();
-  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
   openAccessRow('Брелок, кв. 111');
   click(d.getElementById('keyBlockToggle'), 'заблокировать');
   confirmOk();
@@ -1305,7 +1280,6 @@ async function step12Checks() {
     'вместо недоступного переключателя — «остаётся в старом объекте: заблокирован / истёк»');
   assert(modalText().includes('после выноса окно записи предложит их оттуда удалить'), 'подсказка окна: недействующие удалятся записью');
   click(d.getElementById('mOk'), 'вынести');
-  click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
   assert(modalVisible() && line('writeOffer').includes('в панелях дома ещё записан доступ старого объекта') && !!d.getElementById('writeOfferDanger') &&
     line('writeNowBtn') === 'Записать в 3 панели сейчас', 'после выноса — окно записи панелей дома, с красной плашкой: ' + line('writeNowBtn'));
   later();
@@ -1386,8 +1360,8 @@ async function step12Checks() {
     'подсказка про коды нежилых — две строки, подробности по наведению: ' + line('wzNonCodesHint'));
   wzGo();
   const dtmfLabel = d.querySelector('label[for="wzDtmf"]').textContent;
-  assert(dtmfLabel === 'DTMF-код открытия в звонке (по модели 1# — демо, не проверено)' && !/DTMF|1#/.test(line('wzDtmfNote')),
-    'DTMF-код назван один раз — в подписи с пометкой «демо, не проверено»: ' + dtmfLabel + ' / ' + line('wzDtmfNote'));
+  assert(dtmfLabel === 'DTMF-код открытия в звонке (по модели: 1# — демо, параметры не проверены)' && !/DTMF|1#/.test(line('wzDtmfNote')),
+    'DTMF-код назван один раз — в подписи с пометкой «демо, параметры не проверены»: ' + dtmfLabel + ' / ' + line('wzDtmfNote'));
   type(d.getElementById('wzDtmf'), 'ab c');
   wzGo();
   assert(line('wzStepTitle').startsWith('Шаг 5') && d.getElementById('wzDtmfErr').classList.contains('visible') &&
@@ -1482,16 +1456,15 @@ async function step13Checks() {
   const later = () => { const l = d.getElementById('writeLater'); if (l) click(l, 'Позже'); };
   const writeNow = async () => { const b = d.getElementById('writeNowBtn'); if (!b) { fail('нет кнопки «Записать … сейчас»'); return; } click(b, 'записать'); await sleep(1600); };
   const css = Array.from(d.querySelectorAll('style')).map(x => x.textContent).join('\n');
-  const stale = () => { accessTab(); click(d.querySelector('[data-access-view="keys"]'), 'ключи'); filterTo('stale'); return accessRows(); };
+  const stale = () => { accessTab(); filterTo('stale'); return accessRows(); };
   const keysTable = () => { accessTab(); filterTo('all'); click(d.querySelector('#treeContainer .tree-view-row[data-view="keys"]'), 'таблица ключей'); };
   const tileVal = (mode) => { const t = d.querySelector('#cardStats [data-tile-filter="' + mode + '"] .value'); return t ? Number(t.textContent) : -1; };
-  // Вынос 7Б «Отрадного»: пароль поста — «Готово», окно записи — по ответу
+  // Вынос 7Б «Отрадного»: окно записи — по ответу
   const split7B = async (answer) => {
     addrTab();
     scopeTo('Отрадное');
     splitHouse('7Б');
     click(d.getElementById('mOk'), 'вынести');
-    click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
     if (answer === 'write') await writeNow(); else later();
   };
   const merge7B = () => {
@@ -1501,7 +1474,7 @@ async function step13Checks() {
     pickOption('mTarget', t => t.startsWith('Юрловский проезд, дом 7Б'));
     click(d.getElementById('mOk'), 'объединить');
   };
-  const allKeysCount = () => { change(scopeSelect, ''); accessTab(); const b = d.querySelector('[data-access-view="keys"]'); return Number((b.textContent.match(/\((\d+)\)/) || [])[1]); };
+  const allKeysCount = () => { change(scopeSelect, ''); accessTab(); const m = status().match(/(\d+) ключ\S*·(\d+) код/); return m ? Number(m[1]) + Number(m[2]) : NaN; };
   reset();
   service('role-cloud');
 
@@ -1509,7 +1482,6 @@ async function step13Checks() {
   await split7B('write');
   scopeTo('Юрловский проезд, дом 7Б');
   accessTab();
-  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
   filterTo('all');
   openAccessRow('уборка');
   click(d.getElementById('keyBlockToggle'), 'заблокировать копию уборки');
@@ -1559,7 +1531,6 @@ async function step13Checks() {
   openPanel('Дверь: Подъезд 1', 'Отрадное');
   const before = Number((line('offlineKeys').match(/ещё не удалены: (\d+)/) || [0, 0])[1]);
   accessTab();
-  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
   filterTo('all');
   openAccessRow('Брелок, кв. 111');
   click(d.getElementById('keyDelete'), 'удалить ключ');
@@ -1626,7 +1597,6 @@ async function step13Checks() {
   service('role-cloud');
   scopeTo('Отрадное');
   accessTab();
-  click(d.querySelector('[data-access-view="keys"]'), 'ключи');
   openAccessRow('Брелок, кв. 111');
   click(d.getElementById('keyBlockToggle'), 'заблокировать');
   confirmOk();
@@ -1635,10 +1605,9 @@ async function step13Checks() {
   scopeTo('Отрадное');
   splitHouse('7Б');
   click(d.getElementById('mOk'), 'вынести');
-  // Н-4: окно пароля поста закрыли крестиком — окно записи всё равно открывается
-  click(d.getElementById('modalClose'), 'крестик окна пароля поста');
+  // Шаг 16: окна пароля поста больше нет — окно записи открывается сразу
   assert(modalVisible() && line('modalTitle') === 'Нужно записать в панели' && !!d.getElementById('writeOfferDanger'),
-    'закрыли окно пароля поста крестиком — окно записи панелей дома открылось');
+    'после выноса — сразу окно записи панелей дома');
   // Н-3: плашка — про панели окна, остальное — строкой со ссылкой
   assert(line('writeOfferDanger').includes('ещё записаны в панелях ниже') && line('writeNowBtn') === 'Записать в 3 панели сейчас' &&
     line('writeOfferAway').includes('ещё записаны в 7 панелях других объектов') && !!d.getElementById('writeOfferStale'),
@@ -1677,19 +1646,7 @@ async function step13Checks() {
   cancelModal();
   change(scopeSelect, '');
 
-  console.log('— шаг 13, Н-4: окно пароля поста закрыли Esc — окно записи тоже открывается —');
-  reset();
-  service('role-cloud');
-  addrTab();
-  scopeTo('Отрадное');
-  splitHouse('7Б');
-  click(d.getElementById('mOk'), 'вынести');
-  assert(line('modalTitle').startsWith('Учётк'), 'после выноса — окно пароля поста');
-  press(d.body, 'Escape');
-  assert(modalVisible() && line('modalTitle') === 'Нужно записать в панели' && d.activeElement === d.getElementById('writeNowBtn'),
-    'Esc — окно записи открылось, фокус на «Записать … сейчас»');
-  later();
-  change(scopeSelect, '');
+  // Шаг 16: проверка «окно пароля поста закрыли Esc» удалена вместе с консьержем
 
   console.log('— шаг 13, Н-6а и Н-6б: мастер — кнопки «Добавить в …» без выбора нет, «Почему?» по нажатию —');
   change(scopeSelect, 'list');
@@ -1736,7 +1693,7 @@ async function step14Checks() {
   const splitHouse = (name) => click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes(name)), 'вынести ' + name);
   const later = () => { const l = d.getElementById('writeLater'); if (l) click(l, 'Позже'); };
   const writeNow = async () => { const b = d.getElementById('writeNowBtn'); if (!b) { fail('нет кнопки «Записать … сейчас»'); return; } click(b, 'записать'); await sleep(1600); };
-  const keysView = () => { accessTab(); click(d.querySelector('[data-access-view="keys"]'), 'ключи'); };
+  const keysView = () => { accessTab(); };
   const stale = () => { keysView(); filterTo('stale'); return accessRows(); };
   const keysTable = () => { keysView(); filterTo('all'); click(d.querySelector('#treeContainer .tree-view-row[data-view="keys"]'), 'таблица ключей'); };
   const tileVal = (mode) => { const t = d.querySelector('#cardStats [data-tile-filter="' + mode + '"] .value'); return t ? Number(t.textContent) : -1; };
@@ -1750,7 +1707,6 @@ async function step14Checks() {
     scopeTo('Отрадное');
     splitHouse('7Б');
     click(d.getElementById('mOk'), 'вынести');
-    click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
   };
   const css = Array.from(d.querySelectorAll('style')).map(x => x.textContent).join('\n');
   reset();
@@ -1945,7 +1901,7 @@ async function step15Checks() {
   const accessRows = () => Array.from(d.querySelectorAll('#treeContainer .tree-access')).filter(li => !li.classList.contains('hidden'));
   const rowsNamed = (name) => accessRows().filter(li => li.querySelector('.node-text').firstChild.textContent === name);
   const filterTo = (mode) => click(d.querySelector('[data-access-filter="' + mode + '"]'), 'фильтр ' + mode);
-  const keysView = () => { accessTab(); click(d.querySelector('[data-access-view="keys"]'), 'ключи'); filterTo('all'); };
+  const keysView = () => { accessTab(); filterTo('all'); };
   const openNamed = (name, test) => { const li = rowsNamed(name).find(x => !test || test(x)); if (!li) { fail('нет строки «' + name + '»'); return; } click(li.querySelector('.node-content'), name); };
   const later = () => { const l = d.getElementById('writeLater'); if (l) click(l, 'Позже'); };
   const splitHouse = (name) => click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes(name)), 'вынести ' + name);
@@ -1962,7 +1918,6 @@ async function step15Checks() {
     scopeTo('Отрадное');
     splitHouse('7Б');
     click(d.getElementById('mOk'), 'вынести');
-    click(d.getElementById('scDoneBtn'), 'Готово — пароль поста');
     later();
   };
   const openCopy = () => { scopeTo(B7); keysView(); openNamed('уборка', li => !li.textContent.includes('Отрадное')); };
@@ -2059,7 +2014,7 @@ async function step15Checks() {
   click(action('merge'), 'объединить');
   pickOption('mTarget', t => t.startsWith('Отрадное'));
   const pv = line('mPreview');
-  assert(pv.includes('Остаётся объект «Юрловский проезд, дом 7Б»: в него переходят дома, ключи и посты «Отрадное», а запись объекта «Отрадное» удаляется') &&
+  assert(pv.includes('Остаётся объект «Юрловский проезд, дом 7Б»: в него переходят дома, ключи и коды «Отрадное», а запись объекта «Отрадное» удаляется') &&
     pv.includes('Название — «Отрадное», как было у второго объекта (сменить можно в поле выше)') && !pv.includes('Отдельным объектом'),
     'предпросмотр по факту: ' + pv.slice(0, 260));
   const keepWas = d.getElementById('mKeep').value;
@@ -2070,8 +2025,604 @@ async function step15Checks() {
   change(scopeSelect, '');
 }
 
+// ===== Шаг 16: актуализация под план — консьерж удалён (А1, А2), ключи и
+// коды скрыты флагом «Будущие функции» (А3), «При обрыве связи» (А4), «Что
+// облако пишет в панель» (А5), подписи ролей (А7). Демо — после сброса.
+// STEP16_ONLY=1 — только эти проверки
+async function step16Checks() {
+  const scopeSelect = d.getElementById('scopeSelect');
+  const reset = () => { service('service-reset'); click(d.getElementById('resetOk'), 'resetOk'); };
+  const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
+  const addrTab = () => click(d.querySelector('.tree-tab[data-tab="addr"]'), 'вкладка «Адреса»');
+  const accessTab = () => click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
+  const activeTab = () => (d.querySelector('.tree-tab.active') || { dataset: {} }).dataset.tab;
+  const viewRow = (v) => click(d.querySelector('#treeContainer .tree-view-row[data-view="' + v + '"] > .node-content'), 'строка ' + v);
+  const heads = () => Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  const splitHouse = (name) => click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes(name)), 'вынести ' + name);
+  const writeNames = () => Array.from(d.querySelectorAll('#panelWrites .list-item .name')).map(x => x.textContent);
+  const offline = () => { const el = d.querySelector('#offlineLine > div'); return el ? el.textContent : ''; };
+  // След ключей, кодов и консьержа: слово «ключ» (не «включить», не «ключ:»
+  // реестра адресов), «код доступа», RFID, консьерж
+  const TRACE = /(^|[^а-яёА-ЯЁ])[Кк]люч(?!:)|[Кк]од[а-я]* доступа|RFID|[Кк]онсьерж/;
+  const traceOf = (txt) => { const m = TRACE.exec(txt); return m ? '«…' + txt.slice(Math.max(0, m.index - 50), m.index + 70) + '…»' : ''; };
+  const titles = (root) => Array.from(root.querySelectorAll('[title], [aria-label]')).map(el => (el.getAttribute('title') || '') + ' ' + (el.getAttribute('aria-label') || '')).join(' ');
+  const screenText = () => ['detailCard', 'treeContainer', 'treeStatus', 'accessBar'].map(id => {
+    const el = d.getElementById(id); return el ? el.textContent + ' ' + titles(el) : '';
+  }).join(' ');
+  const modalAll = () => d.getElementById('modalTitle').textContent + ' ' + d.getElementById('modalBody').textContent + ' ' + titles(d.getElementById('modalBody'));
+  const noTrace = (what, txt) => { const t = traceOf(txt); assert(!t, what + ': ни следа ключей, кодов и консьержа' + (t ? ' — найдено ' + t : '')); };
+  // Карточка панели без раздела «При обрыве связи» и пояснения под «Что облако
+  // пишет в панель»: там по плану сказано, что ключи и коды заводит УК в панели
+  const panelText = () => Array.from(d.querySelectorAll('#cardSections > .detail-section')).filter(s => s.id !== 'psOffline')
+    .map(s => s.id === 'psWrites' ? d.getElementById('panelWrites').textContent : s.textContent + ' ' + titles(s)).join(' ') +
+    ' ' + d.getElementById('cardStats').textContent + ' ' + d.getElementById('cardBreadcrumb').textContent;
+
+  reset();
+  service('role-cloud');
+  setFuture(false);
+  addrTab();
+
+  console.log('— шаг 16, А3: флаг выключен — вкладки «Доступ» нет, скрытую не открыть —');
+  assert(!futureOn() && d.querySelector('.tree-tab[data-tab="access"]').classList.contains('hidden'), 'вкладка «Доступ» скрыта');
+  click(d.querySelector('.tree-tab[data-tab="access"]'), 'скрытая вкладка');
+  assert(activeTab() === 'addr' && !d.getElementById('accessFilter'), 'клик по скрытой вкладке ничего не открывает');
+  assert(!/ключ|Ключ/.test(d.getElementById('searchInput').placeholder + d.getElementById('detailEmpty').textContent), 'в подсказках поиска и пустой карточки ключей нет');
+
+  console.log('— шаг 16, А3: карточки объекта, дома, помещения, жильца, устройства — без ключей —');
+  scopeTo('Отрадное');
+  assert(cardType() === 'Объект обслуживания' && !d.getElementById('objAccess') && !d.getElementById('objKeysLink'), 'в карточке объекта нет раздела «Доступ»');
+  noTrace('карточка объекта', screenText());
+  openByName('house', 'дом 7А');
+  noTrace('карточка дома', screenText());
+  openByName('premise', 'Квартира 111', inside('дом 7А'));
+  assert(!d.getElementById('premiseKeysLink'), 'в карточке помещения нет «Ключей и кодов у жильцов»');
+  noTrace('карточка помещения', screenText());
+  peopleTab();
+  openPerson('Иванов Сергей');
+  assert(!d.querySelector('[data-list-body="pkeys"]') && !d.getElementById('personKeyAdd'), 'в карточке жильца нет раздела «Ключи и коды»');
+  noTrace('карточка жильца', screenText());
+  click(d.querySelector('[data-list-body="pdevices"] .list-item'), 'устройство Иванова');
+  noTrace('карточка устройства', screenText());
+
+  console.log('— шаг 16, А3: таблицы помещений, жильцов, объектов — без столбца ключей —');
+  viewRow('residents');
+  assert(heads().length > 0 && heads().indexOf('Ключей и кодов') === -1, 'жильцы: столбцы ' + heads().join(', '));
+  noTrace('таблица жильцов', screenText());
+  addrTab();
+  viewRow('premises');
+  assert(heads().length > 0 && heads().indexOf('Ключей и кодов') === -1, 'помещения: столбцы ' + heads().join(', '));
+  noTrace('таблица помещений', screenText());
+  change(scopeSelect, 'list');
+  noTrace('таблица объектов', screenText());
+  scopeTo('Отрадное');
+
+  console.log('— шаг 16, А4 и А5: карточка панели — пишет только SIP, ключи и коды — в самой панели —');
+  openPanel('Дверь: Подъезд 1 (7Б)');
+  assert(writeNames().join(' | ') === 'SIP-учётка | Адрес сервера и порт | Транспорт | Домен = realm | Режим «набранный номер — на сервер» | DTMF-код открытия',
+    '«Что облако пишет в панель» — SIP-учётка, сервер, транспорт, домен, режим набора, DTMF-код: ' + writeNames().join(' | '));
+  assert(line('psWrites').includes('Ключи и коды доступа облако не пишет: на этапе 1 их заводит УК в самой панели'),
+    'под списком — ключи и коды облако не пишет, их заводит УК в панели');
+  assert(line('writeLine').startsWith('записано') && !line('writeLine').includes('ключ'),
+    'ключ Козлова ждёт удаления только в учёте будущей функции — без флага панель «записано»: ' + line('writeLine'));
+  assert(!d.getElementById('offlineKeys') && !d.getElementById('offlinePost') && !d.getElementById('offlineKeysLink'),
+    '«При обрыве связи»: ни строки ключей облака, ни консьержа');
+  assert(offline() === 'При обрыве связи дверь откроют ключи и коды из памяти панели, в кабинете панель станет «не на связи»' &&
+    !d.getElementById('offlineLine').classList.contains('card-alert'), 'панель на связи — без тревоги: ' + offline());
+  assert(line('psOffline').includes('Ключи и коды доступа заводит УК в самой панели, облако их не видит и не пишет') &&
+    line('psOffline').includes('в кабинете — «панель не на связи»') && !/консьерж/i.test(line('psOffline')),
+    'пояснение: ключи и коды заводит УК в панели, облако их не видит; в кабинете — «панель не на связи»');
+  noTrace('карточка панели (кроме «При обрыве связи» и пояснения записи)', panelText());
+  change(scopeSelect, '');
+  openPanel('Калитка подземного въезда');
+  assert(offline().startsWith('Панель не на связи с ') && offline().endsWith(': дверь открывают ключи и коды из памяти панели') &&
+    d.getElementById('offlineLine').classList.contains('card-alert'), 'панель не на связи — красная строка по факту: ' + offline());
+  openPanel('Дверь: Подъезд 1 (7Б)');
+  click(d.getElementById('replacePanelBtn'), 'Заменить панель…');
+  noTrace('окно замены панели', modalAll());
+  cancelModal();
+
+  console.log('— шаг 16, А3: окна выноса, объединения, удаления, смены сервера, выгрузки — без ключей —');
+  scopeTo('Отрадное');
+  click(d.getElementById('opsServerBtn'), 'Сменить сервер…');
+  noTrace('окно смены сервера', modalAll());
+  cancelModal();
+  addrTab();
+  menu(liByName('house', 'дом 7А'), 'delete-node');
+  assert(!d.getElementById('delKeysBox') && !d.getElementById('delWritten'), 'окно удаления дома: блока ключей нет');
+  noTrace('окно удаления дома', modalAll());
+  cancelModal();
+  openByName('premise', 'Квартира 111', inside('дом 7А'));
+  click(rowIn('members', 'Новикова').querySelector('[data-people="member-delete"]'), 'удалить членство');
+  assert(!d.getElementById('blockMemberKeys'), 'удаление членства: флажка блокировки ключей нет');
+  noTrace('окно удаления членства', modalAll());
+  cancelModal();
+  peopleTab();
+  openPerson('Иванов Сергей');
+  click(d.getElementById('personDelete'), 'удалить человека');
+  noTrace('окно удаления человека', modalAll());
+  cancelModal();
+  service('service-export');
+  noTrace('выгрузка SIP-учёток', Array.from(d.querySelectorAll('#modalBody textarea')).map(t => t.value).join('\n') + modalAll());
+  cancelModal();
+  addrTab();
+  scopeTo('Отрадное');
+  splitHouse('7Б');
+  assert(!d.getElementById('splitAccess'), 'окно выноса: блока «Доступ, который теряют панели дома» нет');
+  noTrace('окно выноса дома', modalAll());
+  click(d.getElementById('mOk'), 'вынести');
+  assert(!modalVisible() && lastToast().textContent.startsWith('Дом вынесен в отдельный объект') && !traceOf(lastToast().textContent),
+    'после выноса — только тост, окна записи ключей нет: ' + lastToast().textContent);
+  scopeTo('Юрловский проезд, дом 7Б');
+  click(action('merge'), 'объединить');
+  pickOption('mTarget', t => t.startsWith('Отрадное'));
+  noTrace('окно объединения', modalAll());
+  cancelModal();
+
+  console.log('— шаг 16, А3: включили флаг — ключи как раньше, учёт не менялся —');
+  setFuture(true);
+  assert(futureOn() && !d.querySelector('.tree-tab[data-tab="access"]').classList.contains('hidden'), 'вкладка «Доступ» видна');
+  click(d.getElementById('demoBtn'), 'Демо');
+  const item = d.querySelector('.node-dropdown.open [data-action="service-future-keys"]');
+  assert(!!item && item.getAttribute('aria-checked') === 'true', 'в меню «Демо» пункт отмечен');
+  click(d.getElementById('demoBtn'), 'Демо закрыть');
+  accessTab();
+  const keysN = () => { const m = status().match(/(\d+) ключ\S*·(\d+) код/); return m ? Number(m[1]) + Number(m[2]) : -1; };
+  assert(keysN() === 3, 'вынос без флага перенёс ключи по умолчанию — у дома 7Б три своих ключа, как при выносе с флагом: ' + keysN());
+  assert(line('accessFuture').endsWith('Позже, не этап 1: на этапе 1 ключи и коды УК заводит в самой панели'), 'над списком — плашка «Позже, не этап 1»: ' + line('accessFuture'));
+  reset();
+  accessTab();
+  assert(keysN() === 18 && Array.from(d.querySelectorAll('#treeContainer .tree-access')).length === 18, 'после сброса — все 18 ключей и кодов демо');
+  scopeTo('Отрадное');
+  assert(line('objAccess').includes('9 ключей и кодов') && line('objAccess').includes('Позже, не этап 1'), 'в карточке объекта — «Доступ» с плашкой');
+  openPanel('Дверь: Подъезд 1 (7Б)');
+  assert(line('writeLine').includes('нужно записать: ключи и коды') && writeNames().indexOf('Ключи и коды доступа: 3 (из них 0 ждут записи)') === 6 &&
+    line('offlineKeys').includes('ещё не удалены: 1') && line('psOffline').includes('Позже, не этап 1') && offline() === 'При обрыве связи: дверь откроют 3 ключа или кода',
+    'карточка панели — как до шага 16, без консьержа: ' + offline());
+  peopleTab();
+  viewRow('residents');
+  assert(heads().indexOf('Ключей и кодов') !== -1, 'в таблице жильцов столбец ключей вернулся');
+  openPerson('Иванов Сергей');
+  assert(listItems('pkeys') === 2 && !!d.getElementById('personKeyAdd') && line('psDelete').includes('Ключи и коды можно заблокировать'), 'в карточке жильца — ключи и коды');
+
+  console.log('— шаг 16, А3: выключили флаг в карточке ключа — возврат в «Адреса» —');
+  accessTab();
+  click(d.querySelector('#treeContainer .tree-access .node-content'), 'первый ключ');
+  assert(/RFID-ключ|Код доступа/.test(cardType()), 'открыта карточка ключа: ' + cardType());
+  setFuture(false);
+  assert(activeTab() === 'addr' && !/RFID-ключ|Код доступа/.test(cardType()) && lastToast().textContent.includes('Ключи и коды скрыты'),
+    'флаг выключен — вкладка «Адреса», карточки ключа нет: ' + cardType());
+  setFuture(true);
+
+  console.log('— шаг 16, А1 и А2: консьержа нет нигде — и с ключами —');
+  change(scopeSelect, 'list');
+  assert(heads().indexOf('Консьерж') === -1, 'в таблице объектов нет столбца «Консьерж»: ' + heads().join(', '));
+  scopeTo('Отрадное');
+  assert(line('objAccounts').startsWith('257') && !/консьерж/i.test(screenText()), 'карточка объекта: 257 SIP-учёток — панели и устройства, консьержа нет');
+  accessTab();
+  assert(!d.querySelector('[data-access-view]') && !d.querySelector('#treeContainer [data-post]') && !/консьерж/i.test(screenText()),
+    'вкладка «Доступ»: ни переключателя «Консьерж», ни постов');
+  assert(line('addButton').includes('Выдать RFID-ключ или код доступа') || d.getElementById('addButton').title.includes('Выдать RFID-ключ'),
+    '«Добавить» во вкладке — только выдать ключ или код');
+  openPanel('Въезд на территорию', 'Отрадное');
+  assert(!/консьерж/i.test(panelText() + line('psOffline') + line('psWrites')), 'карточка панели — без консьержа');
+  addrTab();
+  openByName('premise', 'Квартира 111', inside('дом 7А'));
+  change(meta('callCode'), '0');
+  assert(!fieldErr('callCode').includes('консьерж'), 'код вызова 0 не занят консьержем: ' + (fieldErr('callCode') || 'ошибки нет'));
+  escField('callCode');
+  scopeTo('Отрадное');
+  splitHouse('7Б');
+  assert(!/консьерж/i.test(modalAll()) && Array.from(d.querySelectorAll('#splitAccess .split-acc')).length === 5, 'окно выноса: пять ключей, поста нет');
+  cancelModal();
+  service('service-export');
+  assert(!/консьерж/i.test(Array.from(d.querySelectorAll('#modalBody textarea')).map(t => t.value).join('\n') + modalAll()), 'выгрузка — без постов консьержа');
+  cancelModal();
+
+  console.log('— шаг 16, А7: подписи ролей —');
+  click(d.getElementById('demoBtn'), 'Демо');
+  const menuText = d.querySelector('.node-dropdown.open').textContent;
+  assert(menuText.includes('интегратор работает в кабинете облака') && menuText.includes('УК и охрана — в программе видеосервера, после этапа 1') &&
+    menuText.includes('Допущение: интегратор видит только свои объекты; в демо видны все объекты установки') && !/консьерж/i.test(menuText),
+    'в «Смотреть как»: интегратор — в кабинете облака, УК и охрана — в программе видеосервера, допущение об изоляции');
+  const integ = d.querySelector('.node-dropdown.open [data-action="role-integrator"]');
+  assert(!!integ && integ.textContent.includes('кабинет облака') && integ.textContent.includes('видит только свои объекты — допущение'),
+    'у роли интегратора — кабинет облака и допущение: ' + (integ ? integ.textContent : ''));
+  click(d.getElementById('demoBtn'), 'Демо закрыть');
+  change(scopeSelect, '');
+
+  console.log('— шаг 16: миграция снимка v19 → v21: посты консьержа отбрасываются —');
+  await migrationV19Check();
+}
+
+// Шаг 16: снимок v19 с постами консьержа и консьержем в записанном в
+// панель. Посты при чтении отбрасываются, поле в записанном — тоже; панели
+// не ждут записи из-за консьержа
+async function migrationV19Check() {
+  const first = await openSnapshot('sip-setup-none', {});
+  if (!first) return;
+  const v19 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
+  first.w2.close();
+  if (!v19) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v19 не собрать'); return; }
+  assert(!('concierges' in v19), 'в свежем демо v21 списка постов консьержа нет');
+  let otr = v19.objects.find(o => o.name === 'Отрадное');
+  v19.concierges = [{ id: 'cg-99998', objectId: otr.id, name: 'Пост охраны у въезда', sipNumber: '10813', password: 'x', host: '192.168.10.20',
+    callCode: '0', button: false, scope: 'object', houseId: '', panelIds: [] }];
+  const walk = (n) => { if (n.type === 'panel' && n.meta.written) { n.meta.written.concierge = '10813|192.168.10.20|0|'; if (n.meta.demo && typeof n.meta.demo.sip === 'object') n.meta.demo.sip.concierge = '10813|192.168.10.20|0|'; }
+    (n.children || []).forEach(walk); };
+  v19.root.concat(v19.objects).forEach(walk);
+  const opened = await openSnapshot('sip-setup-v19', v19);
+  if (!opened) return;
+  const { w2, d2, mErrors } = opened;
+  const c2 = (el) => el && el.dispatchEvent(new w2.MouseEvent('click', { bubbles: true }));
+  assert(!mErrors.length, 'снимок v19 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
+  assert(!!saved && !('concierges' in saved) && JSON.stringify(saved).indexOf('concierge') === -1,
+    'снимок v19 записан по ключу sip-setup-v21 — постов консьержа и поля concierge в записанном нет');
+  c2(d2.querySelector('.tree-tab[data-tab="equip"]'));
+  c2(d2.querySelector('#treeContainer .tree-view-row'));
+  c2(d2.querySelector('.fleet-filter-btn[data-mode="write"]'));
+  const names = Array.from(d2.querySelectorAll('#fleetBody tr .cell-name')).map(td => td.textContent.replace(/^doorbell/, '')).sort();
+  assert(names.join(' | ') === 'Главный въезд (Сити Бэй) | Калитка подземного въезда | Тамбурная дверь 5-го этажа | дом 7Б — входная группа',
+    'консьерж в записанном — не причина записи: требуют записи те же четыре панели (без ключей): ' + names.join(' | '));
+  const cBody = d2.body.cloneNode(true);
+  cBody.querySelectorAll('script, style').forEach(el => el.remove());
+  const cTxt = cBody.textContent, cAt = cTxt.search(/консьерж/i);
+  assert(cAt === -1, 'на странице консьержа нет: ' + (cAt === -1 ? '' : cTxt.slice(Math.max(0, cAt - 80), cAt + 40)));
+  w2.close();
+}
+
+// ===== Шаг 17: купленные SIP-учётки, трубка или монитор, Hikvision, А8–А10 =====
+// STEP17_ONLY=1 — только эти проверки. Смотрим этап 1: «Будущие функции» выключены
+async function step17Checks() {
+  const scopeSelect = d.getElementById('scopeSelect');
+  const reset = () => { service('service-reset'); click(d.getElementById('resetOk'), 'resetOk'); };
+  const scopeTo = (name) => change(scopeSelect, Array.from(scopeSelect.options).find(o => o.textContent.endsWith(name)).value);
+  const addrTab = () => click(d.querySelector('.tree-tab[data-tab="addr"]'), 'вкладка «Адреса»');
+  const viewRow = (v) => click(d.querySelector('#treeContainer .tree-view-row[data-view="' + v + '"] > .node-content') ||
+    d.querySelector('#treeContainer .tree-view-row[data-view="' + v + '"]'), 'строка ' + v);
+  const tblRows = () => Array.from(d.querySelectorAll('#tblBody tr'));
+  const tblFilter = (mode) => click(d.querySelector('#cardSections [data-tfilter="' + mode + '"]'), 'фильтр ' + mode);
+  const heads = () => Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
+  const panelCount = () => { change(scopeSelect, ''); openFleet(); return fleetRows(); };
+  const openPremise = (obj, num) => {
+    scopeTo(obj); addrTab(); viewRow('premises');
+    type(d.getElementById('tblSearch'), '');
+    const tr = tblRows().find(x => x.cells[0].textContent.replace(/^[a-z_]+/, '').trim() === 'Квартира ' + num);
+    if (!tr) { fail('нет «Квартира ' + num + '» в «' + obj + '»'); return; }
+    click(tr, 'Квартира ' + num);
+  };
+  const downloads = [];
+  w.URL.createObjectURL = (blob) => { downloads.push({ blob: blob, name: '' }); return 'blob:test/' + downloads.length; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = function() { if (downloads.length) downloads[downloads.length - 1].name = this.download; };
+  const lastLines = async () => { const x = downloads[downloads.length - 1]; return x ? (await x.blob.text()).split('\r\n').filter(Boolean) : []; };
+
+  reset();
+  service('role-cloud');
+  setFuture(false);
+  addrTab();
+
+  console.log('— шаг 17, А10: справочник — модели продаж и Hikvision —');
+  openPanel('Въезд на территорию', 'Отрадное');
+  click(d.querySelector('#psModel [data-set="models"]'), 'справочник моделей');
+  const rows = Array.from(d.querySelectorAll('#settingsPanelModels .list-item'));
+  const names = rows.map(r => r.querySelector('.name').textContent);
+  assert(['BAS-IP AA-14FB', 'BAS-IP AA-12FB', 'BAS-IP AA-07FB', 'BAS-IP AV-09', 'Hikvision DS-K1T671M'].every(x => names.indexOf(x) !== -1) &&
+    names.filter(x => x.startsWith('Beward DKS-15')).length === 2 && names.some(x => x.startsWith('Beward DKS-20')) && !names.some(x => x.includes('AV-03BD')),
+    'модели продаж: BAS-IP AA-14, AA-12, AA-07, AV-09; Beward серий DKS-15 и DKS-20; AV-03BD нет: ' + names.join(', '));
+  assert(line('settingsModels').includes('Beward, BAS-IP и Hikvision'), 'заголовок справочника — три производителя: ' + line('settingsModels'));
+  const hik = rows.find(r => r.textContent.includes('DS-K1T671M'));
+  assert(!!hik && hik.textContent.includes('rtsp://{host}:554/Streaming/Channels/101') && hik.textContent.includes('SIP — с прошивки V4.3x') &&
+    hik.textContent.includes('веб-API ISAPI') && hik.textContent.includes('DTMF-код по умолчанию не известен') && hik.textContent.includes('по документации'),
+    'Hikvision DS-K1T671M: RTSP по шаблону Hikvision, SIP с V4.3x, открытие ISAPI, DTMF не известен, «по документации»: ' + (hik ? hik.textContent : ''));
+  assert(rows.filter(r => !r.textContent.includes('DS-K1T671M')).every(r => r.textContent.includes('демо')) &&
+    line('settingsModelsNote').includes('демо, параметры не проверены') && line('settingsModelsNote').includes('по документации производителя, на устройстве не проверено'),
+    'модели Beward и BAS-IP — «демо, параметры не проверены», Hikvision — «по документации производителя, на устройстве не проверено»');
+
+  console.log('— шаг 17, А10: Hikvision в окне новой панели и в демо —');
+  openFleet();
+  click(d.getElementById('addButton'), 'новая панель');
+  assert(optionTexts(d.getElementById('pVendor')).join(',') === 'Beward,BAS-IP,Hikvision', 'производители — три: ' + optionTexts(d.getElementById('pVendor')).join(', '));
+  change(d.getElementById('pVendor'), 'Hikvision');
+  assert(optionTexts(d.getElementById('pModel')).join(',') === 'DS-K1T671M' && d.getElementById('pDtmf').value === '' &&
+    d.querySelector('label[for="pDtmf"]').textContent.includes('не известен') && line('pHikNote').includes('ISAPI') && line('pHikNote').includes('монтажник'),
+    'Hikvision: модель DS-K1T671M, DTMF-код не известен, запись учётки — монтажник: ' + line('pHikNote'));
+  cancelModal();
+  type(d.getElementById('fleetSearch'), 'Hikvision');
+  assert(fleetRows() === 1 && fleetNames()[0] === 'Дверь: Подъезд 2 (Молодёжная)', 'в демо панель Hikvision — у подъезда 2 в «Новых Химках»');
+  type(d.getElementById('fleetSearch'), '');
+  openPanel('Дверь: Подъезд 2 (Молодёжная)');
+  assert(meta('vendor').value === 'Hikvision' && meta('modelId').value === 'hikvision-ds-k1t671m' &&
+    line('rtspUrl') === 'rtsp://10.30.2.10:554/Streaming/Channels/101' && line('modelUnlocks').includes('ISAPI'),
+    'карточка Hikvision: модель, поток rtsp://<адрес>:554/Streaming/Channels/101, открытие через ISAPI: ' + line('rtspUrl'));
+  assert(line('modelDemoNote').includes('по документации производителя, на устройстве не проверено') && line('modelDemoNote').includes('V4.3x') &&
+    line('hikWriteNote').includes('путь веб-API (ISAPI) для записи SIP-учётки') && line('dtmfUnknownNote').includes('не найден') &&
+    meta('dtmfCode').value === '' && sections().includes('DTMF-код не задан'),
+    'Hikvision: подпись «по документации», запись учётки — монтажник, DTMF-код не известен и не задан');
+  openPanel('Въезд на территорию', 'Отрадное');
+  assert(line('modelDemoNote').includes('демо, параметры не проверены') && line('modelDemoNote').includes('Beward, BAS-IP и Hikvision') && !d.getElementById('hikWriteNote'),
+    'у Beward — «демо, параметры не проверены», без плашки Hikvision');
+  const body = d.body.cloneNode(true);
+  body.querySelectorAll('script, style').forEach(el => el.remove());
+  assert(!/Beward и BAS-IP|BAS-IP и Beward/.test(body.textContent), 'на странице нигде «Beward и BAS-IP» без Hikvision');
+
+  console.log('— шаг 17, А8: камера панели —');
+  assert(line('camVmsNote').includes('Связь с камерой нужна, чтобы камера панели была в приложении жильца (этап 2)') &&
+    line('camVmsNote').includes('задаёт интегратор') && !line('psCamera').includes('необязательна'),
+    'камера: связь нужна для приложения жильца (этап 2), задаёт интегратор: ' + line('camVmsNote'));
+  assert(line('camRelayNote').includes('Дверь вне звонка открывается через панель') && line('camRelayNote').includes('0006/08, вопрос 7') &&
+    line('camRelayNote').includes('Реле камеры VMS — не основной путь'), 'реле: дверь вне звонка — через панель, реле камеры — не основной путь');
+
+  console.log('— шаг 17, А6: купленные SIP-учётки в карточке объекта —');
+  scopeTo('Отрадное');
+  assert(meta('sipPaid').value === '300' && line('objPaid').includes('свободно 43') && line('objPaid').includes('занято 257 из 300') &&
+    line('objPaidNote').includes('Допущение прототипа: число купленных SIP-учёток вписывает интегратор') &&
+    line('objPaidNote').includes('считаются вместе') && line('objPaidNote').includes('Пусто — лимит не задан') && line('objPaidNote').includes('не решено'),
+    '«Отрадное»: куплено 300, занято 257 из 300, свободно 43; подпись-допущение: ' + line('objPaid'));
+  scopeTo('Раменки-парк');
+  assert(line('objPaid').includes('почти исчерпан: свободно 2'), '«Раменки-парк»: лимит почти исчерпан: ' + line('objPaid'));
+  scopeTo('Новые Химки');
+  assert(meta('sipPaid').value === '' && meta('sipPaid').placeholder === 'пусто — лимит не задан' && line('objPaid').includes('лимит не задан'),
+    '«Новые Химки»: поле пустое — лимит не задан');
+  scopeTo('Ивановские дачи');
+  assert(line('objPaid').includes('исчерпан') && line('objPaid').includes('занято 6 из 6'), '«Ивановские дачи»: занято 6 из 6, исчерпан');
+  change(scopeSelect, 'list');
+  const col = heads().indexOf('SIP-учёток');
+  const ivRow = tblRows().find(tr => tr.cells[0].textContent.includes('Ивановские дачи'));
+  const nhRow = tblRows().find(tr => tr.cells[0].textContent.includes('Новые Химки'));
+  assert(col !== -1 && !!ivRow && ivRow.cells[col].textContent.includes('6 из 6') && !!ivRow.cells[col].querySelector('.pill.off') &&
+    !!nhRow && /^\d+$/.test(nhRow.cells[col].textContent.trim()), 'таблица объектов: столбец «SIP-учёток» — «6 из 6» красной плашкой, без лимита — одно число');
+
+  console.log('— шаг 17, А6: сверх купленного учётка не выдаётся —');
+  const before = panelCount();
+  scopeTo('Ивановские дачи');
+  openFleet();
+  click(d.getElementById('addButton'), 'новая панель');
+  pickOption('pPlace', t => t.includes('Ивановские дачи'));
+  assert(line('pPaid').includes('«Ивановские дачи»: занято 6 из 6') && line('pPaid').includes('новой панели учётки не хватит') &&
+    d.getElementById('pPaid').classList.contains('modal-warn'), 'окно новой панели сразу говорит, что учёток нет: ' + line('pPaid'));
+  click(d.getElementById('pOk'), 'создать');
+  assert(modalVisible() && line('pErr').includes('занято 6 из 6, докупите учётки') && line('pErr').includes('Куплено SIP-учёток'),
+    'окно новой панели: отказ «занято 6 из 6, докупите учётки»: ' + line('pErr'));
+  cancelModal();
+  assert(panelCount() === before, 'панель не создана');
+  change(scopeSelect, '');
+  addrTab();
+  menu(liByName('addr', 'улица Центральная'), 'add-house-wizard');
+  type(d.getElementById('wz-hp-num'), '2');
+  pickObj('wz', (t) => t.includes('Ивановские дачи'));
+  for (let i = 0; i < 4; i++) wzGo();
+  assert(line('wzPaid').includes('Каждая панель занимает SIP-учётку объекта') && line('wzPaid').includes('занято 6 из 6'),
+    'мастер, шаг «Панели»: сколько занято из купленного: ' + line('wzPaid'));
+  wzGo();
+  assert(modalVisible() && line('wzErr').includes('занято 6 из 6, докупите учётки') && line('wzErr').includes('нужно ещё'),
+    'мастер «Новый дом»: панели не помещаются в купленное — отказ на шаге панелей: ' + line('wzErr'));
+  cancelModal();
+  peopleTab();
+  openPerson('Орлова Мария');
+  click(d.getElementById('sipClientAdd'), 'Добавить SIP-клиент');
+  assert(line('scPaid').includes('«Ивановские дачи» — занято 6 из 6'), 'окно SIP-клиента показывает занятое: ' + line('scPaid'));
+  type(d.getElementById('scName'), 'Zoiper');
+  click(d.getElementById('scOk'), 'выдать');
+  assert(modalVisible() && line('scErr').includes('занято 6 из 6, докупите учётки') && !d.getElementById('scPassword'),
+    'SIP-клиент: учётка не выдана — «занято 6 из 6, докупите учётки»: ' + line('scErr'));
+  cancelModal();
+  addrTab();
+  openPremise('Ивановские дачи', '1');
+  click(d.getElementById('inviteBtn'), 'Пригласить');
+  assert(line('iPaid').includes('занято 6 из 6'), 'окно приглашения показывает занятое: ' + line('iPaid'));
+  type(d.getElementById('iEmail'), 'new.tenant@mail.ru');
+  click(d.getElementById('iOk'), 'пригласить');
+  assert(modalVisible() && line('iErr').includes('занято 6 из 6, докупите учётки'), 'приглашение: отказ — телефону нового жильца нужна учётка: ' + line('iErr'));
+  cancelModal();
+  // Человек из этого же объекта (уже занимает учётки) — во второе помещение можно
+  click(d.getElementById('inviteBtn'), 'Пригласить');
+  type(d.getElementById('iEmail'), 'orlova@mail.ru');
+  click(d.getElementById('iOk'), 'пригласить своего');
+  assert(!modalVisible() && lastToast().textContent.includes('Орлова'), 'жилец этого же объекта — во второе помещение без новой учётки: ' + lastToast().textContent);
+
+  console.log('— шаг 17, А6: правка «Куплено SIP-учёток» —');
+  scopeTo('Ивановские дачи');
+  change(meta('sipPaid'), '5');
+  assert(fieldErr('sipPaid').includes('купленных не может быть меньше'), 'меньше занятых — нельзя: ' + fieldErr('sipPaid'));
+  escField('sipPaid');
+  change(meta('sipPaid'), '2.5');
+  assert(fieldErr('sipPaid').includes('целое число'), 'не число — ошибка: ' + fieldErr('sipPaid'));
+  escField('sipPaid');
+  change(meta('sipPaid'), '10');
+  assert(meta('sipPaid').value === '10' && line('objPaid').includes('занято 6 из 10') && lastToast().textContent.includes('Куплено SIP-учёток: 10'),
+    'докупили: 10, занято 6 из 10: ' + line('objPaid'));
+  openFleet();
+  click(d.getElementById('addButton'), 'новая панель');
+  pickOption('pPlace', t => t.includes('Ивановские дачи'));
+  click(d.getElementById('pOk'), 'создать');
+  assert(!modalVisible() && panelCount() === before + 1, 'после докупки панель создаётся');
+  scopeTo('Ивановские дачи');
+  assert(line('objPaid').includes('занято 7 из 10'), 'занято 7 из 10 — новая панель заняла учётку: ' + line('objPaid'));
+  change(meta('sipPaid'), '');
+  assert(meta('sipPaid').value === '' && line('objPaid').includes('лимит не задан'), 'пустое поле — лимит не задан');
+
+  console.log('— шаг 17, А6: вынос дома и объединение —');
+  reset();
+  scopeTo('Отрадное');
+  click(Array.from(d.querySelectorAll('#objOps [data-action="split-house"]')).find(x => x.textContent.includes('7Б')), 'вынести 7Б');
+  assert(line('splitPaid').includes('Купленные SIP-учётки (300) остаются у «Отрадное»') && line('splitPaid').includes('у нового объекта лимит не задан') &&
+    line('splitPaid').includes('Допущение'), 'окно выноса: купленные остаются, у нового лимит не задан: ' + line('splitPaid'));
+  click(d.getElementById('mOk'), 'вынести');
+  if (d.getElementById('writeLater')) click(d.getElementById('writeLater'), 'Позже');
+  scopeTo('Юрловский проезд, дом 7Б');
+  assert(meta('sipPaid').value === '' && line('objPaid').includes('лимит не задан'), 'вынесенный дом — объект без лимита');
+  scopeTo('Отрадное');
+  assert(meta('sipPaid').value === '300' && /занято \d+ из 300/.test(line('objPaid')), '«Отрадное» сохранило 300: ' + line('objPaid'));
+  reset();
+  scopeTo('Отрадное');
+  click(action('merge'), 'объединить');
+  pickOption('mTarget', t => t.startsWith('Новые Химки'));
+  assert(line('mPreview').includes('Купленные SIP-учётки — лимит не задан: у «Новые Химки» его нет'), 'с объектом без лимита — лимит не задан: ' + line('mPreview'));
+  pickOption('mTarget', t => t.startsWith('Раменки-парк'));
+  assert(line('mPreview').includes('складываются: 300 + 42 = 342') && line('mPreview').includes('допущение прототипа'),
+    'купленные складываются: 300 + 42 = 342 — допущение: ' + line('mPreview'));
+  cancelModal();
+  // Объединяем по-настоящему объекты без совпадения кодов: «Ивановские дачи» (6) и «Новые Химки» (30)
+  scopeTo('Новые Химки');
+  change(meta('sipPaid'), '30');
+  scopeTo('Ивановские дачи');
+  click(action('merge'), 'объединить');
+  pickOption('mTarget', t => t.startsWith('Новые Химки'));
+  assert(line('mPreview').includes('складываются: 6 + 30 = 36'), 'превью: 6 + 30 = 36');
+  const keep = d.getElementById('mKeep');
+  if (!keep.value) change(keep, Array.from(keep.options).find(o => o.textContent.includes('Ивановские дачи')).value);
+  type(d.getElementById('mName'), 'Ивановские дачи и Химки');
+  click(d.getElementById('mOk'), 'объединить');
+  assert(!modalVisible(), 'объединение прошло' + (modalVisible() ? ': ' + line('mErr') : ''));
+  scopeTo('Ивановские дачи и Химки');
+  assert(meta('sipPaid').value === '36' && line('objPaid').includes('из 36'), 'после объединения куплено 36: ' + line('objPaid'));
+
+  console.log('— шаг 17: квартира с трубкой или монитором —');
+  reset();
+  openPremise('Новые Химки', '15');
+  assert(meta('handset').value === 'yes' && line('handsetNote').includes('Панель вызывает это помещение по своей таблице') &&
+    line('handsetNote').includes('заводит монтажник в самой панели') && line('handsetNote').includes('жильцы с членством здесь вызов с панели на телефоны не получают') &&
+    line('handsetNote').includes('сначала монитор, затем телефоны') && line('handsetNote').includes('не проверено на панелях'),
+    'карточка квартиры 15: трубка или монитор — по таблице панели, на телефоны не уходит, «сначала монитор» — монтажник: ' + line('handsetNote'));
+  assert(d.getElementById('callLine').dataset.call === 'handset' && statValue('Устройств на вызов') === '0',
+    'строка вызова — про таблицу панели, устройств на вызов 0');
+  assert(line('myPanelsNote') === 'Эти панели жилец увидит в приложении.' && line('handsetPanelsNote').includes('в трубку или монитор'),
+    'А9: «Какие панели вызывают» — «Эти панели жилец увидит в приложении»; у трубки — куда уходит вызов');
+  openPremise('Новые Химки', '9');
+  assert(meta('handset').value === 'no' && !d.getElementById('handsetNote') && line('myPanelsNote') === 'Эти панели жилец увидит в приложении.',
+    'обычная квартира — без плашки, подпись А9 есть');
+  openPanel('Дверь: Подъезд 2 (Молодёжная)');
+  const hs = Array.from(d.querySelectorAll('#panelHandsets li')).map(li => li.textContent);
+  assert(line('psHandsets').includes('Квартиры с трубкой или монитором в зоне панели') && line('handsetsLead').includes('Заведите их в таблицу панели') &&
+    hs.length === 2 && hs[0].includes('Квартира 15') && hs[0].includes('код вызова 15') && hs[1].includes('Квартира 16'),
+    'карточка панели: квартиры 15 и 16 с кодами — «заведите их в таблицу панели»: ' + hs.join(' | '));
+  assert(line('handsetsNote').includes('облако её не пишет и не читает') && line('handsetsNote').includes('если панель умеет переадресацию — по инструкции монтажника') &&
+    line('handsetsNote').includes('не проверено на панелях'), 'подпись: облако таблицу не пишет, «сначала монитор» — порядок настройки панели');
+  assert(line('routesLine').startsWith('6 кодов') && line('routesLine').includes('без 2 помещений с трубкой или монитором'),
+    'таблица маршрутов на сервере — 6 кодов, без двух квартир с трубкой: ' + line('routesLine'));
+  assert(statValue('Кого вызывает') === '8', 'панель по-прежнему вызывает 8 помещений: 6 через облако, 2 — по своей таблице');
+  openPanel('Дверь: Подъезд 1 (Молодёжная)');
+  assert(line('handsetsLead').includes('Таких квартир в зоне нет'), 'у панели без таких квартир — так и сказано');
+  openPremise('Новые Химки', '9');
+  change(meta('handset'), 'yes');
+  assert(line('handsetNote').includes('по своей таблице') && lastToast().textContent.includes('Заведите помещение в таблицу панели'),
+    'признак включается в карточке: ' + lastToast().textContent);
+  openPanel('Дверь: Подъезд 2 (Молодёжная)');
+  assert(line('routesLine').startsWith('5 кодов') && d.querySelectorAll('#panelHandsets li').length === 3, 'квартира 9 ушла из таблицы маршрутов в таблицу панели');
+  openPremise('Новые Химки', '9');
+  change(meta('handset'), 'no');
+  assert(!d.getElementById('handsetNote') && d.getElementById('callLine').dataset.call !== 'handset', 'признак снимается');
+
+  console.log('— шаг 17: трубка или монитор в таблице помещений и CSV —');
+  scopeTo('Новые Химки');
+  addrTab();
+  viewRow('premises');
+  type(d.getElementById('tblSearch'), '');
+  assert(heads().indexOf('Трубка или монитор') !== -1, 'в таблице помещений — столбец «Трубка или монитор»');
+  tblFilter('handset');
+  assert(tblRows().length === 2 && tblRows().every(tr => tr.textContent.includes('есть')), 'фильтр «С трубкой или монитором» — две квартиры');
+  click(d.querySelector('#cardSections [data-tbl-io="export"][data-tbl="premises"]'), 'экспорт');
+  let lines = await lastLines();
+  assert(lines[0] === 'дом;подъезд;этаж;номер;тип;код;трубка или монитор' && lines.length === 3 && lines.slice(1).every(l => l.endsWith(';да')),
+    'экспорт: колонка «трубка или монитор», у квартир 15 и 16 — «да»: ' + lines.join(' / '));
+  tblFilter('all');
+  click(d.querySelector('#cardSections [data-tbl-io="import"][data-tbl="premises"]'), 'импорт');
+  d.getElementById('impText').value = 'дом;подъезд;этаж;номер;тип;код;трубка или монитор\n' +
+    'дом 3;Подъезд 1;1;1;Квартира;1;да\nдом 3;Подъезд 1;1;2;Квартира;2;может быть\nдом 3;Подъезд 1;1;3;Квартира;3;';
+  click(d.getElementById('impCheck'), 'Проверить');
+  const prev = line('impPreview');
+  assert(prev.includes('трубка или монитор: нет → да') && prev.includes('трубка или монитор — «да», «нет» или пусто'),
+    'импорт: «да» включает признак, непонятное значение — ошибка строки: ' + prev.slice(0, 300));
+  click(d.getElementById('impOk'), 'импортировать');
+  if (d.getElementById('impClose')) click(d.getElementById('impClose'), 'Готово');
+  openPremise('Новые Химки', '1');
+  assert(meta('handset').value === 'yes', 'после импорта у квартиры 1 — трубка или монитор');
+
+  console.log('— шаг 17: миграция снимка v20 → v21 —');
+  await migrationV20Check();
+}
+
+// Шаг 17: снимок v20 без купленных учёток и признака «трубка или монитор»,
+// с панелью старой модели AV-03BD. В v21: лимит не задан, признака нет,
+// панель — без модели, прежнее название в предупреждении карточки
+async function migrationV20Check() {
+  const first = await openSnapshot('sip-setup-none', {});
+  if (!first) return;
+  const v20 = JSON.parse(first.w2.localStorage.getItem('sip-setup-v21') || 'null');
+  first.w2.close();
+  if (!v20) { fail('демо не сохранилось по ключу sip-setup-v21 — снимок v20 не собрать'); return; }
+  let oldPanel = null;
+  const walk = (n) => {
+    if (n.type === 'object') delete n.meta.sipPaid;
+    if (n.type === 'premise') delete n.meta.handset;
+    if (n.type === 'panel' && n.name === 'Главный въезд (Сити Бэй)') { n.meta.modelId = 'basip-av03bd'; oldPanel = n.id; }
+    (n.children || []).forEach(walk);
+  };
+  v20.root.concat(v20.objects).forEach(walk);
+  const opened = await openSnapshot('sip-setup-v20', v20);
+  if (!opened) return;
+  const { w2, d2, mErrors } = opened;
+  assert(!mErrors.length, 'снимок v20 открылся без ошибок' + (mErrors.length ? ': ' + mErrors.join('; ') : ''));
+  const saved = JSON.parse(w2.localStorage.getItem('sip-setup-v21') || 'null');
+  const all = [];
+  const walk2 = (n) => { all.push(n); (n.children || []).forEach(walk2); };
+  (saved ? saved.root.concat(saved.objects) : []).forEach(walk2);
+  const p = all.find(n => n.id === oldPanel);
+  assert(!!saved && all.filter(n => n.type === 'object').every(n => n.meta.sipPaid === '') &&
+    all.filter(n => n.type === 'premise').every(n => n.meta.handset === false),
+    'снимок v20 записан по ключу sip-setup-v21: у объектов лимит не задан, у помещений признака трубки нет');
+  assert(!!p && p.meta.modelId === '' && p.meta.legacy && p.meta.legacy.model === 'BAS-IP AV-03BD',
+    'панель со старой моделью AV-03BD читается без модели, прежнее название сохранено: ' + JSON.stringify(p ? p.meta.legacy : null));
+  w2.close();
+}
+
+// ===== Шаг 16: консьерж удалён, ключи и коды — будущая функция =====
+const futureItem = () => {
+  click(d.getElementById('demoBtn'), 'demoBtn');
+  const item = d.querySelector('.node-dropdown.open [data-action="service-future-keys"]');
+  return item;
+};
+const futureOn = () => !d.querySelector('.tree-tab[data-tab="access"]').classList.contains('hidden');
+// Включить или выключить «Будущие функции: ключи и коды» в меню «Демо»
+function setFuture(on) {
+  if (futureOn() === on) return;
+  const item = futureItem();
+  if (!item) { fail('в меню «Демо» нет «Будущие функции»'); return; }
+  click(item, 'будущие функции');
+}
+
+function futureDefaultChecks() {
+  console.log('— шаг 16: по умолчанию ключи и коды скрыты —');
+  const item = futureItem();
+  assert(!!item && item.textContent.includes('Будущие функции: ключи и коды (не этап 1)') && item.getAttribute('aria-checked') === 'false' &&
+    item.getAttribute('role') === 'menuitemcheckbox',
+    'в меню «Демо» — «Будущие функции: ключи и коды (не этап 1)», выключено: ' + (item ? item.textContent : ''));
+  click(d.getElementById('demoBtn'), 'закрыть меню');
+  const tabs = Array.from(d.querySelectorAll('.tree-tab')).filter(b => !b.classList.contains('hidden')).map(b => b.textContent.trim().split(/\s+/).pop());
+  assert(tabs.join(',') === 'Адреса,Оборудование,Жильцы', 'видны три вкладки, «Доступа» нет: ' + tabs.join(', '));
+}
+
 (async function main() {
   const t0 = Date.now();
+  // Шаг 16: ключи и коды скрыты по умолчанию — проверка исходного вида,
+  // затем старые проверки включают «Будущие функции: ключи и коды»
+  futureDefaultChecks();
+  if (process.env.STEP17_ONLY) {
+    await step17Checks();
+    console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
+    errors.forEach(e => console.log(' - ' + e));
+    process.exit(errors.length ? 1 : 0);
+  }
+  if (process.env.STEP16_ONLY) {
+    await step16Checks();
+    console.log('\nвсего за', Date.now() - t0, 'ms');
+    console.log('проверок:', okCount + failCount, '· прошли:', okCount, '· провалов:', failCount);
+    errors.forEach(e => console.log(' - ' + e));
+    process.exit(errors.length ? 1 : 0);
+  }
+  setFuture(true);
   if (process.env.STEP15_ONLY) {
     await step15Checks();
     console.log('\nвсего за', Date.now() - t0, 'ms');
@@ -2180,8 +2731,9 @@ async function step15Checks() {
     owners.get(num).add(who);
   });
   const demoDupes = Array.from(owners.entries()).filter(e => e[1].size > 1).map(e => e[0]);
-  assert(owners.size === 26 + 805 + 2 && demoDupes.length === 0,
-    'в демо ' + owners.size + ' SIP-номеров (26 панелей, 805 устройств и 2 поста консьержа), чужих дублей ' + demoDupes.length +
+  // Шаг 16: постов консьержа больше нет — только панели и устройства
+  assert(owners.size === 26 + 805 && demoDupes.length === 0,
+    'в демо ' + owners.size + ' SIP-номеров (26 панелей и 805 устройств), чужих дублей ' + demoDupes.length +
     (demoDupes.length ? ': ' + demoDupes.slice(0, 5).join(', ') : ''));
   assert(!owners.has('7101') && !owners.has('4401') && !owners.has('4402'),
     'прежние дубли 7101 и 4401/4402 ушли: номера выданы из диапазонов');
@@ -2700,8 +3252,11 @@ async function step15Checks() {
   assert(meta('contract').value === 'Д-2026/231' && meta('company').value === 'УК «Раменки-Сервис»', 'договор и УК — справочные поля объекта');
   assert(!meta('plan') && !meta('status') && !meta('since') && !meta('until') && !meta('limitPremises') && !meta('limitPanels'),
     'нет полей тарифа, подписки, срока и лимитов');
-  assert(statValue('Подписка') === null && !/тариф|подписк|лимит/i.test(sections() + stats()),
-    'ни статистики «Подписка», ни слов о тарифе, подписке и лимитах: ' + stats());
+  // Шаг 17 (Б19): лимит вернулся — но это купленные SIP-учётки объекта,
+  // а не тариф: слово «лимит» есть только рядом с ними
+  assert(statValue('Подписка') === null && !/тариф|подписк/i.test(sections() + stats()) &&
+    !/лимит/i.test(sections().replace(line('objSip'), '')),
+    'ни статистики «Подписка», ни слов о тарифе и подписке; «лимит» — только про купленные SIP-учётки: ' + stats());
   assert(listItems('opanels') === 2, 'на территории въезд и калитка подземного въезда');
   const gateSub = Array.from(d.querySelectorAll('[data-list-body="opanels"] .list-item .sub')).map(x => x.textContent);
   assert(gateSub.some(s => s.includes('уровень −1') && s.includes('весь объект')), 'калитка на −1 вызывает весь объект: ' + gateSub.join(' | '));
@@ -2722,7 +3277,7 @@ async function step15Checks() {
     'статус-бар назван по объекту, рядом его сервер, жильцы и устройства объекта: ' + status());
   service('service-export');
   const scopedCmds = d.getElementById('provCommands').value.split('subscriber/create').length - 1;
-  assert(scopedCmds === 258, 'выгружены только учётки объекта: 10 панелей, 247 устройств его жильцов и пост консьержа: ' + scopedCmds);
+  assert(scopedCmds === 257, 'выгружены только учётки объекта: 10 панелей и 247 устройств его жильцов: ' + scopedCmds);
   cancelModal();
   change(scopeSelect, '');
   assert(byType('premise') === 815, 'возврат ко всем объектам: ' + byType('premise'));
@@ -2758,8 +3313,8 @@ async function step15Checks() {
   click(action('merge'), 'merge back');
   pickOption('mTarget', t => t.startsWith('Юрловский проезд, дом 7Б'));
   assert(!d.getElementById('mOk').disabled, 'тот же сервер и страна — слияние доступно');
-  assert(modalText().includes('Договор остаётся от') && !/тариф|лимит/i.test(modalText()),
-    'при слиянии выбирают, чей договор остаётся; тарифа и лимитов нет');
+  assert(modalText().includes('Договор остаётся от') && !/тариф/i.test(modalText()) && modalText().includes('Купленные SIP-учётки'),
+    'при слиянии выбирают, чей договор остаётся; тарифа нет, купленные SIP-учётки названы');
   assert(d.getElementById('mPreview').textContent.includes('расширится на 30 помещений'), 'предпросмотр: зона въезда расширится');
   click(d.getElementById('mOk'), 'объединить');
   assert(scopeSelect.options.length === 9 && cardTitle() === 'Отрадное', 'объекты объединены обратно');
@@ -2830,7 +3385,7 @@ async function step15Checks() {
   assert(d.getElementById('pName').value === 'Этажная дверь: Этаж 3', 'имя от типа и места: ' + d.getElementById('pName').value);
   assert(!d.getElementById('pSip') && modalText().includes('Номер выдаст сервер') && modalText().includes('9001–9999'),
     'SIP-номер панели руками не вводят — его выдаст сервер из диапазона панелей');
-  assert(optionTexts(d.getElementById('pVendor')).join(',') === 'Beward,BAS-IP', 'производителей двое: ' + optionTexts(d.getElementById('pVendor')).join(', '));
+  assert(optionTexts(d.getElementById('pVendor')).join(',') === 'Beward,BAS-IP,Hikvision', 'производителей трое: ' + optionTexts(d.getElementById('pVendor')).join(', '));
   const nextPanel = peekSipText('pSipNote');
   click(d.getElementById('pOk'), 'создать');
   assert(cardType() === 'Вызывная панель' && statValue('Уровень') === '3' && statValue('Кого вызывает') === '4',
@@ -2879,14 +3434,10 @@ async function step15Checks() {
   const panelLines = summary.filter(l => l.includes(' панель «'));
   const deviceLines = summary.filter(l => l.includes(' устройство «'));
   const deviceNums = new Set(deviceLines.map(l => l.split('@')[0]));
-  const postLines = summary.filter(l => l.includes(' консьерж «'));
   assert(panelLines.length === panelSubs && deviceNums.size === deviceSubs &&
-    panelLines.length + deviceLines.length + postLines.length === summary.length,
-    'учётки — панели (с панелями территории), устройства жильцов и посты консьержа, без аккаунтов: ' + panelLines.length + ' панелей, ' +
-    deviceNums.size + ' устройств из ' + deviceSubs + ', постов ' + postLines.length);
-  assert(postLines.length === 2 && postLines.every(l => { const v = Number(l.split('@')[0]); return v >= 10001 && v <= 89999; }) &&
-    postLines.some(l => l.includes('«Пост охраны у въезда»') && l.includes('[sip1.axxonnet.test]')),
-    'посты консьержа выгружаются как учётки из диапазона устройств: ' + postLines.join(' | '));
+    panelLines.length + deviceLines.length === summary.length && !/консьерж/i.test(summary.join('\n') + text),
+    'учётки — панели (с панелями территории) и устройства жильцов, без аккаунтов и постов консьержа: ' + panelLines.length + ' панелей, ' +
+    deviceNums.size + ' устройств из ' + deviceSubs);
   const offLines = summary.filter(l => l.endsWith('→ отключено'));
   assert(deletes === 1 && offLines.length === 1 && offLines[0].includes('«iPhone 13»') && offLines[0].includes('Сидоров Пётр'),
     'отключённое устройство помечено и выгружается на удаление: ' + offLines.join(' | '));
@@ -2894,7 +3445,7 @@ async function step15Checks() {
     !text.includes('sip-test'), 'команды сгруппированы по серверам объектов, sip-test нет');
   assert(modalText().includes('серверов: 3'), 'в сводке три сервера');
   const pwds = (text.match(/"password":"[^"]*"/g) || []);
-  assert(pwds.length === creates && pwds.every(p => p === '"password":"••••••••"' || p === '"password":"<показан один раз при выдаче>"'), 'пароли в выгрузке замаскированы (у постов — «показан один раз»): ' + pwds.length);
+  assert(pwds.length === creates && pwds.every(p => p === '"password":"••••••••"' || p === '"password":"<показан один раз при выдаче>"'), 'пароли в выгрузке замаскированы (у SIP-клиентов — «показан один раз»): ' + pwds.length);
   assert(!/priority|приоритет|по док/i.test(text), 'ни priority, ни отсылок к документам в выгрузке');
   assert(!/веб-API|apiLogin|apiPassword|admin|rtsp/i.test(text + d.querySelectorAll('#modalBody textarea')[1].value),
     'логин и пароль веб-API панели и поток камеры в выгрузку не попадают');
@@ -2947,7 +3498,7 @@ async function step15Checks() {
   const realmPanel = Array.from(d.querySelectorAll('#cardSections .form-field > label')).map(l => l.textContent);
   assert(realmPanel.filter(l => l === 'SIP URI').length === 1 && !realmPanel.some(l => l.startsWith('Realm')),
     'в карточке панели одна строка «SIP URI», без поля Realm');
-  assert(optionTexts(meta('vendor')).join(',') === 'Beward,BAS-IP', 'производители — Beward и BAS-IP');
+  assert(optionTexts(meta('vendor')).join(',') === 'Beward,BAS-IP,Hikvision', 'производители — Beward, BAS-IP и Hikvision');
   assert(!meta('unlock') && !!d.getElementById('doorDtmf') && !!d.getElementById('doorHttp') && !!meta('dtmfCode') && !!meta('relay'),
     'два пути открытия сразу (шаг 10, П2): DTMF-код в звонке и HTTP-команда из админки, выбора «способа» нет');
   click(d.querySelector('.form-toggle[data-action="toggle-blocked"]'), 'block panel');
@@ -2965,17 +3516,19 @@ async function step15Checks() {
   const basRows = fleetRows();
   type(d.getElementById('fleetSearch'), 'Beward');
   const bewRows = fleetRows();
+  type(d.getElementById('fleetSearch'), 'Hikvision');
+  const hikRows = fleetRows();
   type(d.getElementById('fleetSearch'), '');
-  assert(basRows === 6 && bewRows === allPanels - basRows,
-    'в демо оба производителя и только они: BAS-IP ' + basRows + ', Beward ' + bewRows + ' из ' + allPanels);
+  assert(basRows === 6 && hikRows === 1 && bewRows === allPanels - basRows - hikRows,
+    'в демо три производителя и только они: BAS-IP ' + basRows + ', Hikvision ' + hikRows + ', Beward ' + bewRows + ' из ' + allPanels);
 
   console.log('— карточка панели: разделы —');
   openPanel('Въезд на территорию', 'Отрадное');
   const secIds = Array.from(d.querySelectorAll('#cardSections .detail-section[id^="ps"]')).map(x => x.id);
-  assert(secIds.join(',') === 'psPlace,psModel,psCloud,psSip,psWrites,psDoor,psOffline,psCamera,psState',
+  assert(secIds.join(',') === 'psPlace,psHandsets,psModel,psCloud,psSip,psWrites,psDoor,psOffline,psCamera,psState',
     'разделы карточки по порядку: ' + secIds.join(', '));
   const secTitles = secIds.map(id => d.querySelector('#' + id + ' .section-title').textContent.replace(/^[a-z_]+/, ''));
-  assert(secTitles.join(' | ') === 'Место и зона | Модель | Подключение облака к панели | SIP | Что облако пишет в панель | Открытие двери | При обрыве связи | Камера | Состояние',
+  assert(secTitles.join(' | ') === 'Место и зона | Квартиры с трубкой или монитором в зоне панели | Модель | Подключение облака к панели | SIP | Что облако пишет в панель | Открытие двери | При обрыве связи | Камера | Состояние',
     'заголовки разделов: ' + secTitles.join(' | '));
   assert(statValue('Связь') === 'На связи' && statValue('Запись в панель') === 'Записано',
     'плашки сверху: связь и запись в панель: ' + stats());
@@ -2985,8 +3538,8 @@ async function step15Checks() {
     'подсказка: смена зоны и кодов меняет только таблицу на сервере');
   const writes = Array.from(d.querySelectorAll('#panelWrites .list-item .name')).map(x => x.textContent);
   assert(writes.join(' | ') === 'SIP-учётка | Адрес сервера и порт | Транспорт | Домен = realm | Режим «набранный номер — на сервер» | DTMF-код открытия | ' +
-    'Ключи и коды доступа: 3 (из них 0 ждут записи) | Консьерж: Пост охраны у въезда, прямой адрес 192.168.10.20',
-    'что облако пишет в панель — с ключами и кодами и консьержем: ' + writes.join(' | '));
+    'Ключи и коды доступа: 3 (из них 0 ждут записи)',
+    'что облако пишет в панель — с ключами и кодами (будущие функции включены), консьержа нет: ' + writes.join(' | '));
   assert(d.getElementById('psWrites').textContent.includes('Таблица квартир в панель не пишется — кого вызывать, решает сервер') &&
     d.getElementById('panelWrites').textContent.includes('sip1.axxonnet.test:5060') &&
     !/\b\d{4,8}\b(?!:)/.test(Array.from(d.querySelectorAll('#panelWrites .list-item .name')).slice(6).map(x => x.textContent.replace(/192\.168\.10\.20/, '')).join(' ')),
@@ -3025,7 +3578,7 @@ async function step15Checks() {
 
   console.log('— модель из справочника: шаблон RTSP и способы открытия —');
   openPanel('Въезд на территорию', 'Раменки-парк');
-  assert(!meta('model') && meta('modelId').tagName === 'SELECT' && optionTexts(meta('modelId')).join(',') === 'DKS-15374,DKS-15122 — не для этапа 1',
+  assert(!meta('model') && meta('modelId').tagName === 'SELECT' && optionTexts(meta('modelId')).join(',') === 'DKS-15374,DKS-15122 — не для этапа 1,DKS-20210',
     'модель — выбор из справочника производителя, свободного текста нет: ' + optionTexts(meta('modelId')).join(', '));
   assert(line('rtspUrl') === 'rtsp://10.50.0.9/av0_0' && optionTexts(meta('relay')).join(',') === 'Реле 1,Реле 2',
     'RTSP собран из адреса по шаблону модели, реле по модели: ' + line('rtspUrl'));
@@ -3042,8 +3595,8 @@ async function step15Checks() {
   change(meta('vendor'), 'BAS-IP');
   assert(meta('modelId').value === '' && sections().includes('Модель не выбрана') && !d.getElementById('rtspUrl') &&
     d.getElementById('psCamera').textContent.includes('модель не выбрана'), 'сменили производителя — модель не выбрана, потока нет');
-  assert(optionTexts(meta('modelId')).join(',') === 'модель не выбрана,AV-03BD,AA-12FB', 'модели BAS-IP: ' + optionTexts(meta('modelId')).join(', '));
-  change(meta('modelId'), 'basip-av03bd');
+  assert(optionTexts(meta('modelId')).join(',') === 'модель не выбрана,AA-14FB,AA-12FB,AA-07FB,AV-09', 'модели BAS-IP: ' + optionTexts(meta('modelId')).join(', '));
+  change(meta('modelId'), 'basip-aa14fb');
   assert(line('rtspUrl') === 'rtsp://10.50.0.9:8554/ch01' && !sections().includes('Модель не выбрана') &&
     d.getElementById('psModel').textContent.includes('rtsp://{host}:8554/ch01'), 'шаблон RTSP BAS-IP: ' + line('rtspUrl'));
   change(meta('vendor'), 'Beward');
@@ -3192,14 +3745,14 @@ async function step15Checks() {
   openPanel('Въезд на территорию', 'Отрадное');
   click(d.getElementById('addButton'), 'добавить панель');
   // Шаг 11 (П3): DKS-15122 новой панели не предлагается
-  assert(optionTexts(d.getElementById('pModel')).join(',') === 'DKS-15374', 'модель — из справочника производителя, без «не для этапа 1»');
+  assert(optionTexts(d.getElementById('pModel')).join(',') === 'DKS-15374,DKS-20210', 'модель — из справочника производителя, без «не для этапа 1»');
   assert(!!d.getElementById('pHost') && optionTexts(d.getElementById('pAccess')).join(',') === 'Прямой адрес,Агент на объекте,Туннель' &&
     !d.getElementById('pUnlock') && d.getElementById('pDtmf').value === '1#' && line('pUnlockNote').includes('HTTP-команда облака'),
     'в окне — адрес, способ доступа и оба пути открытия: DTMF-код по модели и HTTP-команда');
   assert(d.getElementById('pHostWarn').textContent.includes('Без адреса облако не запишет настройки в панель и не откроет дверь') &&
     d.getElementById('pHostWarn').getAttribute('aria-live') === 'polite', 'без адреса — предупреждение');
   change(d.getElementById('pVendor'), 'BAS-IP');
-  assert(optionTexts(d.getElementById('pModel')).join(',') === 'AV-03BD,AA-12FB', 'сменили производителя — модели BAS-IP');
+  assert(optionTexts(d.getElementById('pModel')).join(',') === 'AA-14FB,AA-12FB,AA-07FB,AV-09', 'сменили производителя — модели BAS-IP');
   change(d.getElementById('pVendor'), 'Beward');
   assert(line('pModelHidden').includes('DKS-15122') && line('pUnlockNote').includes('HTTP-команда облака'), 'DKS-15122 не предлагается — сказано почему');
   type(d.getElementById('pHost'), 'http://10.0.0.50');
@@ -3377,14 +3930,17 @@ async function step15Checks() {
     'типы помещений и панелей профиля RU — в настройках');
   assert(!d.querySelector('#settingsPanelTypes [data-set]'), 'типы панелей — только просмотр');
   const modelRows = Array.from(d.querySelectorAll('#settingsPanelModels .list-item'));
-  assert(modelRows.map(r => r.querySelector('.name').textContent).join(',') === 'Beward DKS-15374,Beward DKS-15122,BAS-IP AV-03BD,BAS-IP AA-12FB',
-    'справочник моделей в настройках: по две модели Beward и BAS-IP');
+  // Шаг 17 (А10): модели продаж и терминал Hikvision
+  assert(modelRows.map(r => r.querySelector('.name').textContent).join(',') ===
+    'Beward DKS-15374,Beward DKS-15122,Beward DKS-20210,BAS-IP AA-14FB,BAS-IP AA-12FB,BAS-IP AA-07FB,BAS-IP AV-09,Hikvision DS-K1T671M',
+    'справочник моделей в настройках: Beward, BAS-IP (модели продаж) и Hikvision');
   assert(modelRows[1].textContent.includes('реле: 1') && modelRows[1].textContent.includes('открытие: DTMF в звонке ·') &&
-    modelRows[2].textContent.includes('rtsp://{host}:8554/ch01'), 'у модели — реле, способы открытия и шаблон RTSP');
+    modelRows[3].textContent.includes('rtsp://{host}:8554/ch01'), 'у модели — реле, способы открытия и шаблон RTSP');
   assert(!d.querySelector('#settingsPanelModels [data-set], #settingsPanelModels input, #settingsPanelModels button'),
     'справочник моделей — только для чтения');
   const modelsNote = d.getElementById('settingsPanelModels').nextElementSibling.textContent;
-  assert(modelsNote.includes('на панелях не проверены') && modelsNote.includes('DTMF-коды по умолчанию'), 'пометка: шаблоны не проверены на панелях — ' + modelsNote);
+  assert(modelsNote.includes('параметры не проверены') && modelsNote.includes('DTMF-коды по умолчанию') && modelsNote.includes('на устройстве не проверено'),
+    'пометка: шаблоны не проверены на панелях, Hikvision — по документации — ' + modelsNote);
   assert(!ptAct('Машиноместо', 'type-delete') && !ptAct('Машиноместо', 'type-rename') &&
     ptRow('Машиноместо').textContent.includes('из профиля'), 'встроенный тип не удаляется и не переименовывается');
   const profRows = Array.from(d.querySelectorAll('#settingsProfiles .list-item'));
@@ -3458,17 +4014,17 @@ async function step15Checks() {
     click(li.querySelector('.node-content'), text);
   };
   const accessFilter = (mode) => click(d.querySelector('[data-access-filter="' + mode + '"]'), 'фильтр ' + mode);
-  const accessView = (v) => click(d.querySelector('[data-access-view="' + v + '"]'), 'вид ' + v);
   const modalErr = (id) => d.getElementById(id).textContent;
   const offline = () => { const el = d.querySelector('#offlineLine > div'); return el ? el.textContent : ''; };
   scopeTo('Отрадное');
   accessTab();
-  assert(d.querySelector('.tree-tab[data-tab="access"]').classList.contains('active') && !!d.getElementById('accessView') &&
-    !!d.getElementById('accessFilter') && d.querySelector('[data-access-view="keys"]').getAttribute('aria-pressed') === 'true',
-    'вкладка «Доступ»: переключатель «Ключи и коды / Консьерж» и фильтры статуса');
+  // Шаг 16: переключателя «Ключи и коды / Консьерж» больше нет — постов нет
+  assert(d.querySelector('.tree-tab[data-tab="access"]').classList.contains('active') && !d.getElementById('accessView') &&
+    !!d.getElementById('accessFilter') && !d.querySelector('[data-access-view]'),
+    'вкладка «Доступ»: фильтры статуса, переключателя «Ключи и коды / Консьерж» нет');
   assert(accessRows().length === 9 && accessRows().every(li => !!li.dataset.key), 'в «Отрадном» 9 ключей и кодов: ' + accessRows().length);
   assert(status().includes('6 ключей') && status().includes('3 кода') && status().includes('1 заблокировано') &&
-    status().includes('1 истекает за 30 дней') && status().includes('1 пост консьержа'), 'строка состояния вкладки: ' + status());
+    status().includes('1 истекает за 30 дней') && !status().includes('консьерж'), 'строка состояния вкладки: ' + status());
   assert(!!accessRow('045A3B92E16F80') && !accessRows().some(li => /4826|7531|3092/.test(li.textContent + li.querySelector('.node-content').title)),
     'UID ключа в списке виден целиком, коды скрыты');
   const byFilter = {};
@@ -3492,46 +4048,36 @@ async function step15Checks() {
   assert(bySearch[0] === 'уборка' && bySearch[1] === 'Козлов Дмитрий' && bySearch[2] === 'Иванов Сергей,Козлов Дмитрий',
     'поиск по значению кода, по части UID и по названию: ' + bySearch.join(' | '));
   scopeTo('Раменки-парк');
-  assert(accessRows().length === 4 && status().includes('1 пост консьержа'), 'вкладка следует за объектом: в «Раменки-парке» 4 ключа и кода');
+  assert(accessRows().length === 4, 'вкладка следует за объектом: в «Раменки-парке» 4 ключа и кода');
   change(scopeSelect, '');
-  assert(accessRows().length === 18 && status().includes('2 поста консьержа') && accessRow('045A3B92E16F80').textContent.includes('Отрадное'),
-    'без объекта — все 18 и 2 поста, у строки видно объект: ' + accessRows().length);
+  assert(accessRows().length === 18 && accessRow('045A3B92E16F80').textContent.includes('Отрадное'),
+    'без объекта — все 18, у строки видно объект: ' + accessRows().length);
   scopeTo('Отрадное');
 
-  console.log('— карточка панели: ключи, консьерж и «При обрыве связи» —');
+  console.log('— карточка панели: ключи и «При обрыве связи» (консьержа нет — шаг 16) —');
   openPanel('Дверь: Подъезд 1 (7Б)');
   const writeNames = () => Array.from(d.querySelectorAll('#panelWrites .list-item .name')).map(x => x.textContent);
   assert(line('writeLine').includes('нужно записать: ключи и коды'),
     'ключ Козлова заблокирован, но ещё в панели — «нужно записать: ключи и коды»: ' + line('writeLine'));
   assert(writeNames().includes('Ключи и коды доступа: 3 (из них 0 ждут записи)') &&
-    writeNames().includes('Консьерж: Пост охраны у въезда, прямой адрес 192.168.10.20') &&
+    !writeNames().some(t => t.includes('Консьерж')) &&
     d.getElementById('panelWrites').textContent.includes('ещё не удалены: 1'),
-    'в «Что облако пишет в панель» — ключи и коды и консьерж: ' + writeNames().slice(6).join(' | '));
-  assert(offline() === 'При обрыве связи: дверь откроют 3 ключа или кода; консьерж — вызов напрямую' &&
+    'в «Что облако пишет в панель» — ключи и коды, консьержа нет: ' + writeNames().slice(6).join(' | '));
+  assert(offline() === 'При обрыве связи: дверь откроют 3 ключа или кода' &&
     d.getElementById('offlineLine').getAttribute('aria-live') === 'polite' && line('offlineKeys').includes('ещё не удалены: 1') &&
-    line('offlinePost').includes('прямой адрес 192.168.10.20'), 'раздел «При обрыве связи»: ' + offline());
+    !d.getElementById('offlinePost'), 'раздел «При обрыве связи»: ' + offline());
   click(d.getElementById('offlineKeysLink'), 'ключи и коды панели');
   assert(d.querySelector('.tree-tab[data-tab="access"]').classList.contains('active') && cardType() === 'Вызывная панель' &&
     line('accessContext').includes('Панель «Дверь: Подъезд 1 (7Б)»') && accessHolders().join() === 'Иванов Сергей,Козлов Дмитрий,почта,ремонт лифтов,уборка,УК',
     'ссылка открывает «Доступ» с отбором по панели — с истёкшим, будущим и ещё не удалённым ключом; карточка панели остаётся: ' + accessHolders().join(', '));
   click(d.querySelector('[data-access-clear]'), 'снять отбор');
   assert(accessRows().length === 9 && !d.getElementById('accessContext'), 'отбор снят — снова 9');
-  openPanel('Дверь: Подъезд 1 (7Б)');
-  click(d.getElementById('offlinePostLink'), 'посты панели');
-  assert(d.querySelector('[data-access-view="posts"]').getAttribute('aria-pressed') === 'true' && accessRows().length === 1 &&
-    !!accessRow('Пост охраны у въезда'), 'вторая ссылка — посты консьержа этой панели');
-  click(d.querySelector('[data-access-clear]'), 'снять отбор');
-  accessView('keys');
   change(scopeSelect, '');
   openPanel('Тамбурная дверь 5-го этажа');
-  assert(offline() === 'При обрыве связи: дверь откроют 0 ключей и кодов; консьерж — не настроен' &&
+  assert(offline() === 'При обрыве связи: дверь откроют 0 ключей и кодов' &&
     d.getElementById('offlineLine').classList.contains('card-alert') &&
-    writeNames().includes('Ключи и коды доступа: 2 (из них 2 ждут записи)') &&
-    writeNames().includes('Консьерж: Консьерж, дом 14 корп. 2, прямой адрес не задан'),
-    'новая панель у поста без адреса — ключи ждут записи, консьерж не настроен: ' + offline());
-  openPanel('Главный въезд (Сити Бэй)');
-  assert(writeNames().includes('Консьерж: поста нет') && line('offlinePost').includes('не вызывает ни один пост') &&
-    offline().endsWith('консьерж — не настроен'), 'панель без поста: «Консьерж: поста нет»');
+    writeNames().includes('Ключи и коды доступа: 2 (из них 2 ждут записи)'),
+    'новая панель — ключи ждут записи, в памяти панели ключей облака нет: ' + offline());
 
   console.log('— карточка ключа: где записан, запись, блокировка —');
   scopeTo('Отрадное');
@@ -3645,58 +4191,7 @@ async function step15Checks() {
   assert(!modalVisible() && !!d.getElementById('keyCodeWarn') && lastToast().textContent.includes('совпадает с кодом вызова помещения'),
     'это предупреждение, не запрет: код выдан');
 
-  console.log('— посты консьержа —');
-  scopeTo('Отрадное');
-  accessView('posts');
-  assert(accessRows().length === 1 && !d.getElementById('accessFilter'), 'в «Отрадном» один пост, фильтров статуса у постов нет');
-  openAccessRow('Пост охраны у въезда');
-  assert(cardType() === 'Пост консьержа' && readonlySip() === '10813' && line('postHost') === '192.168.10.20' && line('postCode') === '0' &&
-    statValue('Панелей') === '10' && line('accessWriteLine').includes('10 из 10') && line('csCall').includes('через сервер'),
-    'карточка поста: номер от сервера, прямой адрес, код 0, записан во все 10 панелей');
-  assert(!d.querySelector('#csPost input:not([readonly]):not([disabled])') && d.getElementById('fm-sipUri').value.startsWith('sip:10813@'),
-    'номер и URI поста только для чтения: ' + d.getElementById('fm-sipUri').value);
-  scopeTo('CityBay (Сити Бэй)');
-  assert(accessRows().length === 0 && d.getElementById('treeContainer').textContent.includes('Постов консьержа нет'), 'в CityBay постов нет');
-  click(d.getElementById('addButton'), 'новый пост');
-  const nextSip = (/сейчас это (\d+)/.exec(line('cSipNote')) || [])[1];
-  assert(modalVisible() && d.getElementById('modalTitle').textContent === 'Новый пост консьержа' && Number(nextSip) >= 10001 && Number(nextSip) <= 89999 &&
-    line('cHostWarn').includes('Прямой адрес не задан'), 'номер выдаст сервер из диапазона устройств: ' + nextSip);
-  type(d.getElementById('cName'), 'Охрана CityBay');
-  okLater('cOk', 'создать');
-  assert(modalErr('cErr').includes('Нужен код вызова или кнопка'), 'нужен код или кнопка: ' + modalErr('cErr'));
-  d.getElementById('cCode').value = '1021';
-  okLater('cOk', 'создать');
-  assert(modalErr('cErr').includes('Код 1021 уже у «Квартира 1021»'), 'код консьержа совпал с кодом вызова помещения — запрет: ' + modalErr('cErr'));
-  d.getElementById('cCode').value = '9';
-  okLater('cOk', 'создать');
-  assert(!modalVisible() && cardType() === 'Пост консьержа' && readonlySip() === nextSip && !!d.getElementById('postNoHost') &&
-    lastToast().textContent.includes('прямой адрес не задан'), 'пост создан, номер ' + readonlySip() + ', предупреждение без прямого адреса');
-  click(d.getElementById('addButton'), 'ещё пост');
-  type(d.getElementById('cName'), 'Второй пост');
-  d.getElementById('cButton').checked = true;
-  okLater('cOk', 'создать');
-  assert(modalErr('cErr').includes('уже вызывает пост «Охрана CityBay»: у панели может быть только один пост'), 'одна панель — один пост: ' + modalErr('cErr'));
-  cancelModal();
-  openPanel('Дверь: Секция 1');
-  assert(/нужно записать: .*консьерж/.test(line('writeLine')) && offline().endsWith('консьерж — не настроен'),
-    'новый пост — панели «нужно записать: консьерж»: ' + line('writeLine'));
-  click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
-  openByName('premise', 'Квартира 1011');
-  change(meta('callCode'), '9');
-  assert(fieldErr('callCode').includes('код вызова консьержа «Охрана CityBay»'),
-    'код помещения не может совпасть с кодом консьержа: ' + fieldErr('callCode'));
-  escField('callCode');
-  accessTab();
-  accessView('posts');
-  openAccessRow('Охрана CityBay');
-  click(d.getElementById('postDelete'), 'удалить пост');
-  assert(modalVisible() && d.getElementById('confirmText').textContent.includes('перестанут вызывать'), 'удаление поста спрашивает подтверждение');
-  cancelModal();
-  assert(accessRows().length === 1, 'отмена — пост на месте');
-  click(d.getElementById('postDelete'), 'удалить пост');
-  confirmLater();
-  assert(accessRows().length === 0 && lastToast().textContent.includes('удалён'), 'пост удалён');
-  accessView('keys');
+  // Шаг 16: проверки постов консьержа удалены вместе с консьержем
 
   console.log('— человек и помещение: ключи и коды —');
   change(scopeSelect, '');
@@ -3744,11 +4239,11 @@ async function step15Checks() {
   assert(listItems('kpanels') === 1 && listNames('kpanels').join() === 'дом 14, корп. 2 — входная группа',
     'у ключа офиса осталась одна панель: ' + listNames('kpanels').join(', '));
 
-  console.log('— выгрузка: посты — учётки, ключей и кодов нет —');
+  console.log('— выгрузка: ключей и кодов нет (постов консьержа нет — шаг 16) —');
   service('service-export');
   const exportAll = Array.from(d.querySelectorAll('#modalBody textarea')).map(t => t.value).join('\n');
-  assert(exportAll.includes(' консьерж «Консьерж, дом 14 корп. 2»') && !/045A3B92E16F80|3C4D5E6F|\b3579\b|\b2468\b/.test(exportAll) &&
-    exportAll.includes('Ключей и кодов доступа здесь нет'), 'в выгрузке пост консьержа есть, значений ключей и кодов нет');
+  assert(!/консьерж/i.test(exportAll) && !/045A3B92E16F80|3C4D5E6F|\b3579\b|\b2468\b/.test(exportAll) &&
+    exportAll.includes('Ключей и кодов доступа здесь нет'), 'в выгрузке постов консьержа нет, значений ключей и кодов нет');
   cancelModal();
 
   // ===== Шаг 5: объекты, таблицы, точный поиск, примечание, роли. Демо — после сброса =====
@@ -3772,7 +4267,7 @@ async function step15Checks() {
   assert(cardType() === 'Раздел «Объекты»' && cardTitle() === 'Все объекты' && tblRows().length === 7 && tblCount() === '(7)',
     'выбор «Все объекты — список» открывает таблицу объектов: ' + tblRows().length + ' строк');
   const objHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
-  assert(objHeads.join('|') === 'Объект|Страна, город|Домов|Помещений|Панелей|Жильцов|SIP-сервер|Не на связи|Требуют записи|Консьерж',
+  assert(objHeads.join('|') === 'Объект|Страна, город|Домов|Помещений|Панелей|Жильцов|SIP-сервер|SIP-учёток|Не на связи|Требуют записи',
     'столбцы: ' + objHeads.join(', '));
   assert(statValue('Объектов') === '7' && statValue('Помещений') === '814' && statValue('Панелей') === '26' && statValue('Серверов SIP') === '3',
     'сводка над таблицей: 7 объектов, 814 помещений, 26 панелей, 3 сервера');
@@ -3827,9 +4322,12 @@ async function step15Checks() {
   assert(meta('customer').value === 'ООО «Новый заказчик»' && meta('contractNote').value === 'Подписан на оба дома',
     'поля договора сохраняются, пробелы по краям обрезаны');
   assert(!meta('server') && line('objServer') === 'sip1.axxonnet.test' && !!d.querySelector('#objSip [data-action="change-server"]') &&
-    !!d.getElementById('opsServerBtn') && d.getElementById('objRealm').textContent === 'integrator-123.axxoncloud.local' && !d.querySelector('#objSip input'),
-    '«SIP»: сервер только для чтения, смена — «Сменить сервер…» (и в «Операциях»), realm только для чтения');
-  assert(line('objAccounts').startsWith('258') && line('objAccounts').includes('10 панелей'), 'число SIP-учёток объекта: ' + line('objAccounts'));
+    !!d.getElementById('opsServerBtn') && d.getElementById('objRealm').textContent === 'integrator-123.axxoncloud.local' &&
+    // Шаг 17: в разделе одно поле — «Куплено SIP-учёток»
+    Array.from(d.querySelectorAll('#objSip input')).map(x => x.dataset.meta).join() === 'sipPaid',
+    '«SIP»: сервер только для чтения, смена — «Сменить сервер…» (и в «Операциях»), realm только для чтения; правится только «Куплено SIP-учёток»');
+  assert(line('objAccounts').startsWith('257') && line('objAccounts').includes('10 панелей') && !line('objAccounts').includes('консьерж'),
+    'число SIP-учёток объекта — панели и устройства, постов консьержа нет: ' + line('objAccounts'));
   const stLinks = Array.from(d.querySelectorAll('#objState a[data-fleet]')).map(a => a.dataset.fleet + ':' + a.textContent);
   // Шаг 10 (О4): перевыпущенный пароль 7Б до записи действует — входная
   // группа на связи; «не на связи» в «Отрадном» нет
@@ -3840,13 +4338,9 @@ async function step15Checks() {
   scopeTo('Отрадное');
   assert(listItems('opanels') === 1 && listNames('opanels').join() === 'Въезд на территорию' && !!d.querySelector('#objPanels [data-action="add-panel"]'),
     '«Панели территории»: въезд и кнопка добавления');
-  assert(line('objKeysLink') === '9 ключей и кодов' && line('objPostsLink') === '1 пост', '«Доступ»: ' + line('objKeysLink') + ', ' + line('objPostsLink'));
+  assert(line('objKeysLink') === '9 ключей и кодов' && !d.getElementById('objPostsLink'), '«Доступ»: ' + line('objKeysLink') + ', постов консьержа нет');
   click(d.getElementById('objKeysLink'), 'ключи объекта');
   assert(d.querySelector('.tree-tab[data-tab="access"]').classList.contains('active') && accessRows().length === 9, 'ссылка — вкладка «Доступ», 9 ключей и кодов');
-  scopeTo('Отрадное');
-  click(d.getElementById('objPostsLink'), 'посты объекта');
-  assert(d.querySelector('[data-access-view="posts"]').getAttribute('aria-pressed') === 'true' && accessRows().length === 1, 'вторая ссылка — посты консьержа');
-  accessView('keys');
   click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
   scopeTo('Отрадное');
   const ops = Array.from(d.querySelectorAll('#objOps [data-action]')).map(b => b.dataset.action + ':' + b.textContent.replace(/^(call_\w+|swap_horiz)/, ''));
@@ -3899,7 +4393,7 @@ async function step15Checks() {
   viewRow('premises');
   const premHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
   assert(cardType() === 'Помещения' && tblCount() === '(814)' &&
-    premHeads.join('|') === 'Помещение|Дом › подъезд › этаж|Тип|Код вызова|Членов|Устройств|Панелей вызывают|Ключей и кодов',
+    premHeads.join('|') === 'Помещение|Дом › подъезд › этаж|Тип|Код вызова|Членов|Устройств|Панелей вызывают|Трубка или монитор|Ключей и кодов',
     'таблица помещений: 814 строк, столбцы ' + premHeads.join(', '));
   assert(Array.from(d.querySelectorAll('#dataTable th')).every(th => th.getAttribute('scope') === 'col' && th.hasAttribute('aria-sort')) &&
     d.getElementById('tblCount').getAttribute('aria-live') === 'polite' && pressed('all'),
@@ -4280,16 +4774,7 @@ async function step15Checks() {
   cancelModal();
   assert(!modalVisible() && byType('house') === housesBefore, 'отмена мастера — дома нет');
 
-  console.log('— мастер: конфликты с домами объекта, кодом консьержа и кодами доступа —');
-  scopeTo('CityBay (Сити Бэй)');
-  click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
-  accessView('posts');
-  click(d.getElementById('addButton'), 'новый пост');
-  type(d.getElementById('cName'), 'Охрана CityBay');
-  d.getElementById('cCode').value = '701';
-  okLater('cOk', 'создать пост');
-  assert(!modalVisible() && cardType() === 'Пост консьержа', 'в CityBay пост консьержа с кодом 701');
-  accessView('keys');
+  console.log('— мастер: конфликты с домами объекта и кодами доступа (консьержа нет — шаг 16) —');
   change(scopeSelect, '');
   click(d.querySelector('.tree-tab[data-tab="addr"]'), 'lens addr');
   menu(liByName('addr', 'Юрловский проезд'), 'add-house-wizard');
@@ -4318,8 +4803,8 @@ async function step15Checks() {
   wzTo(2);
   type(d.getElementById('wzStart'), '700');
   wzTo(5);
-  assert(line('wzConflicts').includes('код 701 у «Квартира 701» (Юрловский проезд, дом 9) — это код вызова консьержа «Охрана CityBay»') &&
-    wzCreate().disabled, 'код квартиры совпал с кодом консьержа — «Создать» недоступно');
+  assert(!line('wzConflicts').includes('консьерж') && !line('wzConflicts').includes('код 701 у «Квартира 701»'),
+    'кода консьержа больше нет — код 701 в CityBay свободен: ' + line('wzConflicts').slice(0, 80));
   wzTo(0);
   pickObj('wz', t => t.includes('«Отрадное»'));
   wzTo(2);
@@ -4380,10 +4865,10 @@ async function step15Checks() {
   tblFilter('nonliving');
   click(ioBtn('export', 'premises'), 'экспорт помещений');
   let f = await lastFile();
-  assert(f.name === 'помещения — Раменки-парк.csv' && f.bom && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код' && f.lines.length === 13,
+  assert(f.name === 'помещения — Раменки-парк.csv' && f.bom && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код;трубка или монитор' && f.lines.length === 13,
     'экспорт помещений: с фильтром «Нежилые» — 12 строк, заголовки как у импорта, UTF-8 с BOM: ' + f.name + ', ' + f.lines.length);
-  assert(f.lines.includes('"дом 14, корп. 2";Подъезд 1;1;1;Офис;901') && f.lines.includes('"дом 14, корп. 2";;-1;115;Машиноместо;115'),
-    'строки: дом, подъезд, этаж-уровень, номер, тип, код; запятая в имени дома — в кавычках: ' + f.lines[1]);
+  assert(f.lines.includes('"дом 14, корп. 2";Подъезд 1;1;1;Офис;901;') && f.lines.includes('"дом 14, корп. 2";;-1;115;Машиноместо;115;'),
+    'строки: дом, подъезд, этаж-уровень, номер, тип, код, трубка или монитор (пусто — нет); запятая в имени дома — в кавычках: ' + f.lines[1]);
   assert(lastToast().textContent.includes('Выгружено строк: 12'), 'тост: ' + lastToast().textContent);
   tblFilter('all');
   type(d.getElementById('tblSearch'), 'код 901');
@@ -4430,7 +4915,7 @@ async function step15Checks() {
     'окно импорта: файл или текст, строка про Excel, «Импортировать» недоступно');
   click(d.getElementById('impTemplate'), 'шаблон');
   f = await lastFile();
-  assert(f.name === 'шаблон — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код' && f.lines.length === 3 &&
+  assert(f.name === 'шаблон — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код;трубка или монитор' && f.lines.length === 3 &&
     f.lines[2].includes('-1 Паркинг'), 'шаблон: заголовки и две строки для примера: ' + f.lines.join(' / '));
   impText('');
   assert(line('impErr').includes('Файл пустой'), 'пусто — ошибка: ' + line('impErr'));
@@ -4469,7 +4954,7 @@ async function step15Checks() {
     d.getElementById('impPreview').getAttribute('aria-live') === 'polite', 'импортируются только строки без ошибок: ' + d.getElementById('impOk').textContent);
   click(d.getElementById('impErrors'), 'скачать ошибки');
   f = await lastFile();
-  assert(f.name === 'ошибки — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код;ошибка' && f.lines.length === 8 &&
+  assert(f.name === 'ошибки — помещения.csv' && f.lines[0] === 'дом;подъезд;этаж;номер;тип;код;трубка или монитор;ошибка' && f.lines.length === 8 &&
     f.lines[1].endsWith('переносить помещения импортом нельзя"'), 'строки с ошибками скачиваются с колонкой «ошибка»: ' + f.lines[1]);
   assert(byType('entrance') === entrBefore, 'предпросмотр ничего не создал');
   click(d.getElementById('impOk'), 'импортировать');
@@ -4720,7 +5205,6 @@ async function step15Checks() {
   console.log('— ключи и коды: таблица и массовая блокировка —');
   scopeTo('Отрадное');
   click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
-  accessView('keys');
   viewRow('keys');
   const keyHeads = Array.from(d.querySelectorAll('#dataTable th')).map(th => th.textContent.replace(/arrow_\w+/, '').trim());
   assert(cardType() === 'Ключи и коды' && keyHeads.join('|') === 'Владелец|Вид|UID или код|Подпись|Где действует|Срок|Статус' &&
@@ -4918,7 +5402,7 @@ async function step15Checks() {
   const opsBtn = d.getElementById('opsServerBtn');
   opsBtn.focus();
   click(opsBtn, 'Сменить сервер…');
-  assert(line('svPlan').includes('Переедут 226 SIP-учёток: 7 панелей') && line('svPlan').includes('станут «нужно записать: сервер»') &&
+  assert(line('svPlan').includes('Переедут 225 SIP-учёток: 7 панелей') && line('svPlan').includes('станут «нужно записать: сервер»') &&
     line('svPlan').includes('звонки на объект') && d.getElementById('svOk').disabled, 'предпросмотр: сколько учёток переедет, запись панелей, перерыв в звонках: ' + line('svPlan'));
   type(d.getElementById('svConfirm'), 'Отрадное');
   click(d.getElementById('svOk'), 'перенести');
@@ -5358,7 +5842,6 @@ async function step15Checks() {
   console.log('— шаг 8: выданный ключ — «Записать в N панелей сейчас» —');
   scopeTo('Отрадное');
   click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
-  accessView('keys');
   click(d.getElementById('addButton'), 'выдать ключ');
   change(d.getElementById('kHolderType'), 'service');
   type(d.getElementById('kService'), 'шаг 8');
@@ -5371,13 +5854,12 @@ async function step15Checks() {
   assert(!modalVisible(), 'окно закрылось, запись идёт');
   await sleep(700);
   assert(/Записано в \d+ из 10 панелей/.test(lastToast().textContent), 'панели записаны: ' + lastToast().textContent);
-  accessView('posts');
-  openAccessRow('Пост охраны');
-  click(d.getElementById('postEdit'), 'изменить пост');
-  type(d.getElementById('cHost'), '192.168.10.99');
-  click(d.getElementById('cOk'), 'сохранить пост');
+  openAccessRow('шаг 8');
+  click(d.getElementById('keyEdit'), 'изменить ключ');
+  type(d.getElementById('kValue'), '0B0C0D0F');
+  click(d.getElementById('kOk'), 'сохранить ключ');
   assert(modalVisible() && line('writeOffer').includes('сохранён') && /^Записать в \d+ (панель|панели|панелей) сейчас$/.test(line('writeNowBtn')),
-    'и после правки поста: ' + line('writeNowBtn'));
+    'и после правки ключа (раньше — поста консьержа): ' + line('writeNowBtn'));
   click(d.getElementById('writeLater'), 'Позже');
   assert(!modalVisible() && lastToast().textContent.includes('ждёт записи в'), '«Позже» — окно закрыто, тост напоминает: ' + lastToast().textContent);
 
@@ -5465,7 +5947,6 @@ async function step15Checks() {
   change(meta('contractDate'), '15.04.2026');
   assert(meta('contractDate').value === '15.04.2026' && !d.getElementById('fm-contractDate-err'), 'дата договора сохранена');
   click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
-  accessView('keys');
   click(d.getElementById('addButton'), 'выдать ключ');
   assert(d.getElementById('kFrom').placeholder === 'ДД.ММ.ГГГГ' && d.getElementById('kUntil').placeholder === 'ДД.ММ.ГГГГ', 'в окне ключа — те же поля');
   change(d.getElementById('kHolderType'), 'service');
@@ -5592,7 +6073,6 @@ async function step15Checks() {
 
   console.log('— шаг 9: «Нужно записать в панели» — панели списком, «и ещё N» —');
   click(d.querySelector('.tree-tab[data-tab="access"]'), 'вкладка «Доступ»');
-  accessView('keys');
   click(d.getElementById('addButton'), 'выдать ключ');
   change(d.getElementById('kHolderType'), 'service');
   type(d.getElementById('kService'), 'шаг 9');
@@ -5633,13 +6113,6 @@ async function step15Checks() {
     'массовая блокировка — итог над таблицей и то же окно: ' + line('writeOffer'));
   click(d.getElementById('writeLater'), 'Позже');
   click(bulkBtn('clear'), 'снять');
-  accessView('posts');
-  openAccessRow('Пост охраны');
-  click(d.getElementById('postDelete'), 'удалить пост');
-  confirmOk();
-  assert(modalVisible() && /^Пост «.+» удалён/.test(line('writeOffer')) && !!d.getElementById('writeNowBtn'), 'удаление поста: ' + line('writeOffer'));
-  click(d.getElementById('writeLater'), 'Позже');
-  accessView('keys');
 
   console.log('— шаг 9: поиск помещения — «7Б 5»: дом и номер ровно 5; похожие — отдельно —');
   peopleTab();
@@ -5756,26 +6229,29 @@ async function step15Checks() {
   await step13Checks();
   await step14Checks();
   await step15Checks();
+  await step16Checks();
+  await step17Checks();
+  setFuture(true);
 
-  console.log('— миграция снимка v12 → v19 —');
+  console.log('— миграция снимка v12 → v21 —');
   await migrationCheck();
 
-  console.log('— миграция снимка v13 → v19: поля панели —');
+  console.log('— миграция снимка v13 → v21: поля панели —');
   await migrationV13Check();
 
-  console.log('— миграция снимка v14 → v19: без ключей и консьержа —');
+  console.log('— миграция снимка v14 → v21: без ключей и консьержа —');
   await migrationV14Check();
 
-  console.log('— миграция снимка v15 → v19: примечание, договор, роль —');
+  console.log('— миграция снимка v15 → v21: примечание, договор, роль —');
   await migrationV15Check();
 
-  console.log('— шаг 10: миграция снимка v16 → v19: два пути открытия —');
+  console.log('— шаг 10: миграция снимка v16 → v21: два пути открытия —');
   await migrationV16Check();
 
-  console.log('— шаг 11: миграция снимка v17 → v19: сервер SIP-клиента —');
+  console.log('— шаг 11: миграция снимка v17 → v21: сервер SIP-клиента —');
   await migrationV17Check();
 
-  console.log('— шаг 13: миграция снимка v18 → v19: записи удалённых ключей —');
+  console.log('— шаг 13: миграция снимка v18 → v21: записи удалённых ключей —');
   await migrationV18Check();
 
   console.log('\nвсего за', Date.now() - t0, 'ms');

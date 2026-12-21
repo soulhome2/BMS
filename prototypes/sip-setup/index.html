@@ -1176,8 +1176,8 @@
     }
     .tree-panel.lens-people .tree-toolbar { display: none; }
 
-    /* Вкладка «Доступ»: два списка (ключи и коды, посты консьержа) и фильтры
-       по статусу. Выделения пачкой здесь тоже нет */
+    /* Вкладка «Доступ»: ключи и коды и фильтры по статусу (будущая функция,
+       видна при включённом пункте меню «Демо»). Выделения пачкой здесь тоже нет */
     .tree-panel.lens-access .tree-toolbar { display: none; }
     .access-bar {
       display: none;
@@ -2536,6 +2536,11 @@
     /* Шаг 11 (В.11): серое пояснение с иконкой — отдельный блок, а не
        хвост таблицы или кнопки: отступ сверху от предыдущего элемента и
        снизу — до заголовка следующего раздела. Одно правило на все места */
+    /* Шаг 16: будущая функция, не этап 1 — ключи и коды. Плашка видна
+       только при включённом пункте меню «Демо» «Будущие функции» */
+    .note-row.future-note { background: var(--one-warning-bg); color: var(--one-warning-text); }
+    .note-row.future-note .material-symbols-outlined { color: var(--one-warning-icon); }
+    .access-bar > .note-row.future-note { padding: 8px 12px; font-size: 12px; margin: 0; }
     * + .note-row { margin-top: 14px; }
     .note-row + .note-row { margin-top: 8px; }
     .note-row:last-child { margin-bottom: 14px; }
@@ -3613,7 +3618,7 @@
           <span aria-hidden="true" class="material-symbols-outlined">group</span>
           Жильцы
         </button>
-        <button class="tree-tab" data-tab="access" type="button" title="Ключи и коды доступа и посты консьержа выбранного объекта: то, что облако записывает в панели на случай обрыва связи">
+        <button class="tree-tab hidden" data-tab="access" type="button" title="Позже, не этап 1: ключи и коды доступа выбранного объекта, которые облако запишет в панели. На этапе 1 ключи и коды УК заводит в самой панели">
           <span aria-hidden="true" class="material-symbols-outlined">key</span>
           Доступ
         </button>
@@ -3677,7 +3682,7 @@
       <div class="detail-empty" id="detailEmpty">
         <span aria-hidden="true" class="material-symbols-outlined">apartment</span>
         <div class="title">Ничего не выбрано</div>
-        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение или панель в дереве слева, жильца — во вкладке «Жильцы», ключ или пост консьержа — во вкладке «Доступ»</div>
+        <div class="sub">Выберите страну, элемент адреса, объект, дом, подъезд, этаж, помещение или панель в дереве слева, жильца — во вкладке «Жильцы»</div>
       </div>
 
       <div class="detail-card hidden" id="detailCard">
@@ -3893,8 +3898,11 @@
       }
     };
 
-    // В этапе 1 драйверы есть только для Beward и BAS-IP
-    const VENDORS = ['Beward', 'BAS-IP'];
+    // Производители этапа 1. Шаг 17 (А10; решение 18 ЗАДАЧИ): к Beward и
+    // BAS-IP добавлен Hikvision — пилот в Минске, ЖК «Депо», терминалы СКУД
+    // MinMoe (0005/24)
+    const VENDORS = ['Beward', 'BAS-IP', 'Hikvision'];
+    const VENDORS_TEXT = 'Beward, BAS-IP и Hikvision';
     // Шаг 10: два пути открытия, оба сразу, а не один на выбор (Концепция
     // §3.1 п. 6): в звонке — жилец нажимает кнопку в приложении, оно шлёт
     // панели DTMF-код; из админки — облако шлёт панели HTTP-команду на
@@ -3904,25 +3912,54 @@
     const UNLOCK_SHORT = { dtmf: 'DTMF в звонке', http: 'HTTP-команда' };
 
     // Справочник моделей панелей — демо. Свободного текста модели нет: от
-    // модели зависят шаблон RTSP, число реле и способы открытия. Названия,
-    // шаблоны и реле — общее знание о Beward и BAS-IP, на панелях не
-    // проверены (так и сказано в справочнике в «Настройках установки»).
-    // Шаблоны RTSP — те же, что были в прототипе до справочника.
+    // модели зависят шаблон RTSP, число реле и способы открытия.
+    // Шаг 17 (А10): модели — те, что назвали продажи (BAS-IP AA-14, AA-12,
+    // AA-07, AV-09; Beward серий DKS-15 и DKS-20), обозначения подобраны
+    // прототипом; реле, шаблоны RTSP и DTMF-коды — демо, на панелях не
+    // проверены (source). Hikvision — терминал MinMoe DS-K1T671M по
+    // документации производителя (0005/24): SIP — с прошивки V4.3x, дверь
+    // открывает команда веб-API ISAPI, поток — rtsp://<адрес>:554/
+    // Streaming/Channels/101; DTMF-код открытия в звонке у терминалов не
+    // найден (dtmfUnknown, dtmf пуст); путь ISAPI для записи SIP-учётки не
+    // найден (writeUnknown). На устройстве ничего не проверено.
     // {host} — адрес панели из карточки.
     // dtmf — DTMF-код открытия по умолчанию для новой панели этой модели
     // (шаг 10): демо-значение, на панелях не проверено, как и остальное.
     // stage1: false — модель не годится для этапа 1: из админки дверь не
     // открыть (критерий 5 требует оба пути)
+    const MODEL_DEMO_SOURCE = 'демо, параметры не проверены';
+    const MODEL_DOC_SOURCE = 'по документации производителя, на устройстве не проверено';
     const PANEL_MODELS = [
-      { id: 'beward-dks15374', vendor: 'Beward', label: 'DKS-15374', relays: 2, unlocks: ['dtmf', 'http'],
-        rtsp: 'rtsp://{host}/av0_0', fw: '3.2.1', dtmf: '1#' },
-      { id: 'beward-dks15122', vendor: 'Beward', label: 'DKS-15122', relays: 1, unlocks: ['dtmf'],
-        rtsp: 'rtsp://{host}/av0_0', fw: '2.9.4', dtmf: '1#', stage1: false },
-      { id: 'basip-av03bd', vendor: 'BAS-IP', label: 'AV-03BD', relays: 2, unlocks: ['dtmf', 'http'],
-        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.6.0', dtmf: '*1' },
-      { id: 'basip-aa12fb', vendor: 'BAS-IP', label: 'AA-12FB', relays: 1, unlocks: ['dtmf', 'http'],
-        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.4.2', dtmf: '*1' }
+      { id: 'beward-dks15374', vendor: 'Beward', label: 'DKS-15374', series: 'DKS-15', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}/av0_0', fw: '3.2.1', dtmf: '1#', source: MODEL_DEMO_SOURCE },
+      { id: 'beward-dks15122', vendor: 'Beward', label: 'DKS-15122', series: 'DKS-15', relays: 1, unlocks: ['dtmf'],
+        rtsp: 'rtsp://{host}/av0_0', fw: '2.9.4', dtmf: '1#', stage1: false, source: MODEL_DEMO_SOURCE },
+      { id: 'beward-dks20210', vendor: 'Beward', label: 'DKS-20210', series: 'DKS-20', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}/av0_0', fw: '3.4.0', dtmf: '1#', source: MODEL_DEMO_SOURCE },
+      { id: 'basip-aa14fb', vendor: 'BAS-IP', label: 'AA-14FB', series: 'AA-14', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.8.1', dtmf: '*1', source: MODEL_DEMO_SOURCE },
+      { id: 'basip-aa12fb', vendor: 'BAS-IP', label: 'AA-12FB', series: 'AA-12', relays: 1, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.4.2', dtmf: '*1', source: MODEL_DEMO_SOURCE },
+      { id: 'basip-aa07fb', vendor: 'BAS-IP', label: 'AA-07FB', series: 'AA-07', relays: 1, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.6.0', dtmf: '*1', source: MODEL_DEMO_SOURCE },
+      { id: 'basip-av09', vendor: 'BAS-IP', label: 'AV-09', series: 'AV-09', relays: 2, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:8554/ch01', fw: '3.6.0', dtmf: '*1', source: MODEL_DEMO_SOURCE },
+      { id: 'hikvision-ds-k1t671m', vendor: 'Hikvision', label: 'DS-K1T671M', series: 'MinMoe', relays: 1, unlocks: ['dtmf', 'http'],
+        rtsp: 'rtsp://{host}:554/Streaming/Channels/101', fw: 'V4.39', dtmf: '', dtmfUnknown: true, writeUnknown: true,
+        sipFrom: 'V4.3x', openApi: 'ISAPI', source: MODEL_DOC_SOURCE }
     ];
+    // Модели прежних справочников, которых больше нет (шаг 17): панель с
+    // такой моделью читается без модели, прежнее название — в legacy.model,
+    // карточка просит выбрать модель
+    const RETIRED_MODELS = { 'basip-av03bd': 'BAS-IP AV-03BD' };
+    // Что известно о DTMF-коде модели — для подписей
+    const modelDtmfText = (x) => x ? (x.dtmf ? x.dtmf + ' — ' + x.source
+      : 'не известен — ' + (x.dtmfUnknown ? 'в документации производителя не найден, проверить на устройстве' : x.source)) : '';
+    // Hikvision (0005/24 §4): путь ISAPI для записи SIP-учётки не найден
+    const HIK_WRITE_NOTE = 'Hikvision: путь веб-API (ISAPI) для записи SIP-учётки и сервера не найден (0005/24). Пока он не найден, ' +
+      'учётку и сервер вводит монтажник в веб-интерфейсе терминала; запись из облака здесь — имитация';
+    const HIK_DTMF_NOTE = 'Hikvision: DTMF-код открытия в звонке у терминалов MinMoe в документации не найден — проверить на устройстве. ' +
+      'Если DTMF не сработает, дверь открывает та же команда облака (ISAPI), что и вне звонка (0005/24 §3)';
     const DEMO_UNVERIFIED = 'демо, не проверено';
     const canUnlock = (model, way) => !model || model.unlocks.indexOf(way) !== -1;
     // Почему модель не умеет путь открытия, или пусто
@@ -4001,8 +4038,6 @@
     // SIP-номера выдаёт сервер: следующий свободный из диапазона. Диапазоны
     // панелей и устройств жильцов раздельные и от номера помещения не зависят.
     // Учётка жильца выдаётся на устройство, а не на помещение и не на человека.
-    // Пост консьержа — тоже телефон или планшет со своей учёткой: его номер
-    // из диапазона устройств
     const SIP_RANGES = {
       panel: { from: 9001, to: 9999 },
       device: { from: 10001, to: 89999 }
@@ -4047,6 +4082,15 @@
     // каждое открытие начиналось с демо-набора, а не с чужих правок,
     // оставшихся в браузере от прошлого показа.
     const PERSIST = false;
+    // v21 (шаг 17): у объекта — «Куплено SIP-учёток» (sipPaid: целое или
+    // пусто — лимит не задан; снимок v20 и старше — пусто); у помещения —
+    // признак «Трубка или монитор в квартире» (handset; в старых — нет);
+    // справочник моделей заменён моделями продаж и Hikvision: панель с
+    // моделью, которой больше нет (AV-03BD), читается без модели, прежнее
+    // название — в legacy.model.
+    // v20 (шаг 16): постов консьержа больше нет — консьержа по плану не
+    // делаем (Б16). В снимке v15–v19 список concierges при чтении
+    // отбрасывается, в записанном в панель поле concierge не учитывается.
     // v18 (шаг 11): у SIP-клиента из админки — один сервер учётки (server):
     // одна учётка — один сервер. Снимок v17 без поля получает первый сервер
     // помещений человека (migrateDeviceServers). В журнале открытий — демо-
@@ -4079,8 +4123,8 @@
     // normalizeState(): аккаунты становятся людьми, членствами и устройствами,
     // список серверов собирается из демо-набора и серверов объектов.
     // Снимки старше v11 не читаются
-    const STORAGE_KEY = 'sip-setup-v19';
-    const LEGACY_STORAGE_KEYS = ['sip-setup-v18', 'sip-setup-v17', 'sip-setup-v16', 'sip-setup-v15', 'sip-setup-v14', 'sip-setup-v13', 'sip-setup-v12', 'sip-setup-v11'];
+    const STORAGE_KEY = 'sip-setup-v21';
+    const LEGACY_STORAGE_KEYS = ['sip-setup-v20', 'sip-setup-v19', 'sip-setup-v18', 'sip-setup-v17', 'sip-setup-v16', 'sip-setup-v15', 'sip-setup-v14', 'sip-setup-v13', 'sip-setup-v12', 'sip-setup-v11'];
 
     // root — адресные деревья (по одному на страну), objects — объекты
     // обслуживания вне адреса, bindings — исключения из зон панелей,
@@ -4094,8 +4138,8 @@
     // premiseId, role, from, until } (пустой срок — бессрочно); devices —
     // устройства { id, kind, os, model, sipNumber, password, personIds,
     // pushAt, lastSeen, disabled }.
-    // accessKeys — ключи и коды доступа, concierges — посты консьержа (см.
-    // раздел «ДОСТУП»). keyGhosts (v19, шаг 13) — записи удалённых ключей,
+    // accessKeys — ключи и коды доступа (см. раздел «ДОСТУП»; в интерфейсе —
+    // только при включённых будущих функциях, см. «БУДУЩИЕ ФУНКЦИИ»). keyGhosts (v19, шаг 13) — записи удалённых ключей,
     // ещё оставшиеся в панелях (см. «ЗАПИСИ УДАЛЁННЫХ КЛЮЧЕЙ В ПАНЕЛЯХ»).
     // role — демо-роль, под которой смотрят прототип (см. «РОЛИ»): это
     // настройка показа, а не данные установки.
@@ -4106,7 +4150,7 @@
         cfg: Object.assign({}, DEFAULT_CFG), root: [], objects: [], bindings: [], customTypes: [],
         servers: DEFAULT_SERVERS.slice(), scopeId: null,
         people: [], members: [], devices: [],
-        accessKeys: [], concierges: [], keyGhosts: [],
+        accessKeys: [], keyGhosts: [],
         sipSeq: freshSipSeq(),
         role: 'cloud'
       };
@@ -4131,7 +4175,7 @@
       state.bindings.forEach(b => bump(b.id));
       state.customTypes.forEach(t => bump(t.key));
       // Жильцы тоже живут вне дерева и берут номера из того же счётчика
-      [state.people, state.members, state.devices, state.accessKeys, state.concierges]
+      [state.people, state.members, state.devices, state.accessKeys]
         .forEach(list => (list || []).forEach(x => bump(x.id)));
       (state.keyGhosts || []).forEach(g => bump(g.gid));
     }
@@ -4167,9 +4211,9 @@
           people: Array.isArray(data.people) ? data.people : null,
           members: Array.isArray(data.members) ? data.members : null,
           devices: Array.isArray(data.devices) ? data.devices : null,
-          // До v15 ключей, кодов и постов консьержа нет — пустые списки
+          // До v15 ключей и кодов нет — пустой список. Посты консьержа
+          // (concierges, v15–v19) не читаются: консьержа нет (v20)
           accessKeys: Array.isArray(data.accessKeys) ? data.accessKeys : [],
-          concierges: Array.isArray(data.concierges) ? data.concierges : [],
           // До v19 записей удалённых ключей нет — их соберёт по панелям
           // первое сохранение (syncKeyGhosts): метки без ключа станут
           // «записью без ключа»
@@ -4184,7 +4228,12 @@
     }
 
     // Снимок старой схемы не должен ломать карточку: значения, которых в
-    // прототипе больше нет, сводятся к действующим или удаляются
+    // прототипе больше нет, сводятся к действующим или удаляются.
+    // limitPremises и limitPanels — лимиты тарифа на помещения и панели
+    // (до v11), их убрали вместе с тарифом и подпиской. Шаг 17 вернул лимит
+    // осознанно и по-другому: купленные SIP-учётки объекта (sipPaid, Б19) —
+    // телефоны и панели вместе; старые лимиты в него не переводятся: это
+    // другое число
     const DROPPED_OBJECT_KEYS = ['plan', 'status', 'since', 'until', 'limitPremises', 'limitPanels'];
 
     function normalizeState() {
@@ -4202,21 +4251,34 @@
         migrateAccounts();
       }
       if (!Array.isArray(state.accessKeys)) state.accessKeys = [];
-      if (!Array.isArray(state.concierges)) state.concierges = [];
+      delete state.concierges;
       if (!Array.isArray(state.keyGhosts)) state.keyGhosts = [];
       if (!ROLE_LIST.some(r => r.value === state.role)) state.role = 'cloud';
       (function walk(list) {
         list.forEach(n => {
           if (n.meta && n.meta.realm !== undefined) delete n.meta.realm;
+          // v21: признак «трубка или монитор» — только да или нет
+          if (n.type === 'premise') n.meta.handset = n.meta.handset === true;
           if (n.type === 'panel' && n.meta.blocked === undefined) n.meta.blocked = false;
           if (n.type === 'panel') {
             if (VENDORS.indexOf(n.meta.vendor) === -1) n.meta.vendor = VENDORS[0];
             // До v14 у панели одно поле IP, модель свободным текстом и RTSP
             if (n.meta.host === undefined) migratePanel(n);
             migrateUnlock(n.meta);
+            // v21: модели, которой больше нет в справочнике, — без модели;
+            // прежнее название — в предупреждении карточки
+            if (n.meta.modelId && !findModel(n.meta.modelId)) {
+              n.meta.legacy = Object.assign({}, n.meta.legacy || {}, { model: RETIRED_MODELS[n.meta.modelId] || n.meta.modelId });
+              n.meta.modelId = '';
+            }
+            // v20: поста консьержа в записанном больше нет
+            if (n.meta.written) delete n.meta.written.concierge;
+            if (n.meta.demo && n.meta.demo.sip && typeof n.meta.demo.sip === 'object') delete n.meta.demo.sip.concierge;
           }
           if (n.type === 'object') {
             DROPPED_OBJECT_KEYS.forEach(k => { delete n.meta[k]; });
+            // v21: купленных SIP-учёток в старом снимке нет — лимит не задан
+            n.meta.sipPaid = paidValue(n.meta.sipPaid);
             // До v16 у договора только УК и номер — новые поля пустые
             CONTRACT_KEYS.forEach(k => { if (typeof n.meta[k] !== 'string') n.meta[k] = ''; });
             // Сервер объекта не теряется: серверы стенда заменяются по
@@ -4242,8 +4304,6 @@
       };
       collectAll('panel').forEach(n => bump('panel', n.meta.sipNumber));
       state.devices.forEach(d => bump('device', d.sipNumber));
-      // Учётка поста консьержа — из того же диапазона, что и устройства
-      state.concierges.forEach(c => bump('device', c.sipNumber));
       state.sipSeq = seq;
     }
 
@@ -4575,6 +4635,65 @@
       return Object.assign(out, { company: company || '', contract: contract || '' }, extra || {});
     }
 
+    // ===== КУПЛЕННЫЕ SIP-УЧЁТКИ (шаг 17, А6; Б19, критерий 8 этапа 1) =====
+    // Лимит — на объект: sipPaid — сколько SIP-учёток куплено, пусто — лимит
+    // не задан. Допущение прототипа (0006/08, вопрос 4 без ответа): число
+    // вводит интегратор в карточке объекта. Занято — панели объекта и
+    // устройства его жильцов (телефоны, планшеты, SIP-клиенты) вместе, как
+    // в строке «SIP-учёток на объекте»: устройство человека с помещениями в
+    // двух объектах занимает учётку в обоих. Сверх купленного учётка не
+    // выдаётся: новая панель, мастер «Новый дом», SIP-клиент, приглашение.
+    // Разово или за период платят — не решено, здесь не изображается
+    const PAID_MAX = 100000;
+    function paidValue(v) {
+      if (v === '' || v == null) return '';
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 0 && n <= PAID_MAX ? n : '';
+    }
+    const hasPaid = (obj) => !!obj && obj.meta.sipPaid !== '' && obj.meta.sipPaid != null;
+    const accountsUsed = (obj) => panelsOf(obj).length + devicesInScope(objectPeople(obj)).length;
+    const accountsLeft = (obj) => hasPaid(obj) ? obj.meta.sipPaid - accountsUsed(obj) : Infinity;
+    const PAID_NOTE = 'Допущение прототипа: число купленных SIP-учёток вписывает интегратор в карточке объекта. Учётки панелей и ' +
+      'устройств жильцов (телефоны, планшеты, SIP-клиенты) считаются вместе. Пусто — лимит не задан. Разово или за период за них ' +
+      'платят — не решено, здесь не показано';
+    // «занято N из M» или «занято N, лимит не задан»
+    const accountsText = (obj) => 'занято ' + accountsUsed(obj) + (hasPaid(obj) ? ' из ' + obj.meta.sipPaid : ', лимит не задан');
+    // Состояние лимита для плашки: запас, почти исчерпан, исчерпан
+    function paidState(obj) {
+      if (!hasPaid(obj)) return { cls: 'mute', text: 'лимит не задан' };
+      const left = accountsLeft(obj);
+      if (left <= 0) return { cls: 'off', text: left < 0 ? 'сверх купленного на ' + (-left) : 'исчерпан' };
+      if (left <= Math.max(3, Math.ceil(obj.meta.sipPaid * 0.05))) return { cls: 'warn', text: 'почти исчерпан: свободно ' + left };
+      return { cls: 'on', text: 'свободно ' + left };
+    }
+    // Хватит ли купленных учёток на need новых; нет — текст отказа
+    function limitError(obj, need) {
+      if (!hasPaid(obj) || !need) return '';
+      const used = accountsUsed(obj);
+      if (used + need <= obj.meta.sipPaid) return '';
+      return 'SIP-учётки объекта «' + obj.name + '» закончились: занято ' + used + ' из ' + obj.meta.sipPaid + ', докупите учётки' +
+        (need > 1 ? ' (нужно ещё ' + need + ', свободно ' + Math.max(0, obj.meta.sipPaid - used) + ')' : '') +
+        ' — новое число впишите в карточке объекта, поле «Куплено SIP-учёток»';
+    }
+    // Объединение: купленные складываются; у кого-то лимит не задан — и у
+    // объединённого не задан (допущение прототипа)
+    const mergedPaid = (a, b) => hasPaid(a) && hasPaid(b) ? a.meta.sipPaid + b.meta.sipPaid : '';
+
+    // Демо: купленные SIP-учётки. Видно и запас, и почти исчерпанный
+    // лимит, и исчерпанный, и объект, где лимит не задан
+    const DEMO_PAID = {
+      'Отрадное': 300, 'Раменки-парк': 'tight', 'CityBay (Сити Бэй)': 600, 'Новые Химки': '',
+      'Ивановские дачи': 'full', 'улица Садовая, дом 12': 10, 'Baker Street Estate': 20
+    };
+    function seedPaid() {
+      state.objects.forEach(o => {
+        const v = DEMO_PAID[o.name];
+        const used = accountsUsed(o);
+        // tight — свободно две учётки, full — свободных нет
+        o.meta.sipPaid = v === 'tight' ? used + 2 : v === 'full' ? used : paidValue(v);
+      });
+    }
+
     // --- кирпичи демо-набора ---
     const addTo = (parent, node) => { (parent.children = parent.children || []).push(node); return node; };
 
@@ -4589,7 +4708,7 @@
     }
 
     function mkObject(name, server, contract, auto) {
-      const o = mk(name, 'object', Object.assign({ server: server, auto: !!auto }, contract));
+      const o = mk(name, 'object', Object.assign({ server: server, auto: !!auto, sipPaid: '' }, contract));
       state.objects.push(o);
       return o;
     }
@@ -4605,7 +4724,7 @@
     }
 
     function mkPremise(floor, code, ptype, number, callCode) {
-      const meta = { ptype: ptype, number: String(number), callCode: String(callCode), alsoLevels: '' };
+      const meta = { ptype: ptype, number: String(number), callCode: String(callCode), alsoLevels: '', handset: false };
       return addTo(floor, mk(premiseName(meta, code), 'premise', meta));
     }
 
@@ -4655,17 +4774,16 @@
       const access = seedAccess();
       seedPanelStates();
       seedRoutes();
+      seedPaid();
       // Ключ Козлова потерян и заблокирован сегодня утром, а панели ещё не
       // записаны: в них он пока есть — «нужно записать: ключи и коды»
       access.lost.blocked = true;
       access.lost.blockedAt = DEMO_TODAY + ' 09:05';
     }
 
-    // --- доступ в демо-наборе: ключи, коды, посты консьержа ---
-    // Всё детерминировано от DEMO_TODAY (кроме паролей постов — их не
-    // показывают). Ключи и коды — в «Отрадном», CityBay и «Раменки-парк»;
-    // пост консьержа с прямым адресом и кодом 0 — в «Отрадном», без
-    // прямого адреса, по кнопке — в «Раменки-парк», в CityBay консьержа нет.
+    // --- доступ в демо-наборе: ключи и коды ---
+    // Всё детерминировано от DEMO_TODAY. Ключи и коды — в «Отрадном», CityBay
+    // и «Раменки-парк». Постов консьержа нет (шаг 16: консьержа не делаем).
     // Возвращает ключ, который заблокируют уже после записи панелей: его
     // ещё не удалили из них — панели ждут записи «ключи и коды»
     function seedAccess() {
@@ -4680,12 +4798,6 @@
           scope: 'object', houseId: '', panelIds: [], from: '', until: '', blocked: false, blockedAt: '' }, spec);
         state.accessKeys.push(k);
         return k;
-      };
-      const post = (o, spec) => {
-        const c = Object.assign({ id: nid('cg'), objectId: o.id, name: '', sipNumber: issueSip('device'), password: rndPwd(),
-          host: '', callCode: '', button: false, scope: 'object', houseId: '', panelIds: [] }, spec);
-        state.concierges.push(c);
-        return c;
       };
 
       // «Отрадное»: жильцы квартиры 111, службы, истёкший, будущий и
@@ -4706,10 +4818,9 @@
       key(otr, 'rfid', '7E21A4C9', service('ремонт, кв. 112'), {
         scope: 'panels', panelIds: [panelIn(otr, 'Дверь: Подъезд 1').id], until: addDays(DEMO_TODAY, 10) });
       key(otr, 'code', '3092', service('ремонт лифтов'), { scope: 'house', houseId: h7b.id, from: '2026-12-01', until: '2026-12-05' });
-      post(otr, { name: 'Пост охраны у въезда', host: '192.168.10.20', callCode: '0' });
 
       // CityBay: код Иванова совпадает с кодом вызова квартиры 1021 —
-      // в карточке и в окне видно предупреждение. Консьержа нет
+      // в карточке и в окне видно предупреждение
       const cb = obj('CityBay (Сити Бэй)');
       const corp1 = houseIn(cb, 'дом 73, корп. 1');
       const corp2 = houseIn(cb, 'дом 7, корп. 2');
@@ -4720,8 +4831,7 @@
       key(cb, 'rfid', '04F1A2B3C4D5E6', person('cb3011@citybay.ru', premiseIn(corp2, 'Квартира 3011')), {
         scope: 'panels', panelIds: [panelIn(cb, 'Дверь: Секция 3').id] });
 
-      // «Раменки-парк»: ключ Сидорова на весь объект, офис, почта и уборка.
-      // Пост консьержа без прямого адреса — видно предупреждение
+      // «Раменки-парк»: ключ Сидорова на весь объект, офис, почта и уборка
       const rp = obj('Раменки-парк');
       const h14 = houseIn(rp, 'дом 14, корп. 2');
       key(rp, 'rfid', '04A9B8C7D6E5F4', person('sidorov@mail.ru', premiseIn(h14, 'Квартира 5')));
@@ -4729,7 +4839,6 @@
         scope: 'panels', panelIds: [panelIn(rp, 'дом 14, корп. 2 — входная группа').id, panelIn(rp, 'Дверь: Офис 1').id] });
       key(rp, 'code', '3579', service('почта'), { scope: 'panels', panelIds: [panelIn(rp, 'дом 14, корп. 2 — входная группа').id] });
       key(rp, 'code', '2468', service('уборка'), { scope: 'house', houseId: h14.id, from: '2026-09-01', until: '2026-12-31' });
-      post(rp, { name: 'Консьерж, дом 14 корп. 2', button: true, scope: 'house', houseId: h14.id });
       return { lost: lost };
     }
 
@@ -4931,10 +5040,16 @@
           flatNo: () => ++noHimki,
           email: (no) => 'himki' + no + '@mail.ru'
         });
+        // Шаг 17 (решение 18 ЗАДАЧИ): у второго подъезда — терминал СКУД
+        // Hikvision MinMoe, как в доме первого пилота (ЖК «Депо» в Минске).
+        // DTMF-код у терминала не известен (0005/24) — в демо он не задан
         addPanel(ent, 'Дверь: Подъезд ' + e + ' (Молодёжная)', '10.30.' + e + '.10', 'CAM-HM' + e,
-          { ptype: 'door', level: 1 });
+          e === 2 ? { ptype: 'door', level: 1, vendor: 'Hikvision', modelId: 'hikvision-ds-k1t671m' } : { ptype: 'door', level: 1 });
         himkiEnts.push(ent);
       }
+      // Шаг 17: в квартирах 15 и 16 — трубка или монитор: панель подъезда
+      // вызывает их по своей таблице, на телефоны вызов не уходит
+      collect(himkiEnts[1], 'premise').filter(p => p.meta.number === '15' || p.meta.number === '16').forEach(p => { p.meta.handset = true; });
 
       const odin = mkAddr(mo, RU, 'munDistrict', 'Одинцовский городской округ');
       const village = mkAddr(odin, RU, 'locality', 'село Ивановское');
@@ -5166,11 +5281,26 @@
     // открыты записи двух членов помещения — звонит-то один планшет.
     // noDevice — люди в сроке, которым вызов не придёт: устройств нет или все
     // отключены
+    // Шаг 17 (решение 20/04, исключение для домов с мониторами; 0006/08,
+    // вопрос 8): квартира с трубкой или монитором. Панель вызывает её по
+    // своей таблице — её заводит монтажник в самой панели; облако на неё не
+    // маршрутизирует, поэтому жильцы с членством там вызов с панели на
+    // телефоны не получают. «Сначала монитор, затем телефоны» облако не
+    // делает: это порядок настройки панели, на панелях не проверено
+    const isHandset = (p) => !!(p && p.meta && p.meta.handset);
+    const HANDSET_LABEL = 'Трубка или монитор в квартире';
+    const HANDSET_TEXT = 'Панель вызывает это помещение по своей таблице — её заводит монтажник в самой панели. Облако на него не ' +
+      'маршрутизирует: жильцы с членством здесь вызов с панели на телефоны не получают';
+    const HANDSET_FORWARD = 'Режим «сначала монитор, затем телефоны» облако не делает — это порядок настройки панели для монтажника: ' +
+      'если панель умеет переадресацию — по инструкции монтажника; не проверено на панелях';
+
     function callTargets(premiseId) {
       const people = [];
       const devices = [];
       const noDevice = [];
       const seen = new Set();
+      // Трубка или монитор: на телефоны вызов не уходит — устройств на вызов нет
+      if (isHandset(findNode(premiseId))) return { people: people, devices: devices, noDevice: noDevice, handset: true };
       membersOfPremise(premiseId).filter(isActiveMember).forEach(m => {
         const p = findPerson(m.personId);
         if (!p) return;
@@ -5191,6 +5321,7 @@
     // помещений, строки в карточке и списков
     function callState(premiseId) {
       const t = callTargets(premiseId);
+      if (t.handset) return 'handset';
       if (t.devices.length) return 'ok';
       return t.noDevice.length ? 'nowhere' : 'empty';
     }
@@ -5202,21 +5333,36 @@
       return ids.size;
     }
 
-    // ===== ДОСТУП: КЛЮЧИ, КОДЫ, КОНСЬЕРЖ =====
-    // То, что облако записывает в панель, чтобы дом не был заперт при обрыве
-    // связи (критерий 7 этапа 1): ключи и коды доступа и пост консьержа.
-    // Таблица кодов вызова в панель не пишется (решение 20/04), а это —
-    // пишется: без облака панель открывает дверь по тому, что в неё
-    // записано, и вызывает консьержа напрямую по адресу в сети дома
-    // (Концепция §7.2, решение 20/03). Локального SIP-сервера в доме нет.
+    // ===== ДОСТУП: КЛЮЧИ И КОДЫ =====
+    // Будущая функция, не этап 1 (шаг 16; Б18, реестр 0006/01 §5): облако
+    // ведёт ключи и коды доступа и пишет их в панель, чтобы дом не был заперт
+    // при обрыве связи. На этапе 1 ключи и коды УК заводит в самой панели,
+    // облако их не видит. Код учёта сохранён, в интерфейсе он виден только
+    // при включённом пункте меню «Демо» → «Будущие функции: ключи и коды»
+    // (см. «БУДУЩИЕ ФУНКЦИИ»). Таблица кодов вызова в панель не пишется
+    // (решение 20/04). Локального SIP-сервера в доме нет.
+    // Консьержа нет: по плану его не делаем (Б16), посты консьержа убраны
+    // шагом 16.
+
+    // ===== БУДУЩИЕ ФУНКЦИИ (шаг 16) =====
+    // Флаг показа, а не данные установки: живёт в памяти страницы, в снимок
+    // состояния не входит и сбросом демо-данных не меняется (как тема).
+    // Каждое открытие начинается с выключенного — продукт видит этап 1.
+    // Выключен — в интерфейсе нет ни вкладки «Доступ», ни строк, счётчиков,
+    // ссылок и предупреждений про ключи и коды; включён — всё как до шага 16,
+    // с плашкой FUTURE_KEYS_NOTE. Логика учёта записанного от флага не зависит
+    let futureKeys = false;
+    const futureKeysOn = () => futureKeys;
+    const FUTURE_KEYS_NOTE = 'Позже, не этап 1: на этапе 1 ключи и коды УК заводит в самой панели';
+    // Кусок интерфейса про ключи и коды: без флага — пусто
+    const fk = (html) => futureKeys ? html : '';
+    const futureNoteHtml = (id) => fk('<div class="note-row future-note"' + (id ? ' id="' + id + '"' : '') + '>' +
+      '<span aria-hidden="true" class="material-symbols-outlined">schedule</span><div>' + escapeHtml(FUTURE_KEYS_NOTE) + '</div></div>');
     // Ключ или код — сущность объекта:
     //   { id, objectId, kind: 'rfid' | 'code', value, label,
     //     holder: { type: 'person', personId, premiseId } | { type: 'service', label },
     //     scope: 'object' | 'house' | 'panels', houseId, panelIds,
     //     from, until (пусто — без границы), blocked, blockedAt }
-    // Пост консьержа — тоже сущность объекта, постов может быть несколько:
-    //   { id, objectId, name, sipNumber, password, host, callCode, button,
-    //     scope, houseId, panelIds }
     // Гостевых PIN и QR здесь нет — они вне этапов. Сколько ключей вмещает
     // память панели и в каком виде Beward и BAS-IP хранят RFID и коды, на
     // панелях не проверено — ёмкость в интерфейсе не показывается
@@ -5228,7 +5374,6 @@
     // дают 8, 14 и 20 символов, здесь принимаются 8–14
     const RFID_RE = /^[0-9A-F]{8,14}$/;
     const ACCESS_CODE_RE = /^\d{4,8}$/;
-    const CONCIERGE_CODE_RE = /^\d{1,6}$/;
     // «Истекают в ближайшие» — столько дней от DEMO_TODAY
     const SOON_DAYS = 30;
     const SERVICE_SUGGEST = ['УК', 'уборка', 'почта', 'охрана', 'курьеры', 'вывоз мусора'];
@@ -5402,7 +5547,7 @@
       return membersOfPremise(premiseId).some(m => m.personId === k.holder.personId);
     }
 
-    // «Где действует» — у ключа и у поста одно правило: все панели объекта,
+    // «Где действует» — правило ключа: все панели объекта,
     // панели одного дома (те, что стоят в нём: территория объекта в дом не
     // входит) или выбранные панели
     function covers(x, panel) {
@@ -5439,11 +5584,6 @@
     const writtenHas = (panel, token) => !!panel.meta.written &&
       (';' + (panel.meta.written.keys || '') + ';').indexOf(';' + token + ';') !== -1;
 
-    // Одна панель — не больше одного поста консьержа
-    const postOf = (panel) => (state.concierges || []).find(c => covers(c, panel)) || null;
-    const postSig = (c) => c ? [c.sipNumber, c.host || '', c.callCode || '', c.button ? 'кнопка' : ''].join('|') : '';
-    const postWritten = (c, panel) => !!panel.meta.written && cfgText(panel.meta.written, 'concierge') === postSig(c);
-
     // Состояние ключа в одной панели: записан / ждёт записи (или удаления) /
     // ошибка последней записи
     function keyOnPanel(k, panel) {
@@ -5458,12 +5598,6 @@
       }
       if (panel.meta.writeError) return { kind: 'error', text: 'ошибка: ' + panel.meta.writeError.reason };
       return { kind: 'pending', text: want ? 'ждёт записи' : 'ждёт удаления' };
-    }
-
-    function postOnPanel(c, panel) {
-      if (postWritten(c, panel)) return { kind: 'ok', text: 'записан' };
-      if (panel.meta.writeError) return { kind: 'error', text: 'ошибка: ' + panel.meta.writeError.reason };
-      return { kind: 'pending', text: 'ждёт записи' };
     }
 
     // Панели, о которых карточке ключа есть что сказать: где он действует,
@@ -5552,53 +5686,14 @@
       return { error: '', warnings: warnings };
     }
 
-    // Проверка черновика поста консьержа. Код вызова консьержа совпасть с
-    // кодом помещения в зоне его панелей не может — это запрет: с панели
-    // было бы не понять, кого вызывать
-    function postCheck(draft, exceptId) {
-      const obj = findNode(draft.objectId);
-      if (!obj) return { error: 'Выберите объект', field: 'object', warnings: [] };
-      if (!draft.name) return { error: 'Нужно название поста, например «Пост охраны, корпус 1»', field: 'name', warnings: [] };
-      if (draft.host && !HOST_RE.test(draft.host)) {
-        return { error: 'Адрес консьержа — IP или имя устройства в сети дома, например 192.168.10.20: без http://, порта и пути',
-          field: 'host', warnings: [] };
-      }
-      if (draft.callCode && !CONCIERGE_CODE_RE.test(draft.callCode)) {
-        return { error: 'Код вызова консьержа — до шести цифр: его набирают на клавиатуре панели', field: 'code', warnings: [] };
-      }
-      if (!draft.callCode && !draft.button) {
-        return { error: 'Нужен код вызова или кнопка консьержа — иначе с панели консьержа не вызвать', field: 'code', warnings: [] };
-      }
-      if (draft.scope === 'house' && !findNode(draft.houseId)) return { error: 'Выберите дом', field: 'scope', warnings: [] };
-      const panels = scopePanels(draft);
-      if (!panels.length) return { error: 'Пост не вызывает ни одна панель — отметьте панели', field: 'scope', warnings: [] };
-      for (let i = 0; i < panels.length; i++) {
-        const other = state.concierges.find(c => c.id !== exceptId && covers(c, panels[i]));
-        if (other) {
-          return { error: 'Панель «' + panelLabel(panels[i]) + '» уже вызывает пост «' + other.name + '»: у панели может быть только ' +
-            'один пост консьержа. Сузьте, какие панели вызывают тот или этот пост', field: 'scope', warnings: [] };
-        }
-      }
-      if (draft.callCode) {
-        for (let i = 0; i < panels.length; i++) {
-          const hit = callees(panels[i]).find(x => String(x.meta.callCode || '').trim() === draft.callCode);
-          if (hit) {
-            return { error: 'Код ' + draft.callCode + ' уже у «' + hit.name + '» на панели «' + panelLabel(panels[i]) +
-              '»: набрав его, панель не поймёт, кого вызывать — консьержа или помещение', field: 'code', warnings: [] };
-          }
-        }
-      }
-      return { error: '', warnings: draft.host ? [] : ['Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.'] };
-    }
-
-    // Ключи и посты в выбранном объекте (без объекта — все)
+    // Ключи в выбранном объекте (без объекта — все)
     const accessInScope = (list) => { const o = scopedObject(); return o ? list.filter(x => x.objectId === o.id) : list.slice(); };
 
-    // После удаления узлов, слияния и разделения объектов: ключ и пост
-    // живут, пока жив их объект; удалённые панели уходят из «выбранных».
+    // После удаления узлов, слияния и разделения объектов: ключ
+    // живёт, пока жив его объект; удалённые панели уходят из «выбранных».
     // Удалённое помещение остаётся в «выдан по помещению» — без членства
     // ключ не действует (см. keyState). Дом, вынесенный в
-    // другой объект, уводит за собой ключи и посты, выданные на него;
+    // другой объект, уводит за собой ключи, выданные на него;
     // удалённый дом оставляет их без панелей — молча расширять доступ
     // до всего объекта нельзя
     function pruneAccess() {
@@ -5616,7 +5711,6 @@
         return true;
       };
       state.accessKeys = (state.accessKeys || []).filter(keep);
-      state.concierges = (state.concierges || []).filter(keep);
     }
 
     const findNode = (id) => nodeIndex.get(id) || null;
@@ -5892,19 +5986,23 @@
     // ===== РОЛИ =====
     // В облаке у раздела SIP два права: sip.view (просмотр) и sip.manage
     // (управление). Администратор облака — тот, кто видит «Настройки
-    // установки» и меняет сервер объекта. Ролей диспетчера, консьержа и УК в
-    // коде облака нет — их нет и здесь. Роль — демо-настройка прототипа
+    // установки» и меняет сервер объекта. Роль — демо-настройка прототипа
     // (меню «Демо» → «Смотреть как»), хранится вместе с состоянием.
-    // Шаг 10 (П7, Г4): роли этапа 1 — как в коде облака; ролей Концепции §8
-    // (диспетчер УК, консьерж) и изоляции интеграторов в прототипе нет — это
-    // сказано в меню, а не смоделировано
+    // Шаг 10 (П7, Г4): роли этапа 1 — как в коде облака.
+    // Шаг 16 (А7; реестр 0006/01 §9): интегратор работает в кабинете облака
+    // — это и есть раздел SIP; УК и охрана — в программе видеосервера, после
+    // этапа 1, здесь их нет. Допущение по админке (решение владельца
+    // 2026-12-21, вопрос 4 из 0006/08 без ответа): интегратор видит только
+    // свои объекты; изоляция не смоделирована — в демо видны все объекты
+    // установки. Всё это сказано в меню, а не смоделировано
     const ROLE_LIST = [
       { value: 'cloud', label: 'Администратор облака', badge: '', sub: 'настройки установки и смена сервера — роль прототипа, в документах целей её нет' },
       { value: 'integrator', label: 'Администратор интегратора, sip.manage', badge: 'Интегратор · sip.manage',
-        sub: 'демо: видит все объекты установки — изоляция интеграторов не показана' },
+        sub: 'кабинет облака; видит только свои объекты — допущение, в демо видны все объекты установки' },
       { value: 'viewer', label: 'Только просмотр, sip.view', badge: 'Только просмотр · sip.view' }
     ];
-    const ROLES_NOTE = 'Роли этапа 1 — как в коде облака (sip.view, sip.manage); диспетчера УК и консьержа (Концепция §8) нет';
+    const ROLES_NOTE = 'Роли этапа 1 — как в коде облака (sip.view, sip.manage): интегратор работает в кабинете облака. ' +
+      'УК и охрана — в программе видеосервера, после этапа 1. Допущение: интегратор видит только свои объекты; в демо видны все объекты установки';
     const roleOf = () => ROLE_LIST.find(r => r.value === state.role) || ROLE_LIST[0];
     // Шаг 11 (В.4): демо-имя текущего пользователя — у каждой роли своё.
     // Входа в прототипе нет; в продукте имя придёт из учётной записи облака
@@ -5920,7 +6018,7 @@
     // «Сверить таблицу маршрутов» только смотрит; «Исправить пересчётом» в
     // её окне требует sip.manage
     const READ_ACTIONS = ['check-status', 'snapshot', 'copy-rtsp', 'routes-check', 'routes-check-object'];
-    const READ_ACCESS = ['key', 'ghost', 'post', 'filter-panel', 'filter-posts', 'filter-premise', 'object-keys', 'object-posts'];
+    const READ_ACCESS = ['key', 'ghost', 'filter-panel', 'filter-premise', 'object-keys'];
     const READ_PEOPLE = ['person', 'device'];
     // Поля, которые остаются рабочими при любой роли: поиск по спискам и таблицам
     const FREE_FIELDS = '.section-search-input, #fleetSearch, [data-table-search]';
@@ -6006,6 +6104,28 @@
       showToast('Смотрите как «' + roleOf().label + '»' + (canManage()
         ? (isCloudAdmin() ? ' — доступно всё' : ' — без «Настроек установки» и смены сервера объекта')
         : ' — только просмотр: изменять ничего нельзя'));
+    }
+
+    // Шаг 16: показать или скрыть будущие функции — ключи и коды. Данные и
+    // учёт не меняются, меняется только то, что видно. Выключили, когда
+    // открыта вкладка «Доступ» или карточка ключа, — возврат в «Адреса»
+    function setFutureKeys(on) {
+      futureKeys = !!on;
+      syncFutureUi();
+      const keyView = ['key', 'ghost', 'keys'].indexOf(selectedView) !== -1;
+      if (!futureKeys && keyView) selectedView = null;
+      if (!futureKeys && lens === 'access') setLens('addr'); else rebuildTreeKeepingOpen();
+      if (!futureKeys && keyView && !selectedId) {
+        const first = treeRoots()[0];
+        if (first) select(first.id); else showEmptyCard();
+      } else renderCard();
+      updateAddButton();
+      showToast(futureKeys ? 'Ключи и коды показаны — ' + FUTURE_KEYS_NOTE.charAt(0).toLowerCase() + FUTURE_KEYS_NOTE.slice(1)
+        : 'Ключи и коды скрыты: прототип показывает этап 1');
+    }
+    function syncFutureUi() {
+      const tab = document.querySelector('.tree-tab[data-tab="access"]');
+      if (tab) tab.classList.toggle('hidden', !futureKeys);
     }
 
     // ===== СОСТОЯНИЕ ЭКРАНА =====
@@ -6351,17 +6471,17 @@
     // Kamailio находит по паре «учётка панели + код» в таблице маршрутов.
     // Поэтому зона, коды помещений, членства и устройства сюда не входят —
     // их смена пересчитывает только таблицу на сервере.
-    // А ключи и коды доступа и пост консьержа — входят: при обрыве связи
-    // дверь открывается тем, что облако записало в панель, а консьержа
-    // панель вызывает напрямую. keys — действующие ключи и коды панели,
-    // concierge — её пост консьержа (пусто — нет)
+    // Ключи и коды доступа (keys — действующие ключи и коды панели) — будущая
+    // функция: облако пишет их в панель в модели, но причиной записи и
+    // расхождения они считаются только при включённых будущих функциях
+    // (см. configKeys). На этапе 1 их заводит УК в самой панели
     function expectedConfig(n) {
       const obj = objectOf(n.id);
       return {
         number: String(n.meta.sipNumber || ''), password: n.meta.password || '',
         server: obj ? obj.meta.server : '', port: SIP_PORT, transport: n.meta.transport || 'udp',
         realm: state.cfg.realm, dial: 'server', dtmf: n.meta.dtmfCode || '',
-        keys: keysSig(n), concierge: postSig(postOf(n))
+        keys: keysSig(n)
       };
     }
 
@@ -6377,13 +6497,15 @@
       { key: 'dial', pending: 'режим набора', drift: 'другой режим набора' },
       { key: 'dtmf', pending: 'DTMF-код открытия', drift: 'другой DTMF-код открытия' },
       // Значения ключей и кодов — секрет, в тексте расхождения не показываются
-      { key: 'keys', pending: 'ключи и коды', drift: 'другие ключи и коды', secret: true },
-      { key: 'concierge', pending: 'консьерж', drift: 'другой консьерж', secret: true }
+      { key: 'keys', pending: 'ключи и коды', drift: 'другие ключи и коды', secret: true, future: true }
     ];
-    // Поля, которых в записанном нет (снимок до v15 не знал ключей и
-    // консьержа), считаются пустыми: пустое против пустого — не изменение
+    // Шаг 16: ключи и коды — будущая функция; без неё облако за ключами в
+    // панели не следит, и их разница не повод для записи
+    const configKeys = () => CONFIG_KEYS.filter(k => !k.future || futureKeysOn());
+    // Поля, которых в записанном нет (снимок до v15 не знал ключей),
+    // считаются пустыми: пустое против пустого — не изменение
     const cfgText = (cfg, key) => cfg[key] == null ? '' : String(cfg[key]);
-    const configDiff = (a, b) => CONFIG_KEYS.filter(k => cfgText(a, k.key) !== cfgText(b, k.key));
+    const configDiff = (a, b) => configKeys().filter(k => cfgText(a, k.key) !== cfgText(b, k.key));
     const configValue = (cfg, key) => key === 'transport' ? String(cfg[key]).toUpperCase() : String(cfg[key]);
 
     // Состояние записи в панель: ошибка последней попытки, затем «нужно
@@ -6470,9 +6592,12 @@
 
     // По чему сервер строит таблицу маршрутов панели: коды вызываемых
     // помещений и SIP-номера устройств, на которые уйдёт вызов
-    const routesSig = (n) => callees(n).filter(p => p.meta.callCode)
+    // Шаг 17: помещения с трубкой или монитором в таблицу маршрутов не
+    // входят — их панель вызывает по своей таблице
+    const routesSig = (n) => callees(n).filter(p => p.meta.callCode && !isHandset(p))
       .map(p => p.meta.callCode + ':' + callTargets(p.id).devices.map(d => d.sipNumber).join(',')).join(';');
-    const routeCodes = (n) => callees(n).filter(p => p.meta.callCode).length;
+    const routeCodes = (n) => callees(n).filter(p => p.meta.callCode && !isHandset(p)).length;
+    const handsetsOf = (n) => callees(n).filter(isHandset);
 
     // После каждой мутации (из saveState): регистрация следует за тем, что
     // записано в панель, а таблица маршрутов пересчитывается, если поменялось,
@@ -6732,12 +6857,6 @@
           return 'Код ' + v + ' уже у «' + other.name + '» на панели «' + panels[i].name +
             '»: одно из помещений стало бы с неё недостижимо';
         }
-        // Код вызова консьержа набирают на той же клавиатуре
-        const post = postOf(panels[i]);
-        if (post && post.callCode === v) {
-          return 'Код ' + v + ' — код вызова консьержа «' + post.name + '» на панели «' + panels[i].name +
-            '»: набрав его, панель не поймёт, кого вызывать';
-        }
       }
       return '';
     }
@@ -6756,8 +6875,6 @@
       if (panels.length) {
         panels.forEach(p => {
           callees(p).forEach(x => note(String(x.meta.callCode || '').trim(), '«' + x.name + '» в зоне панели «' + p.name + '»'));
-          const post = postOf(p);
-          if (post && post.callCode) note(post.callCode, 'консьерж «' + post.name + '» на панели «' + p.name + '»');
         });
       } else if (obj) {
         premisesOf(obj).forEach(x => note(String(x.meta.callCode || '').trim(), '«' + x.name + '» в объекте'));
@@ -7014,9 +7131,9 @@
       'все панели таблица парк оборудование', 'Сводная таблица: статус, модель, место, зона и вызываемые помещения всех панелей');
     // Таблицы помещений и жильцов — так же, строкой над деревом и списком
     const premisesRowHtml = () => viewRowHtml('premises', 'Все помещения — таблица', collectScope('premise').length,
-      'все помещения таблица', 'Таблица помещений: код вызова, члены, устройства, панели, ключи — с фильтрами');
+      'все помещения таблица', 'Таблица помещений: код вызова, члены, устройства, панели' + fk(', ключи') + ' — с фильтрами');
     const residentsRowHtml = () => viewRowHtml('residents', 'Все жильцы — таблица', peopleInScope().length,
-      'все жильцы таблица', 'Таблица жильцов: помещения, роли, устройства, ключи и статус — с фильтрами');
+      'все жильцы таблица', 'Таблица жильцов: помещения, роли, устройства' + fk(', ключи') + ' и статус — с фильтрами');
 
     // ===== ВКЛАДКА «ЖИЛЬЦЫ» =====
     // Не дерево, а список людей выбранного объекта: имя, email, число
@@ -7061,12 +7178,12 @@
     const personLi = (id) => Array.from(treeContainer.querySelectorAll('.tree-person')).find(li => li.dataset.person === id) || null;
 
     // ===== ВКЛАДКА «ДОСТУП» =====
-    // Два списка выбранного объекта: ключи и коды доступа и посты консьержа.
+    // Будущая функция (шаг 16): ключи и коды доступа выбранного объекта.
     // Строки — те же .tree-node, поиск — общий filterTree: по владельцу,
     // значению ключа (и части значения), названию. Фильтр по статусу и
     // отбор по панели или помещению (ссылки из их карточек) применяются при
     // отрисовке, поиск — поверх них
-    const accessUi = { view: 'keys', filter: 'all', panelId: null, premiseId: null, keyId: null, postId: null, ghostId: null };
+    const accessUi = { view: 'keys', filter: 'all', panelId: null, premiseId: null, keyId: null, ghostId: null };
 
     const ACCESS_FILTERS = [
       { mode: 'all', label: 'Все' },
@@ -7151,21 +7268,6 @@
         '</div></li>';
     }
 
-    const postHowText = (c) => [c.callCode ? 'код ' + c.callCode : '', c.button ? 'кнопка' : ''].filter(Boolean).join(' и ');
-
-    function postRowHtml(c) {
-      const o = scopedObject() ? null : findNode(c.objectId);
-      const sub = ['SIP ' + c.sipNumber, postHowText(c), countText(scopePanels(c).length, 'panel'),
-        c.host ? 'напрямую: ' + c.host : ''].concat(o ? [o.name] : []).filter(Boolean).join(' · ');
-      return '<li class="tree-node tree-access level-1" data-post="' + c.id + '"' +
-        ' data-search="' + escapeHtml([c.name, c.sipNumber, c.host, 'консьерж'].join(' ').toLowerCase()) + '" role="treeitem">' +
-        '<div class="node-content" title="' + escapeHtml('Пост консьержа · ' + c.name) + '">' +
-          '<span aria-hidden="true" class="material-symbols-outlined node-icon type-access">support_agent</span>' +
-          '<span class="node-text">' + escapeHtml(c.name) + '<span class="node-sub">' + escapeHtml(sub) + '</span></span>' +
-          (c.host ? '' : chipHtml({ cls: 'warn', text: 'нет прямого адреса', title: 'При обрыве связи панель не сможет вызвать консьержа' })) +
-        '</div></li>';
-    }
-
     // Ключи вкладки: объект, отбор по панели или помещению, фильтр статуса
     // Шаг 13 (Н-1, Н-2 по 40/18): ключи объекта и всё, что ждёт удаления из
     // его панелей, — ключи других объектов (после выноса дома) и записи
@@ -7194,43 +7296,26 @@
       return f.test ? keys.filter(f.test) : keys;
     }
 
-    function accessPostsShown() {
-      const posts = accessInScope(state.concierges);
-      const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
-      return panel ? posts.filter(c => covers(c, panel)) : posts;
-    }
-
     function accessListHtml() {
-      if (accessUi.view === 'posts') {
-        return accessPostsShown().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(postRowHtml).join('');
-      }
       return accessKeysShown()
         .sort((a, b) => holderText(a).localeCompare(holderText(b), 'ru') || a.value.localeCompare(b.value))
         .map(keyRowHtml).join('');
     }
 
-    // Над списком: переключатель «Ключи и коды / Консьерж», фильтры статуса
-    // и отбор по панели или помещению с кнопкой «снять»
+    // Над списком: плашка «Позже, не этап 1», фильтры статуса и отбор по
+    // панели или помещению с кнопкой «снять»
     function renderAccessBar() {
       const bar = document.getElementById('accessBar');
       if (!bar) return;
       if (lens !== 'access') { bar.innerHTML = ''; return; }
-      const keys = accessInScope(state.accessKeys);
-      const posts = accessInScope(state.concierges);
       const btn = (attr, value, on, label, title) => '<button type="button" class="fleet-filter-btn' + (on ? ' active' : '') + '" ' +
         attr + '="' + value + '" aria-pressed="' + on + '"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' + escapeHtml(label) + '</button>';
       const panel = accessUi.panelId ? findNode(accessUi.panelId) : null;
       const premise = accessUi.premiseId ? findNode(accessUi.premiseId) : null;
       const ctx = panel ? 'Панель «' + panel.name + '»' : (premise ? 'Помещение «' + premise.name + '» · ' + locationText(premise.id) : '');
-      bar.innerHTML =
-        '<div class="fleet-filter" id="accessView" role="group" aria-label="Что показать">' +
-          btn('data-access-view', 'keys', accessUi.view === 'keys', 'Ключи и коды (' + keys.length + ')') +
-          btn('data-access-view', 'posts', accessUi.view === 'posts', 'Консьерж (' + posts.length + ')') +
-        '</div>' +
-        (accessUi.view === 'keys'
-          ? '<div class="fleet-filter" id="accessFilter" role="group" aria-label="Фильтр по статусу">' +
-            ACCESS_FILTERS.map(f => btn('data-access-filter', f.mode, accessUi.filter === f.mode, f.label, f.title)).join('') + '</div>'
-          : '') +
+      bar.innerHTML = futureNoteHtml('accessFuture') +
+        '<div class="fleet-filter" id="accessFilter" role="group" aria-label="Фильтр по статусу">' +
+          ACCESS_FILTERS.map(f => btn('data-access-filter', f.mode, accessUi.filter === f.mode, f.label, f.title)).join('') + '</div>' +
         (ctx
           ? '<div class="access-context" id="accessContext"><span aria-hidden="true" class="material-symbols-outlined" style="font-size:16px">filter_alt</span>' +
             '<span class="grow">' + escapeHtml(ctx) + '</span>' +
@@ -7245,12 +7330,6 @@
     function emptyTreeHtml() {
       if (lens === 'access') {
         const narrowed = accessUi.filter !== 'all' || accessUi.panelId || accessUi.premiseId;
-        if (accessUi.view === 'posts') {
-          return '<div class="empty-state">' +
-            '<span aria-hidden="true" class="material-symbols-outlined">support_agent</span>' +
-            '<div class="title">Постов консьержа нет</div>' +
-            '<div class="sub">' + (narrowed ? 'Эту панель не вызывает ни один пост.' : 'Нажмите «Добавить», чтобы завести пост: SIP-учётку консьержа на телефоне или планшете.') + '</div></div>';
-        }
         return '<div class="empty-state">' +
           '<span aria-hidden="true" class="material-symbols-outlined">key</span>' +
           '<div class="title">' + (narrowed ? 'Под отбор ничего не подходит' : 'Ключей и кодов нет') + '</div>' +
@@ -7306,7 +7385,7 @@
       territoryIndex = lens === 'addr' ? buildTerritoryIndex() : null;
       const body = lens === 'people' ? peopleListHtml() : (lens === 'access' ? accessListHtml() : treeRoots().map(b => nodeHtml(b, 0)).join(''));
       const viewRow = { equip: fleetRowHtml, addr: premisesRowHtml, people: residentsRowHtml,
-        access: () => accessUi.view === 'keys' ? keysRowHtml() : '' }[lens];
+        access: keysRowHtml }[lens];
       const html = body ? (viewRow ? viewRow() : '') + body : '';
 
       treeContainer.innerHTML = html || emptyTreeHtml();
@@ -7332,9 +7411,8 @@
       } else if (selectedView === 'person') {
         const row = personLi(peopleUi.personId);
         if (row) markTreeActive(row);
-      } else if (selectedView === 'key' || selectedView === 'post' || selectedView === 'ghost') {
-        const row = selectedView === 'key' ? accessLi('key', accessUi.keyId)
-          : (selectedView === 'ghost' ? accessLi('ghost', accessUi.ghostId) : accessLi('post', accessUi.postId));
+      } else if (selectedView === 'key' || selectedView === 'ghost') {
+        const row = selectedView === 'key' ? accessLi('key', accessUi.keyId) : accessLi('ghost', accessUi.ghostId);
         if (row) markTreeActive(row);
       }
 
@@ -7538,7 +7616,6 @@
 
       if (lens === 'access') {
         const keys = accessInScope(state.accessKeys);
-        const posts = accessInScope(state.concierges);
         const rfid = keys.filter(k => k.kind === 'rfid').length;
         const blocked = keys.filter(k => k.blocked).length;
         const soon = keys.filter(keySoon).length;
@@ -7547,9 +7624,7 @@
           '<span title="Коды доступа">' + (keys.length - rfid) + ' ' + pluralRu(keys.length - rfid, 'код', 'кода', 'кодов') + '</span>' + sep +
           '<span title="Заблокированные ключи и коды — их удалят из панелей при следующей записи">' + blocked + ' заблокировано</span>' + sep +
           '<span title="Действующие ключи и коды, чей срок кончится в ближайшие ' + SOON_DAYS + ' дней">' + soon + ' ' +
-            pluralRu(soon, 'истекает', 'истекают', 'истекают') + ' за ' + SOON_DAYS + ' дней</span>' + sep +
-          '<span title="Посты консьержа — отдельные SIP-учётки на телефоне или планшете">' + posts.length + ' ' +
-            pluralRu(posts.length, 'пост', 'поста', 'постов') + ' консьержа</span>';
+            pluralRu(soon, 'истекает', 'истекают', 'истекают') + ' за ' + SOON_DAYS + ' дней</span>';
         return;
       }
       if (lens === 'people') {
@@ -8159,7 +8234,6 @@
       if (selectedView === 'device') { renderDevice(findDevice(peopleUi.deviceId)); return; }
       if (selectedView === 'key') { renderKey(state.accessKeys.find(k => k.id === accessUi.keyId)); return; }
       if (selectedView === 'ghost') { renderGhost(ghostById(accessUi.ghostId)); return; }
-      if (selectedView === 'post') { renderPost(state.concierges.find(c => c.id === accessUi.postId)); return; }
 
       const n = findNode(selectedId);
       if (!n) { showEmptyCard(); return; }
@@ -8264,7 +8338,7 @@
         '<div class="grow"><div class="name">' + escapeHtml(n.name) + '</div>' +
         '<div class="sub">' + escapeHtml(locationText(n.id)) + '</div></div>' +
         (n.meta.callCode ? '<span class="mono" title="Код вызова на панели">' + escapeHtml(n.meta.callCode) + '</span>' : '') +
-        (devs
+        (cs === 'handset' ? pillHtml('mute', 'трубка или монитор', HANDSET_TEXT) : devs
           ? '<span class="meta" title="Включённые устройства людей с действующим членством">' + devicesText(devs) + '</span>'
           : (cs === 'empty'
             ? '<span class="meta" title="Действующих членств нет">жильцов нет</span>'
@@ -8599,7 +8673,7 @@
           people: objectPeople(o).length, server: o.meta.server,
           offline: panels.filter(isLost).length,
           write: panels.filter(needsWrite).length,
-          concierge: state.concierges.filter(c => c.objectId === o.id).length
+          used: accountsUsed(o), paid: o.meta.sipPaid, paidState: paidState(o)
         };
       });
     }
@@ -8613,6 +8687,7 @@
           members: membersOfPremise(p.id).filter(isActiveMember).length,
           devices: callTargets(p.id).devices.length,
           call: callState(p.id),
+          handset: isHandset(p),
           callers: callersOf(p.id).length,
           keys: state.accessKeys.filter(k => keyForPremise(k, p.id)).length
         };
@@ -8677,12 +8752,17 @@
           { key: 'panels', label: 'Панелей', num: true },
           { key: 'people', label: 'Жильцов', num: true, title: 'Люди с членством в помещениях объекта' },
           { key: 'server', label: 'SIP-сервер', cls: 'mono wrap' },
+          // Шаг 17 (А6): занято из купленного
+          { key: 'used', label: 'SIP-учёток', num: true, title: 'Занято из купленного: панели и устройства жильцов вместе',
+            // Исчерпан или почти — плашкой: красной или жёлтой
+            html: (r) => r.paidState.cls === 'off' || r.paidState.cls === 'warn'
+              ? pillHtml(r.paidState.cls, r.used + ' из ' + r.paid, capFirst(r.paidState.text))
+              : '<span style="white-space:nowrap" title="' + escapeHtml(r.paid === '' ? 'Лимит не задан' : capFirst(r.paidState.text)) + '">' + r.used +
+                (r.paid === '' ? '' : ' из ' + r.paid) + '</span>' },
           { key: 'offline', label: 'Не на связи', num: true, html: (r) => numCell(r.offline, true),
             title: 'Панели, которые были на связи и пропали дольше ' + LOST_AFTER_MIN + ' минут' },
           { key: 'write', label: 'Требуют записи', num: true, html: (r) => numCell(r.write, true),
-            title: 'Нужно записать, ошибка записи или расхождение с панелью' },
-          { key: 'concierge', label: 'Консьерж', html: (r) => r.concierge
-            ? pillHtml('on', r.concierge > 1 ? 'есть, ' + r.concierge : 'есть') : '<span class="muted">нет</span>' }
+            title: 'Нужно записать, ошибка записи или расхождение с панелью' }
         ],
         stats: (rows) =>
           statHtml('apartment', rows.length, 'Объектов', 'Объекты обслуживания установки') +
@@ -8713,11 +8793,15 @@
           { key: 'code', label: 'Код вызова', cls: 'mono', html: (r) => r.code ? escapeHtml(r.code) : pillHtml('warn', 'нет') },
           { key: 'members', label: 'Членов', num: true, title: 'Люди с действующим членством' },
           { key: 'devices', label: 'Устройств', num: true, title: 'На сколько устройств уйдёт вызов',
-            html: (r) => r.devices ? String(r.devices) : (r.call === 'nowhere' ? pillHtml('warn', '0', 'Вызов никуда не уйдёт: жильцы есть, включённых устройств нет')
+            html: (r) => r.devices ? String(r.devices) : r.handset ? '<span class="muted" title="' + escapeHtml(HANDSET_TEXT) + '">—</span>'
+              : (r.call === 'nowhere' ? pillHtml('warn', '0', 'Вызов никуда не уйдёт: жильцы есть, включённых устройств нет')
               : '<span class="muted" title="Жильцов пока нет">0</span>') },
           { key: 'callers', label: 'Панелей вызывают', num: true,
             html: (r) => r.callers ? String(r.callers) : pillHtml('warn', '0', 'Ни одна панель не вызывает помещение') },
-          { key: 'keys', label: 'Ключей и кодов', num: true, html: (r) => numCell(r.keys) }
+          // Шаг 17: квартира с трубкой или монитором — по таблице панели
+          { key: 'handset', label: 'Трубка или монитор', title: 'Панель вызывает помещение по своей таблице, на телефоны вызов не уходит',
+            html: (r) => r.handset ? pillHtml('mute', 'есть', HANDSET_TEXT) : '' },
+          { key: 'keys', label: 'Ключей и кодов', num: true, html: (r) => numCell(r.keys), future: true }
         ],
         filters: [
           { mode: 'all', label: 'Все' },
@@ -8727,6 +8811,8 @@
           { mode: 'nowhere', label: 'Вызов никуда не уйдёт', test: (r) => r.call === 'nowhere',
             title: 'Жильцы с действующим членством есть, но ни одного включённого устройства' },
           { mode: 'nocaller', label: 'Никакая панель не вызывает', test: (r) => !r.callers, title: 'Ни одна панель не вызывает помещение' },
+          { mode: 'handset', label: 'С трубкой или монитором', test: (r) => r.handset,
+            title: 'Панель вызывает по своей таблице — её заводит монтажник в самой панели' },
           { mode: 'nonliving', label: 'Нежилые', test: (r) => !r.living, title: 'Офисы, машиноместа, кладовые и другие нежилые типы' }
         ],
         // Плитки — те же отборы, что фильтры, и называются так же
@@ -8761,7 +8847,7 @@
           { key: 'devices', label: 'Устройств', num: true, title: 'Включено из всего',
             html: (r) => r.devices ? '<span title="Включено ' + r.on + ' из ' + r.devices + '">' + r.on + '/' + r.devices + '</span>' +
               (r.off ? ' ' + pillHtml('off', 'откл. ' + r.off) : '') : '<span class="muted">0</span>' },
-          { key: 'keys', label: 'Ключей и кодов', num: true, html: (r) => numCell(r.keys) },
+          { key: 'keys', label: 'Ключей и кодов', num: true, html: (r) => numCell(r.keys), future: true },
           { key: 'status', label: 'Статус', html: (r) => pillHtml(RESIDENT_STATUS[r.status].cls, RESIDENT_STATUS[r.status].text,
             RESIDENT_STATUS[r.status].title) }
         ],
@@ -8791,6 +8877,7 @@
           : '<a class="crumb-link" data-open-view="objects">Все объекты</a><span class="crumb-sep">›</span><span class="crumb-current">Ключи и коды</span>',
         placeholder: 'Поиск: владелец, email, UID, подпись…',
         rowTitle: 'Открыть карточку ключа',
+        footer: () => futureNoteHtml('keysFuture'),
         bulk: true,
         rows: () => keyRows(),
         // Шаг 15 (Н-3 по 40/20): заголовок считает так же, как первая плитка, —
@@ -8841,6 +8928,9 @@
     // Разметка таблицы: поиск, плашки-фильтры (по одной за раз, как у
     // парка), таблица с сортировкой кнопкой в заголовке. Строки — потом,
     // renderDataTable: им нужен поиск и сортировка без перерисовки вида
+    // Шаг 16: столбцы будущих функций (ключи и коды) — только при флаге
+    const tableCols = (T) => T.cols.filter(c => !c.future || futureKeysOn());
+
     function dataTableHtml(name) {
       const T = DATA_TABLES[name];
       const ui = tableUi[name];
@@ -8861,7 +8951,7 @@
         (T.bulk ? bulkBarHtml(name) : '') +
         '<div class="fleet-wrap"><table class="fleet-table data-table" id="dataTable" data-table="' + name + '">' +
           '<caption class="sr-only">' + escapeHtml(T.title) + '</caption><thead><tr>' +
-          T.cols.map((c, i) => '<th scope="col" data-col="' + c.key + '" aria-sort="none">' +
+          tableCols(T).map((c, i) => '<th scope="col" data-col="' + c.key + '" aria-sort="none">' +
             (i === 0 && T.bulk ? '<div class="th-check">' + bulkAllHtml(name) : '') +
             '<button type="button" class="th-sort' + (c.num ? ' num' : '') + '" data-tsort="' + c.key + '"' +
               ' title="' + escapeHtml((c.title ? c.title + '. ' : '') + 'Сортировать по столбцу') + '">' + escapeHtml(c.label) +
@@ -8885,7 +8975,7 @@
       const rows = mode && mode.test ? matchQ.filter(mode.test) : matchQ;
 
       const dir = ui.dir === 'asc' ? 1 : -1;
-      const col = T.cols.find(c => c.key === ui.key) || T.cols[0];
+      const col = tableCols(T).find(c => c.key === ui.key) || T.cols[0];
       rows.sort((a, b) => {
         const x = a[col.key];
         const y = b[col.key];
@@ -8907,7 +8997,7 @@
       if (T.bulk) pruneBulk(name, all.map(r => r.id));
 
       body.innerHTML = rows.map(r => '<tr data-trow="' + name + '" data-row-id="' + r.id + '" tabindex="0" title="' + escapeHtml(T.rowTitle) + '">' +
-        T.cols.map((c, i) => '<td' + (c.num || c.cls ? ' class="' + [c.num ? 'num' : '', c.cls || ''].join(' ').trim() + '"' : '') + '>' +
+        tableCols(T).map((c, i) => '<td' + (c.num || c.cls ? ' class="' + [c.num ? 'num' : '', c.cls || ''].join(' ').trim() + '"' : '') + '>' +
           (i === 0 && T.bulk ? '<div class="cell-check">' + (r.noBulk
             ? '<input type="checkbox" class="row-check" disabled aria-label="Запись удалённого ключа — отметить нельзя" title="Запись удалённого ключа: её удалит запись панелей" />'
             : rowCheckHtml(name, r.id, r.name + (r.place ? ', ' + r.place : ''))) : '') +
@@ -8977,10 +9067,10 @@
       showFleet();
     }
 
-    function openAccessForObject(objectId, view) {
+    function openAccessForObject(objectId) {
       if (!findNode(objectId)) return;
       if (state.scopeId !== objectId) setScope(objectId, true);
-      Object.assign(accessUi, { view: view, filter: 'all', panelId: null, premiseId: null });
+      Object.assign(accessUi, { view: 'keys', filter: 'all', panelId: null, premiseId: null });
       if (lens !== 'access') setLens('access'); else rebuildTree();
       updateAddButton();
     }
@@ -9217,17 +9307,23 @@
         return '<div class="list-item" style="cursor:default" data-model="' + x.id + '">' +
           '<span aria-hidden="true" class="material-symbols-outlined">memory</span>' +
           '<div class="grow"><div class="name">' + escapeHtml(modelName(x)) + '</div>' +
-          '<div class="sub">' + escapeHtml('реле: ' + x.relays + ' · открытие: ' + x.unlocks.map(u => UNLOCK_SHORT[u]).join(', ') +
-            ' · DTMF-код по умолчанию ' + x.dtmf + ' · ' + (used ? countText(used, 'panel') : 'не используется')) + '</div></div>' +
+          // Шаг 17: строка свойств переносится — у Hikvision она длинная
+          '<div class="sub" style="white-space:normal">' + escapeHtml('серия ' + x.series + ' · реле: ' + x.relays + ' · открытие: ' + x.unlocks.map(u => UNLOCK_SHORT[u]).join(', ') +
+            (x.openApi ? ' (веб-API ' + x.openApi + ')' : '') + (x.sipFrom ? ' · SIP — с прошивки ' + x.sipFrom : '') +
+            ' · DTMF-код по умолчанию ' + (x.dtmf || 'не известен') + ' · ' + (used ? countText(used, 'panel') : 'не используется')) + '</div></div>' +
+          pillHtml(x.source === MODEL_DOC_SOURCE ? 'pri' : 'mute', x.source === MODEL_DOC_SOURCE ? 'по документации' : 'демо',
+            capFirst(x.source)) +
           (x.stage1 === false ? pillHtml('warn', 'не для этапа 1', 'Из админки дверь не открыть — только DTMF-кодом в звонке') : '') +
           '<span class="mono">' + escapeHtml(x.rtsp) + '</span>' +
           '</div>';
       }).join('');
       return '<div class="settings-sub" id="settingsModels"><span aria-hidden="true" class="material-symbols-outlined">memory</span>' +
-          'Модели панелей · Beward и BAS-IP</div>' +
+          'Модели панелей · ' + VENDORS_TEXT + '</div>' +
         '<div class="item-list" id="settingsPanelModels">' + rows + '</div>' +
-        noteHtml('warning', 'Справочник — ' + DEMO_UNVERIFIED + ': шаблоны RTSP, реле, пути открытия и DTMF-коды по умолчанию ' +
-          'на панелях не проверены.');
+        noteHtml('warning', '<span id="settingsModelsNote">Модели Beward и BAS-IP — те, что назвали продажи; обозначения подобраны прототипом, ' +
+          'шаблоны RTSP, реле, пути открытия и DTMF-коды по умолчанию — ' + MODEL_DEMO_SOURCE + '. Hikvision — терминал СКУД MinMoe ' +
+          'DS-K1T671M для пилота в Минске (ЖК «Депо»): свойства ' + MODEL_DOC_SOURCE + '.</span>') +
+        noteHtml('info', escapeHtml(HIK_WRITE_NOTE) + '.');
     }
 
     function settingsAction(act, id) {
@@ -9400,7 +9496,6 @@
       const country = countryOf(n.id);
       const people = objectPeople(n);
       const devices = devicesInScope(people);
-      const posts = state.concierges.filter(c => c.objectId === n.id);
       const keys = state.accessKeys.filter(k => k.objectId === n.id);
       const online = panels.filter(isOnline).length;
       const blocked = panels.filter(isBlocked).length;
@@ -9445,7 +9540,7 @@
         '<span aria-hidden="true" class="material-symbols-outlined">swap_horiz</span>Сменить сервер…</button>';
       const serverField = readoutHtml('SIP-сервер', '<span class="mono" id="objServer">' + escapeHtml(m.server) + '</span>' +
         (isCloudAdmin() ? serverBtn : subHtml('меняет администратор облака')));
-      const accounts = panels.length + devices.length + posts.length;
+      const accounts = panels.length + devices.length;
       const operations = houses.length > 1
         ? houses.map(h => '<button class="readout-btn" type="button" data-action="split-house" data-id="' + h.id + '"' +
             ' title="Вынести дом в отдельный объект на том же сервере">' +
@@ -9480,11 +9575,17 @@
             readoutHtml('Realm', '<span class="mono" id="objRealm">' + escapeHtml(state.cfg.realm) + '</span>' +
               subHtml('свой у каждого интегратора, общий для его объектов — только для чтения')) +
             readoutHtml('SIP-учёток на объекте', readoutText(String(accounts)) +
-              subHtml(countText(panels.length, 'panel') + ', ' + devicesText(devices.length) + ' жильцов, ' +
-                posts.length + ' ' + pluralRu(posts.length, 'пост', 'поста', 'постов') + ' консьержа', true),
+              subHtml(countText(panels.length, 'panel') + ', ' + devicesText(devices.length) + ' жильцов', true),
               { id: 'objAccounts', wide: true }) +
+            // Шаг 17 (А6; Б19): купленные учётки — поле объекта, его вписывает интегратор
+            fieldHtml('Куплено SIP-учёток', 'sipPaid', m.sipPaid, { type: 'number', min: 0, max: PAID_MAX,
+              placeholder: 'пусто — лимит не задан' }) +
+            readoutHtml('Занято из купленного', pillHtml(paidState(n).cls, paidState(n).text) +
+              subHtml(accountsText(n) + ' · телефоны и панели вместе', true), { id: 'objPaid', live: true, wide: true }) +
           '</div>' +
-          noteHtml('info', 'Панели, устройства жильцов и посты консьержа одного объекта живут на одном сервере, поэтому звонок ' +
+          noteHtml('shopping_cart', '<span id="objPaidNote">' + escapeHtml(PAID_NOTE) + '. Сверх купленного учётка не выдаётся: ' +
+            'новая панель, мастер «Новый дом», SIP-клиент и приглашение жильца получат отказ.</span>') +
+          noteHtml('info', 'Панели и устройства жильцов одного объекта живут на одном сервере, поэтому звонок ' +
             '«панель → помещение» не выходит за его пределы. Сменить сервер — значит перенести все SIP-учётки объекта.') +
           (isCloudAdmin() ? '' : noteHtml('lock', 'Сервер объекта выбирает администратор облака из серверов «Настроек установки».')),
           null, 'objSip') +
@@ -9509,16 +9610,12 @@
           noteHtml('info', 'Въезды и калитки стоят на объекте, а не в доме. В дереве «Адреса» они — на полке ' +
             '«Панели территории» у элемента адреса, общего для домов объекта.'),
           [{ action: 'add-panel', icon: 'add', title: 'Добавить панель на территорию объекта' }], 'objPanels') +
-        sectionHtml('key', 'Доступ',
+        fk(sectionHtml('key', 'Доступ',
           '<div class="form-grid">' +
             readoutHtml('Ключи и коды', '<a class="crumb-link" data-access="object-keys" data-id="' + n.id + '" id="objKeysLink"' +
               ' title="Вкладка «Доступ»: ключи и коды объекта">' + accessCountText(keys.length) + '</a>' +
               subHtml('действуют ' + keys.filter(keyActive).length)) +
-            readoutHtml('Посты консьержа', '<a class="crumb-link" data-access="object-posts" data-id="' + n.id + '" id="objPostsLink"' +
-              ' title="Вкладка «Доступ»: посты консьержа объекта">' + (posts.length
-                ? posts.length + ' ' + pluralRu(posts.length, 'пост', 'поста', 'постов') : 'нет') + '</a>' +
-              subHtml(posts.length ? posts.map(c => c.name).join(', ') : 'консьержа нет', true)) +
-          '</div>', null, 'objAccess') +
+          '</div>' + futureNoteHtml(), null, 'objAccess')) +
         sectionHtml('build', 'Операции',
           '<div class="settings-actions" style="flex-wrap:wrap;gap:8px">' +
             '<button class="readout-btn" type="button" data-action="merge" title="Объединить с другим объектом той же страны и сервера">' +
@@ -9705,6 +9802,10 @@
       const lost = t.noDevice.length
         ? ' Не получат: ' + t.noDevice.map(personName).join(', ') + ' — нет включённых устройств.'
         : '';
+      if (t.handset) {
+        return '<div class="note-row call-line" id="callLine" data-call="handset"><span aria-hidden="true" class="material-symbols-outlined">deskphone</span><div>' +
+          escapeHtml(HANDSET_TEXT) + '.</div></div>';
+      }
       // Без жильцов — не тревога: новый дом весь такой, пока не пригласили
       if (callState(n.id) === 'empty') {
         return '<div class="note-row call-line" id="callLine" data-call="empty"><span aria-hidden="true" class="material-symbols-outlined">person_off</span><div>' +
@@ -9781,7 +9882,14 @@
             fieldHtml('Занимает также уровни', 'alsoLevels', n.meta.alsoLevels, { placeholder: 'напр. 6 или 6, 7 — уровни этого дома' }) +
             readoutHtml('Назначение', '<span class="pill ' + (t.living ? 'on' : 'mute') + '">' + (t.living ? 'жилое' : 'нежилое') + '</span>' +
               '<span class="readout-sub">по типу «' + escapeHtml(t.label) + '»</span>') +
+            // Шаг 17: трубка или монитор — исключение 20/04
+            selectHtml(HANDSET_LABEL, 'handset', isHandset(n) ? 'yes' : 'no', [
+              { value: 'no', label: 'нет — вызов на телефоны через облако' },
+              { value: 'yes', label: 'есть — вызов по таблице панели' }], { wide: true }) +
           '</div>' +
+          (isHandset(n) ? '<div class="card-alert" id="handsetNote" role="note" style="margin:0 0 10px">' +
+            '<span aria-hidden="true" class="material-symbols-outlined">deskphone</span><div>' + escapeHtml(HANDSET_TEXT) + '. ' +
+            escapeHtml(HANDSET_FORWARD) + '.</div></div>' : '') +
           noteHtml('info', 'Номер — то, что написано на двери, строка. Код вызова — то, что набирают на панели; он уникален ' +
             'среди помещений, которые вызывает каждая панель. SIP-номер у каждого устройства жильца свой и от номера не зависит. ' +
             'Помещение на двух уровнях крепится к этажу входа, остальные уровни — справочно.')) +
@@ -9791,15 +9899,20 @@
             '<button class="readout-btn" type="button" data-action="add-member" id="inviteBtn">' +
               '<span aria-hidden="true" class="material-symbols-outlined">person_add</span>Пригласить</button></div>' +
             callLineHtml(n, t.living) +
-            '<div class="note-row" style="margin-top:10px"><span aria-hidden="true" class="material-symbols-outlined">key</span><div>' +
+            fk('<div class="note-row" style="margin-top:10px"><span aria-hidden="true" class="material-symbols-outlined">key</span><div>' +
               '<a class="crumb-link" data-access="filter-premise" data-id="' + n.id + '" id="premiseKeysLink" ' +
-              'title="Вкладка «Доступ»: ключи и коды, выданные по этому помещению">Ключей и кодов у жильцов: ' +
-              state.accessKeys.filter(k => keyForPremise(k, n.id)).length + '</a></div></div>'
+              'title="Вкладка «Доступ»: ключи и коды, выданные по этому помещению. Позже, не этап 1">Ключей и кодов у жильцов: ' +
+              state.accessKeys.filter(k => keyForPremise(k, n.id)).length + '</a> · позже, не этап 1</div></div>')
         }) +
         listSectionHtml({
           key: 'fpanels', icon: 'doorbell', title: 'Какие панели вызывают', placeholder: 'Поиск панелей...',
           actions: [{ action: 'bind-panels', icon: 'link', title: 'Выбрать панели, которые вызывают помещение' }],
-          scroll: true
+          scroll: true,
+          // Шаг 17 (А9): по зоне обслуживания — это и список панелей жильца
+          // в приложении (my-panels, 0002/07, 5.2)
+          footer: noteHtml('smartphone', '<span id="myPanelsNote">Эти панели жилец увидит в приложении.</span>' +
+            (isHandset(n) ? ' <span id="handsetPanelsNote">Вызов с них в это помещение уходит по таблице панели — в трубку или монитор, ' +
+              'а не на телефоны.</span>' : ''))
         }) +
         // Блок виден и без панели: поставить её можно отсюда же
         listSectionHtml({
@@ -9923,7 +10036,8 @@
             : fieldHtml('Уровень', 'level', m.level, { type: 'number', min: LEVEL_MIN, max: LEVEL_MAX })) +
           selectHtml('Зона обслуживания', 'zoneId', m.zoneId, zones, { wide: true }) +
           readoutHtml('Таблица маршрутов на сервере',
-            subHtml(codes + ' ' + pluralRu(codes, 'код', 'кода', 'кодов') + ', пересчитана ' + (stampText(m.routesAt) || '—')),
+            subHtml(codes + ' ' + pluralRu(codes, 'код', 'кода', 'кодов') + ', пересчитана ' + (stampText(m.routesAt) || '—') +
+              (handsetsOf(n).length ? ' · без ' + genText(handsetsOf(n).length, 'premise') + ' с трубкой или монитором — они в таблице панели' : '')),
             { wide: true, id: 'routesLine' }) +
           readoutHtml('Сверка с моделью', routesStateHtml(n) +
             actionBtn('routes-check', 'rule_settings', 'Сверить таблицу маршрутов',
@@ -9933,8 +10047,8 @@
         noteHtml('info', 'Зона — правило: «вызывать всех в этом контейнере». Новое помещение в зоне начинает вызываться само. ' +
           'Исключения ниже — точечные отступления: убранные из зоны и добавленные вне её. ' +
           'Смена зоны и кодов помещений меняет только таблицу маршрутов на сервере — в панель ничего писать не нужно. ' +
-          'Смена жильцов — тоже, пока у них нет ключей: ключ живёт, пока живёт членство, поэтому удаление или конец членства ' +
-          'жильца с ключом требует записать панели — иначе ключ в панели ещё открывает дверь. ' +
+          (futureKeysOn() ? 'Смена жильцов — тоже, пока у них нет ключей: ключ живёт, пока живёт членство, поэтому удаление или конец членства ' +
+            'жильца с ключом требует записать панели — иначе ключ в панели ещё открывает дверь. ' : 'Смена жильцов — тоже. ') +
           'Таблицу сервер сверяет с моделью каждую ночь и по кнопке.'),
         null, 'psPlace');
     }
@@ -9954,15 +10068,19 @@
           selectHtml('Модель', 'modelId', model ? model.id : '', options) +
           readoutHtml('Реле', subHtml(model ? String(model.relays) : '—')) +
           readoutHtml('Пути открытия', subHtml(model ? model.unlocks.map(u => UNLOCK_SHORT[u]).join(', ') +
-            (model.stage1 === false ? ' — не для этапа 1' : '') : '—'), { id: 'modelUnlocks' }) +
+            (model.openApi ? ' (веб-API ' + model.openApi + ')' : '') +
+            (model.stage1 === false ? ' — не для этапа 1' : '') : '—'), { id: 'modelUnlocks', wide: !!(model && model.openApi) }) +
           readoutHtml('Шаблон RTSP', model ? '<span class="mono">' + escapeHtml(model.rtsp) + '</span>' : subHtml('—'), { wide: true }) +
         '</div>' +
         noteHtml('menu_book', 'Модель выбирается из <a class="crumb-link" data-set="models">справочника моделей</a>: ' +
           'от неё зависят поток камеры, число реле, пути открытия и DTMF-код по умолчанию.') +
-        noteHtml('warning', '<span id="modelDemoNote">Свойства модели — ' + DEMO_UNVERIFIED + ': реле, пути открытия, DTMF-код и шаблон ' +
-          'RTSP взяты из общего знания о Beward и BAS-IP, на панелях не проверены.</span>') +
+        noteHtml('warning', '<span id="modelDemoNote">' + (modelOf(n) && modelOf(n).source === MODEL_DOC_SOURCE
+          ? 'Свойства модели — ' + MODEL_DOC_SOURCE + ' (0005/24): SIP — с прошивки ' + modelOf(n).sipFrom + ', дверь открывает команда ' +
+            'веб-API ISAPI, поток — по шаблону Hikvision, DTMF-код открытия не известен.'
+          : 'Свойства модели — ' + MODEL_DEMO_SOURCE + ': реле, пути открытия, DTMF-код и шаблон RTSP для ' + VENDORS_TEXT +
+            ' подобраны прототипом, на панелях не проверены.') + '</span>') +
         '<div class="settings-actions"><button class="readout-btn" type="button" data-action="replace-panel" id="replacePanelBtn" ' +
-          'title="Панель сломалась или её меняют на другую модель: место, зона, ключи и SIP-номер остаются">' +
+          'title="Панель сломалась или её меняют на другую модель: место, зона' + fk(', ключи') + ' и SIP-номер остаются">' +
           '<span aria-hidden="true" class="material-symbols-outlined">swap_horiz</span>Заменить панель…</button></div>',
         null, 'psModel');
     }
@@ -10014,7 +10132,7 @@
       return readoutHtml('Записано в панель',
         pillHtml(WRITE_PILL[ws.kind], ws.short) + subHtml(busy ? 'записываем настройки в панель…' : detail, true) +
         actionBtn('write-panel', 'upload', busy ? 'Записываем…' : 'Записать в панель',
-          { busy: busy, title: 'Облако запишет в панель её SIP-учётку, сервер, транспорт, DTMF-код, ключи и коды доступа и консьержа' }),
+          { busy: busy, title: 'Облако запишет в панель её SIP-учётку, сервер, транспорт, режим набора и DTMF-код' + fk(', ключи и коды доступа') }),
         { wide: true, id: 'writeLine', live: true });
     }
 
@@ -10046,14 +10164,17 @@
     }
 
     // 5. Что облако пишет в панель — только для чтения. «изменено» — поле
-    // разошлось с тем, что облако записало в последний раз
+    // разошлось с тем, что облако записало в последний раз.
+    // Шаг 16 (А5; Б18): этап 1 пишет SIP-учётку, сервер, транспорт, домен,
+    // режим «набранный номер — на сервер» и DTMF-код. Консьержа нет; ключи и
+    // коды — строка будущей функции, видна только при включённом флаге: в
+    // модели облако продолжает писать их, чтобы учёт записанного не менялся
     function panelWritesHtml(n) {
       const exp = expectedConfig(n);
       const w = n.meta.written;
       const mark = (keys) => w && keys.some(k => cfgText(w, k) !== cfgText(exp, k))
         ? pillHtml('warn', 'изменено', 'Не записано в панель') : '';
       const kc = panelKeyCounts(n);
-      const post = postOf(n);
       return sectionHtml('upload', 'Что облако пишет в панель',
         '<div class="item-list" id="panelWrites">' +
           staticRow('badge', 'SIP-учётка', exp.number + ' · пароль скрыт', mark(['number', 'password'])) +
@@ -10063,14 +10184,16 @@
           staticRow('call_made', 'Режим «набранный номер — на сервер»',
             'код помещения, набранный на панели, уходит на сервер как номер', mark(['dial'])) +
           staticRow('dialpad', 'DTMF-код открытия', exp.dtmf || 'не задан', mark(['dtmf'])) +
-          staticRow('key', 'Ключи и коды доступа: ' + kc.total + ' (из них ' + kc.waiting + ' ' +
+          fk(staticRow('key', 'Ключи и коды доступа: ' + kc.total + ' (из них ' + kc.waiting + ' ' +
             pluralRu(kc.waiting, 'ждёт', 'ждут', 'ждут') + ' записи)',
             'только действующие: истёкшие и заблокированные в панель не пишутся' +
-            (kc.removing ? ' · ещё не удалены: ' + kc.removing : ''), mark(['keys'])) +
-          staticRow('support_agent', post ? 'Консьерж: ' + post.name + ', прямой адрес ' + (post.host || 'не задан') : 'Консьерж: поста нет',
-            post ? 'SIP ' + post.sipNumber + ' · ' + postHowText(post) : 'эту панель не вызывает ни один пост консьержа', mark(['concierge'])) +
+            (kc.removing ? ' · ещё не удалены: ' + kc.removing : '') + ' · позже, не этап 1', mark(['keys']))) +
         '</div>' +
-        noteHtml('info', 'Таблица квартир в панель не пишется — кого вызывать, решает сервер.'),
+        noteHtml('info', 'Таблица квартир в панель не пишется — кого вызывать, решает сервер. ' +
+          // Шаг 17: квартиры с трубкой или монитором — исключение 20/04
+          'Исключение — квартиры с трубкой или монитором: их таблицу монтажник заводит в самой панели, облако её не пишет и не читает. ' +
+          (futureKeysOn() ? 'Ключи и коды облако пишет только в будущей функции.' : 'Ключи и коды доступа облако не пишет: на этапе 1 их заводит УК в самой панели.')) +
+        (modelOf(n) && modelOf(n).writeUnknown ? noteHtml('warning', '<span id="hikWriteNote">' + escapeHtml(HIK_WRITE_NOTE) + '.</span>') : ''),
         null, 'psWrites');
     }
 
@@ -10118,10 +10241,11 @@
             : '<div class="form-grid">' +
                 fieldHtml('DTMF-код открытия', 'dtmfCode', m.dtmfCode, { mono: true, placeholder: 'напр. 1#' }) +
                 readoutHtml('Как работает', subHtml('жилец нажимает «Открыть» в приложении во время звонка — приложение шлёт этот код ' +
-                  'панели; код облако пишет в панель' + (model ? '. По модели: ' + model.dtmf + ' (' + DEMO_UNVERIFIED + ')' : ''), true)) +
+                  'панели; код облако пишет в панель' + (model ? '. По модели: ' + (model.dtmfUnknown ? 'не известен' : modelDtmfText(model)) : ''), true)) +
                 (noCode ? '<div class="form-field wide"><div class="modal-hint modal-warn" id="dtmfWarn" style="margin:0;color:var(--one-warning-text)">' +
-                  'Код пуст — задайте его в поле выше' + (model ? ' (по модели: ' + escapeHtml(model.dtmf) + ')' : '') + '.</div></div>' : '') +
-              '</div>')) +
+                  'Код пуст — задайте его в поле выше' + (model && model.dtmf ? ' (по модели: ' + escapeHtml(model.dtmf) + ')' : '') + '.</div></div>' : '') +
+              '</div>' +
+              (model && model.dtmfUnknown ? noteHtml('help', '<span id="dtmfUnknownNote">' + escapeHtml(HIK_DTMF_NOTE) + '.</span>') : ''))) +
         way('doorHttp', 'settings_remote', 'Из админки — HTTP-команда',
           (noHttp
             ? '<div class="card-alert" id="httpMissing"><span aria-hidden="true" class="material-symbols-outlined">block</span><div>' +
@@ -10144,43 +10268,41 @@
         null, 'psDoor');
     }
 
-    // 7. При обрыве связи: что откроет дверь и кого панель вызовет без
-    // облака. Только то, что облако уже записало в панель: ключ, который
-    // ждёт записи, при обрыве связи не сработает
+    // 7. При обрыве связи (шаг 16, А4; критерий 7 этапа 1): без облака дверь
+    // открывают ключи и коды из памяти панели — их заводит УК в самой
+    // панели, облако их не видит. В кабинете такая панель — «не на связи»
+    // (одно правило isLost). Консьержа нет (Б16). При включённых будущих
+    // функциях — ещё строка «Ключи и коды в панели»: что из ключей облака
+    // уже записано (ключ, который ждёт записи, при обрыве не сработает)
     function panelOfflineHtml(n) {
-      const kc = panelKeyCounts(n);
-      const post = postOf(n);
-      const direct = !!(post && post.host);
-      const written = post ? postWritten(post, n) : true;
-      const keysHtml = pillHtml(kc.onPanel ? 'on' : 'warn', String(kc.onPanel)) +
-        subHtml('действующих записано в панель' + (kc.waiting ? ' · ждут записи: ' + kc.waiting : '') +
-          (kc.removing ? ' · ещё не удалены: ' + kc.removing : ''), true) +
-        '<button class="readout-btn" type="button" data-access="filter-panel" data-id="' + n.id + '" id="offlineKeysLink"' +
-          ' title="Вкладка «Доступ»: ключи и коды этой панели">' +
-          '<span aria-hidden="true" class="material-symbols-outlined">key</span>Ключи и коды панели</button>';
-      let postHtml;
-      if (!post) postHtml = pillHtml('mute', 'нет') + subHtml('эту панель не вызывает ни один пост консьержа', true);
-      else {
-        postHtml = '<a class="crumb-link" data-access="post" data-id="' + post.id + '">' + escapeHtml(post.name) + '</a>' +
-          (direct ? subHtml('прямой адрес ' + post.host + (written ? '' : ' · ждёт записи в панель'), true)
-            : pillHtml('warn', 'прямой адрес не задан'));
+      const lost = isLost(n);
+      let verdict = lost
+        ? 'Панель не на связи' + (linkOf(n).lostSince ? ' с ' + stampText(linkOf(n).lostSince) : '') +
+          ': дверь открывают ключи и коды из памяти панели'
+        : 'При обрыве связи дверь откроют ключи и коды из памяти панели, в кабинете панель станет «не на связи»';
+      let alarm = lost;
+      let keysRow = '';
+      if (futureKeysOn()) {
+        const kc = panelKeyCounts(n);
+        const keysHtml = pillHtml(kc.onPanel ? 'on' : 'warn', String(kc.onPanel)) +
+          subHtml('действующих записано в панель' + (kc.waiting ? ' · ждут записи: ' + kc.waiting : '') +
+            (kc.removing ? ' · ещё не удалены: ' + kc.removing : ''), true) +
+          '<button class="readout-btn" type="button" data-access="filter-panel" data-id="' + n.id + '" id="offlineKeysLink"' +
+            ' title="Вкладка «Доступ»: ключи и коды этой панели">' +
+            '<span aria-hidden="true" class="material-symbols-outlined">key</span>Ключи и коды панели</button>';
+        keysRow = '<div class="form-grid">' +
+          readoutHtml('Ключи и коды в панели', keysHtml, { wide: true, id: 'offlineKeys' }) + '</div>';
+        verdict = 'При обрыве связи: дверь откроют ' + accessCountText(kc.onPanel);
+        alarm = kc.onPanel === 0;
       }
-      const verdict = 'При обрыве связи: дверь откроют ' + accessCountText(kc.onPanel) + '; консьерж — ' +
-        (direct ? (written ? 'вызов напрямую' : 'вызов напрямую после записи в панель') : 'не настроен');
-      const ok = kc.onPanel > 0 && direct && written;
       return sectionHtml('signal_disconnected', 'При обрыве связи',
-        '<div class="form-grid">' +
-          readoutHtml('Ключи и коды в панели', keysHtml, { wide: true, id: 'offlineKeys' }) +
-          readoutHtml('Консьерж', postHtml +
-            '<button class="readout-btn" type="button" data-access="filter-posts" data-id="' + n.id + '" id="offlinePostLink"' +
-              ' title="Вкладка «Доступ»: посты консьержа этой панели">' +
-              '<span aria-hidden="true" class="material-symbols-outlined">support_agent</span>Посты консьержа</button>',
-            { wide: true, id: 'offlinePost' }) +
-        '</div>' +
-        '<div class="' + (ok ? 'note-row' : 'card-alert') + '" id="offlineLine" role="status" aria-live="polite" style="margin-top:12px">' +
-          '<span aria-hidden="true" class="material-symbols-outlined">' + (ok ? 'lock_open' : 'warning') + '</span><div>' + escapeHtml(verdict) + '</div></div>' +
-        noteHtml('info', 'Ключи, коды и адрес консьержа облако записывает в панель: без связи с облаком панель открывает дверь ' +
-          'по ним и звонит консьержу напрямую в сети дома. Пока связь есть, консьержа вызывают через сервер.'),
+        keysRow +
+        '<div class="' + (alarm ? 'card-alert' : 'note-row') + '" id="offlineLine" role="status" aria-live="polite" style="margin-top:12px">' +
+          '<span aria-hidden="true" class="material-symbols-outlined">' + (alarm ? 'warning' : 'lock_open') + '</span><div>' + escapeHtml(verdict) + '</div></div>' +
+        (futureKeysOn()
+          ? noteHtml('info', 'Ключи и коды облако записывает в панель: без связи с облаком панель открывает дверь по ним.') + futureNoteHtml()
+          : noteHtml('info', 'Ключи и коды доступа заводит УК в самой панели, облако их не видит и не пишет. Без связи с облаком ' +
+              'панель открывает дверь по ним; в кабинете — «панель не на связи».')),
         null, 'psOffline');
     }
 
@@ -10232,7 +10354,12 @@
         '</div>' +
         (legacy.rtsp ? noteHtml('history', 'В прежней версии поток был указан вручную: <span class="mono">' + escapeHtml(legacy.rtsp) +
           '</span>. Теперь он собирается из адреса панели по шаблону модели.') : '') +
-        noteHtml('info', 'Связь с камерой VMS необязательна: по domainId и cameraAccessPoint камеру панели находит приложение жильца.'),
+        // Шаг 17 (А8; Б8, Б20; 0006/08, вопрос 7): связь с камерой VMS нужна
+        // для камеры в приложении жильца, дверь вне звонка — через панель
+        noteHtml('info', '<span id="camVmsNote">Связь с камерой нужна, чтобы камера панели была в приложении жильца (этап 2); ' +
+          'её задаёт интегратор: по domainId и cameraAccessPoint приложение находит камеру панели в VMS.</span>') +
+        noteHtml('door_open', '<span id="camRelayNote">Дверь вне звонка открывается через панель — командой облака на реле панели ' +
+          '(решение продукта, 0006/08, вопрос 7; раздел «Открытие двери»). Реле камеры VMS — не основной путь, здесь оно не задаётся.</span>'),
         null, 'psCamera');
     }
 
@@ -10263,6 +10390,24 @@
           'Связь облака — облако достаёт до веб-API панели: может записать настройки и открыть дверь. ' +
           'Проверить — кнопкой «Проверить связь» в разделе «Подключение облака к панели».'),
         null, 'psState');
+    }
+
+    // Шаг 17 (20/04, исключение для домов с мониторами; 0006/08, вопрос 8):
+    // квартиры с трубкой или монитором в зоне панели — монтажник заводит их
+    // в таблицу самой панели, облако её не пишет и не читает
+    function panelHandsetsHtml(n) {
+      const list = handsetsOf(n);
+      return sectionHtml('deskphone', 'Квартиры с трубкой или монитором в зоне панели',
+        (list.length
+          ? '<div class="modal-hint" style="margin:0 0 8px" id="handsetsLead">Заведите их в таблицу панели — ' +
+              escapeHtml(countText(list.length, 'premise')) + ':</div>' +
+            '<ul class="wz-list key-list" id="panelHandsets">' + list.map(p => '<li><a class="crumb-link" data-goto="' + p.id + '">' + escapeHtml(p.name) +
+              '</a> · код вызова <span class="mono">' + escapeHtml(p.meta.callCode || 'нет') + '</span> · ' + escapeHtml(locationText(p.id)) + '</li>').join('') + '</ul>'
+          : '<div class="modal-hint" style="margin:0" id="handsetsLead">Таких квартир в зоне нет: все помещения панель вызывает через облако.</div>') +
+        noteHtml('info', '<span id="handsetsNote">Таблицу этих квартир монтажник заводит в самой панели — облако её не пишет и не читает. ' +
+          'Остальные коды панель отправляет на сервер. ' + escapeHtml(HANDSET_FORWARD) + '. Умеют ли ' + VENDORS_TEXT +
+          ' такой смешанный режим — не проверено.</span>'),
+        null, 'psHandsets');
     }
 
     function renderPanel(n) {
@@ -10330,6 +10475,7 @@
           actions: [{ action: 'bind-flats', icon: 'link', title: 'Выбрать помещения: отметки вне зоны станут добавленными, снятые в зоне — исключёнными' }],
           scroll: true
         }) +
+        panelHandsetsHtml(n) +
         panelModelHtml(n) +
         panelCloudHtml(n) +
         panelSipHtml(n, ws) +
@@ -10423,14 +10569,14 @@
                 escapeHtml(SIP_CLIENT_HINT) + '"><span aria-hidden="true" class="material-symbols-outlined">add_to_queue</span>Добавить SIP-клиент</button>' +
               '<span class="table-tools-note" id="sipClientHint">' + escapeHtml(SIP_CLIENT_HINT.charAt(0).toLowerCase() + SIP_CLIENT_HINT.slice(1)) + '</span></div>'
         }) +
-        listSectionHtml({
+        fk(listSectionHtml({
           key: 'pkeys', icon: 'key', title: 'Ключи и коды', search: false,
-          footer: '<div class="settings-actions">' +
+          footer: futureNoteHtml() + '<div class="settings-actions">' +
             accessBtn('key-add-person', p.id, 'add', 'Выдать ключ или код', { id: 'personKeyAdd' }) + '</div>'
-        }) +
+        })) +
         sectionHtml('person_remove', 'Удаление',
           noteHtml('info', 'Удалить человека — по просьбе жильца или по политике хранения персональных данных: пропадут его членства, ' +
-            'устройства и их SIP-учётки. Ключи и коды можно заблокировать.') +
+            'устройства и их SIP-учётки.' + fk(' Ключи и коды можно заблокировать.')) +
           '<div class="settings-actions"><button class="readout-btn" type="button" data-people="person-delete" data-id="' + p.id + '" id="personDelete">' +
             '<span aria-hidden="true" class="material-symbols-outlined">person_remove</span>Удалить человека…</button></div>', null, 'psDelete');
       renderAllLists();
@@ -10518,7 +10664,7 @@
       renderAllLists();
     }
 
-    // --- карточки ключа и поста консьержа ---
+    // --- карточка ключа ---
     // Виды вне дерева, как карточка человека: у ключа нет места в адресе.
     // Правка — тем же окном, что и выдача (кнопка «Изменить»), здесь —
     // всё о ключе, где он записан и что с ним делать
@@ -10564,7 +10710,7 @@
         '</div>';
     }
 
-    // Панель в карточке ключа или поста: где стоит, связь и состояние записи
+    // Панель в карточке ключа: где стоит, связь и состояние записи
     const accessPanelRow = (p, st) => panelRow(p, pillHtml(WRITE_ON_PILL[st.kind], st.text,
       st.kind === 'ok' ? '' : 'Панель: ' + writeStateOf(p).text), locationText(p.id));
 
@@ -10631,7 +10777,7 @@
         renderItem: (p) => accessPanelRow(p, keyOnPanel(g, p)),
         empty: 'Ни одной панели — запись уже удалена'
       });
-      cardSections.innerHTML =
+      cardSections.innerHTML = '<div class="detail-section">' + futureNoteHtml('keyFuture') + '</div>' +
         '<div class="detail-section"><div class="card-alert lost" id="ghostBanner" role="status"><span aria-hidden="true" class="material-symbols-outlined">running_with_errors</span><div>' +
           '<b>' + escapeHtml(capFirst(ghostWhyText(g))) + ', а метка ещё ' + escapeHtml(inPanelsText(panels.length)) + '</b>: пока эти панели не записаны, ' +
           (g.kind === 'rfid' ? 'брелок открывает' : 'код открывает') + ' дверь. Запишите их — запись удалит метку.' +
@@ -10766,7 +10912,7 @@
           // Шаг 11 (Н-7): жилец удалён — не «служба»; что с ключом
           : 'ключ не действует и в панель не пишется: членств у владельца нет. Если метку не вернули — заблокируйте');
 
-      cardSections.innerHTML =
+      cardSections.innerHTML = '<div class="detail-section">' + futureNoteHtml('keyFuture') + '</div>' +
         (alerts.length ? '<div class="detail-section">' + alerts.join('<div style="height:8px"></div>') + '</div>' : '') +
         sectionHtml(kind.icon, kind.label,
           '<div class="form-grid">' +
@@ -10820,75 +10966,6 @@
           'Блокировка предложит заблокировать и копии; разблокируется только этот ключ.</div></div>' : '');
     }
 
-    function renderPost(c) {
-      if (!c) { showEmptyCard(); return; }
-      detailEmpty.classList.add('hidden');
-      detailCard.classList.remove('hidden');
-      lists.clear();
-      const obj = findNode(c.objectId);
-      const panels = scopePanels(c);
-      const states = panels.map(p => postOnPanel(c, p));
-      const busy = panels.some(p => panelBusy.get(p.id) === 'write');
-
-      cardIcon.textContent = 'support_agent';
-      cardType.textContent = 'Пост консьержа';
-      cardName.classList.add('hidden');
-      cardStaticName.classList.remove('hidden');
-      cardStaticName.textContent = c.name;
-      cardSub.classList.remove('hidden');
-      cardSub.textContent = 'SIP ' + c.sipNumber + ' · ' + (c.host ? 'прямой адрес ' + c.host : 'прямой адрес не задан');
-      cardDesc.classList.add('hidden');
-      accessCrumbs(obj, 'Консьерж', c.name);
-
-      cardStats.innerHTML =
-        statHtml('dialpad', c.sipNumber, 'SIP-номер', 'Номер SIP-учётки консьержа: его выдал сервер', true) +
-        statHtml('doorbell', panels.length, 'Панелей', 'Панели, которые вызывают этот пост') +
-        statHtml('upload', states.filter(s => s.kind === 'ok').length + ' из ' + panels.length, 'Записан в панели', 'В скольких панелях пост уже записан', true) +
-        statHtml('lan', c.host || 'не задан', 'Прямой адрес', 'Куда панель звонит при обрыве связи', true);
-
-      defineList('cpanels', {
-        items: panels,
-        text: (p) => p.name,
-        renderItem: (p) => accessPanelRow(p, postOnPanel(c, p)),
-        empty: 'Пост не вызывает ни одна панель'
-      });
-
-      cardSections.innerHTML =
-        sectionHtml('support_agent', 'Пост',
-          '<div class="form-grid">' +
-            readoutHtml('Название', readoutText(c.name)) +
-            readoutHtml('Объект', obj ? '<a class="crumb-link" data-goto="' + obj.id + '">' + escapeHtml(obj.name) + '</a>' : readoutText('—')) +
-            sipFieldsHtml({ meta: c }) +
-            readoutHtml('Пароль', '<span class="readout-sub" data-readonly="password" id="postPwdNote">показан один раз, когда учётку выдали; не хранится на экране</span>' +
-              accessBtn('post-regen', c.id, 'autorenew', 'Перевыпустить пароль', { id: 'postRegen', title: 'Сервер выдаст новый пароль, старый перестанет действовать' }),
-              { wide: true }) +
-          '</div>' +
-          noteHtml('smartphone', 'Консьерж — отдельная SIP-учётка на телефоне или планшете поста. Номер и пароль выдал сервер; пароль показывают один раз — при создании поста и при переносе поста с домом.') +
-          '<div class="settings-actions" style="margin-bottom:16px">' +
-            accessBtn('post-edit', c.id, 'edit', 'Изменить', { id: 'postEdit' }) +
-            accessBtn('post-delete', c.id, 'delete', 'Удалить пост', { id: 'postDelete' }) +
-          '</div>', null, 'csPost') +
-        sectionHtml('dialpad', 'Вызов с панели',
-          '<div class="form-grid">' +
-            readoutHtml('Код вызова консьержа', c.callCode ? '<span class="mono" id="postCode">' + escapeHtml(c.callCode) + '</span>' + subHtml('набирают на клавиатуре панели') : readoutText('не задан')) +
-            readoutHtml('Кнопка консьержа на панели', readoutText(c.button ? 'есть' : 'нет')) +
-          '</div>' +
-          noteHtml('call', 'Пока связь есть, вызов консьержа идёт через сервер — как вызов помещения по коду.'), null, 'csCall') +
-        sectionHtml('signal_disconnected', 'При обрыве связи',
-          (c.host
-            ? '<div class="form-grid">' + readoutHtml('Прямой адрес консьержа', '<span class="mono" id="postHost">' + escapeHtml(c.host) + '</span>' +
-              subHtml('IP или имя устройства в сети дома')) + '</div>'
-            : '<div class="card-alert" id="postNoHost"><span aria-hidden="true" class="material-symbols-outlined">warning</span><div>' +
-              'Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.</div></div>') +
-          noteHtml('info', 'Без связи с облаком панель звонит консьержу напрямую по этому адресу в сети дома.'), null, 'csOffline') +
-        listSectionHtml({
-          key: 'cpanels', icon: 'doorbell', title: 'Какие панели вызывают — ' + (c.scope === 'panels' ? 'выбранные' : scopeText(c)), search: false,
-          footer: '<div class="form-grid" style="margin-top:10px">' +
-            accessWriteLine(c.id, 'Записан в панели', panels, states, 'post-write', busy) + '</div>'
-        });
-      renderAllLists();
-    }
-
     function showKey(id) {
       if (!state.accessKeys.some(k => k.id === id)) return;
       accessUi.keyId = id;
@@ -10899,12 +10976,6 @@
       if (!ghostById(gid)) return;
       accessUi.ghostId = gid;
       showAccessView('ghost', accessLi('ghost', gid));
-    }
-
-    function showPost(id) {
-      if (!state.concierges.some(c => c.id === id)) return;
-      accessUi.postId = id;
-      showAccessView('post', accessLi('post', id));
     }
 
     function showAccessView(view, row) {
@@ -10923,17 +10994,16 @@
       detailPanel.scrollTop = 0;
     }
 
-    // Ссылка на ключ или пост из другой карточки: вкладка «Доступ», объект
-    // ключа и такой отбор, чтобы его строка была видна
-    function openAccessItem(view, id) {
-      const item = view === 'key' ? state.accessKeys.find(k => k.id === id) : state.concierges.find(c => c.id === id);
+    // Ссылка на ключ из другой карточки: вкладка «Доступ», объект ключа и
+    // такой отбор, чтобы его строка была видна
+    function openAccessItem(id) {
+      if (!futureKeysOn()) return;
+      const item = state.accessKeys.find(k => k.id === id);
       if (!item) return;
       if (state.scopeId && state.scopeId !== item.objectId) setScope(item.objectId, true);
-      accessUi.view = view === 'key' ? 'keys' : 'posts';
-      const shown = view === 'key' ? accessKeysShown() : accessPostsShown();
-      if (!shown.some(x => x.id === id)) { accessUi.filter = 'all'; accessUi.panelId = null; accessUi.premiseId = null; }
+      if (!accessKeysShown().some(x => x.id === id)) { accessUi.filter = 'all'; accessUi.panelId = null; accessUi.premiseId = null; }
       if (lens !== 'access') setLens('access'); else rebuildTree();
-      if (view === 'key') showKey(id); else showPost(id);
+      showKey(id);
     }
 
     // Ссылка «во вкладке «Доступ»» из карточки панели или помещения: отбор
@@ -10943,7 +11013,7 @@
       if (!n) return;
       const o = objectOf(n.id);
       if (state.scopeId && o && state.scopeId !== o.id) setScope(o.id, true);
-      Object.assign(accessUi, { view: filter.view || 'keys', filter: 'all', panelId: filter.panelId || null, premiseId: filter.premiseId || null });
+      Object.assign(accessUi, { view: 'keys', filter: 'all', panelId: filter.panelId || null, premiseId: filter.premiseId || null });
       if (lens !== 'access') setLens('access'); else rebuildTree();
     }
 
@@ -11785,7 +11855,7 @@
           target = mk(floorName(meta, P), 'floor', meta);
           (container.children = container.children || []).push(target);
         }
-        const meta = { ptype: ptype, number: number, callCode: code, alsoLevels: '' };
+        const meta = { ptype: ptype, number: number, callCode: code, alsoLevels: '', handset: false };
         const node = mk(premiseName(meta, P.code), 'premise', meta);
         (target.children = target.children || []).push(node);
         finishCreate(node, target.id, node.name + ' — ' + TYPES.premise.created +
@@ -11806,8 +11876,7 @@
     function sipTaken(num, exceptId) {
       const v = String(num).trim();
       return collectAll('panel').some(n => n.id !== exceptId && String(n.meta.sipNumber) === v) ||
-        state.devices.some(d => d.id !== exceptId && String(d.sipNumber) === v) ||
-        (state.concierges || []).some(c => c.id !== exceptId && String(c.sipNumber) === v);
+        state.devices.some(d => d.id !== exceptId && String(d.sipNumber) === v);
     }
 
     // Срок членства: «с» не позже «до»; новое членство с уже истёкшим сроком
@@ -11927,6 +11996,7 @@
         '<div id="pLevelBox"></div>' +
         '<div id="pZoneBox"></div>' +
         sipIssueHtml() +
+        '<div class="modal-hint" id="pPaid" role="status" aria-live="polite" style="margin:-4px 0 12px"></div>' +
         modalSelect('pVendor', 'Производитель', VENDORS.map(v => ({ value: v, label: v })), VENDORS[0]) +
         '<div id="pModelBox"></div>' +
         modalInput('pHost', 'Адрес панели — IP или имя', '', 'напр. 10.0.0.9', ' autocomplete="off"') +
@@ -11959,6 +12029,14 @@
         document.getElementById('pZoneBox').innerHTML = modalSelect('pZone', 'Зона обслуживания — кого вызывает по правилу',
           zoneOptions(place.id).map(z => ({ value: z.id, label: z.label })), place.id);
         enhanceSelects(document.getElementById('pZoneBox'));
+        // Шаг 17 (А6): сколько учёток объекта занято из купленного
+        const obj = place.type === 'object' ? place : objectOf(place.id);
+        const paid = document.getElementById('pPaid');
+        const full = !!limitError(obj, 1);
+        paid.textContent = obj ? 'SIP-учётки объекта «' + obj.name + '»: ' + accountsText(obj) +
+          (full ? ' — новой панели учётки не хватит, докупите учётки' : '') + '.' : '';
+        paid.classList.toggle('modal-warn', full);
+        paid.style.color = full ? 'var(--one-warning-text)' : '';
       }
       syncPlace();
 
@@ -11974,8 +12052,9 @@
         const prev = document.getElementById('pDtmf');
         const value = prev && dtmfTouched ? prev.value : model.dtmf;
         document.getElementById('pUnlockBox').innerHTML =
-          modalInput('pDtmf', 'Открытие в звонке — DTMF-код (по модели: ' + model.dtmf + ', ' + DEMO_UNVERIFIED + ')', value, 'напр. 1#',
+          modalInput('pDtmf', 'Открытие в звонке — DTMF-код (по модели: ' + modelDtmfText(model) + ')', value, 'напр. 1#',
             ' maxlength="8" autocomplete="off" spellcheck="false"') +
+          (model.writeUnknown ? '<div class="modal-hint modal-warn" id="pHikNote" style="margin:-4px 0 12px">' + escapeHtml(HIK_WRITE_NOTE) + '.</div>' : '') +
           '<div class="modal-hint" id="pUnlockNote" style="margin:-4px 0 12px">' +
             (canUnlock(model, 'http')
               ? 'Из админки дверь откроет HTTP-команда облака на реле панели — вне звонка. В звонке жилец открывает DTMF-кодом.'
@@ -12032,6 +12111,8 @@
         const fixed = levelFromPlace(place);
 
         if (!peekSip('panel')) { showModalError('pErr', 'Свободных SIP-номеров для панелей нет: диапазон ' + sipRangeText('panel') + ' исчерпан'); return; }
+        const limit = limitError(place.type === 'object' ? place : objectOf(place.id), 1);
+        if (limit) { showModalError('pErr', limit); return; }
         if (fixed === null && !/^-?\d+$/.test(levelInput.value.trim())) {
           showModalError('pErr', 'Уровень — целое число: −1 для подземного въезда, 0 или 1 для входа', levelInput);
           return;
@@ -12074,6 +12155,9 @@
     // вводят в карточке. o — { vendor, modelId, host, access, dtmfCode,
     // ptype, level, zoneId }; без dtmfCode — код модели из справочника
     function makePanel(name, place, o) {
+      // Шаг 17 (А6): сверх купленных учёток объекта панель не заводится
+      const limit = limitError(place.type === 'object' ? place : objectOf(place.id), 1);
+      if (limit) return { error: limit };
       const sip = issueSip('panel');
       if (!sip) return { error: 'Свободных SIP-номеров для панелей нет: диапазон ' + sipRangeText('panel') + ' исчерпан' };
       const numErr = sipError(sip);
@@ -12190,6 +12274,8 @@
         '<div class="modal-hint">Гость и временный доступ — то же членство со сроком. Вызов с панели уходит на включённые ' +
           'устройства всех людей с действующим членством. ' +
           (m ? '' : 'Новый человек получит приглашение на email; устройство появится, когда он войдёт в приложение.') + '</div>' +
+        (!m && premise && objectOf(premise.id) ? '<div class="modal-hint" id="iPaid">SIP-учётки объекта «' + escapeHtml(objectOf(premise.id).name) +
+          '»: ' + escapeHtml(accountsText(objectOf(premise.id))) + '. Телефону нового жильца нужна свободная учётка.</div>' : '') +
         '<div class="modal-error" id="iErr"></div>',
         ghostBtn('Отмена') + primaryBtn('iOk', m ? 'Сохранить' : 'Пригласить'),
         'modal-fixed');
@@ -12267,7 +12353,8 @@
         const draft = { email: email.value, name: name.value, premiseId: premise.id, role: role, from: from, until: until };
         const check = inviteCheck(draft);
         if (check.error) {
-          showModalError('iErr', check.error, check.field === 'email' ? email : document.getElementById(check.field === 'until' ? 'iUntil' : 'iFrom'));
+          showModalError('iErr', check.error, check.field === 'limit' ? null
+            : check.field === 'email' ? email : document.getElementById(check.field === 'until' ? 'iUntil' : 'iFrom'));
           return;
         }
         closeModal();
@@ -12300,6 +12387,13 @@
         return { error: '«' + personName(existing) + '» уже член помещения «' + premise.name + '». Второе членство ' +
           'того же человека в том же помещении не заводится — роль и срок меняются в его строке.', field: 'email', existing: existing };
       }
+      // Шаг 17 (А6): человек из другого объекта приносит свои устройства —
+      // каждое займёт учётку и здесь; новому человеку нужна хотя бы одна
+      // свободная — для телефона, с которого он войдёт (допущение прототипа)
+      const obj = objectOf(premise.id);
+      const inObject = existing && membersOfPerson(existing.id).some(x => (objectOf(x.premiseId) || {}).id === (obj || {}).id);
+      const limit = inObject ? '' : limitError(obj, Math.max(1, existing ? devicesOfPerson(existing.id).length : 0));
+      if (limit) return { error: limit, field: 'limit', existing: existing };
       return { error: '', existing: existing };
     }
 
@@ -12346,8 +12440,9 @@
 
     // Флажок «Заблокировать эти ключи и коды» — включён по умолчанию:
     // съехавший жилец не должен открывать дверь брелоком. Ключей нет —
-    // флажка нет
+    // флажка нет. Шаг 16: без будущих функций — ни слова о ключах
     function memberKeysHtml(keys, label, none) {
+      if (!futureKeysOn()) return '';
       if (!keys.length) return '<div class="modal-hint" id="unmemberKeys" style="margin:10px 0 0">' +
         escapeHtml(none || 'Ключей и кодов по этому помещению у человека нет.') + '</div>';
       return '<div class="modal-field" style="margin:10px 0 0"><label>' + escapeHtml(label || 'Ключи и коды по этому помещению') + '</label>' +
@@ -12365,6 +12460,8 @@
     // Шаг 14 (Н-2): extra — ещё панели и записи, которые надо удалить
     // (записи ключей закрытого объекта в панелях других объектов)
     function finishKeyLoss(keys, flags, text, extra) {
+      // Шаг 16: без будущих функций ключи не трогаем и о них не говорим
+      if (!futureKeysOn()) { showToast(text); return; }
       const blocked = blockMemberKeys(keys, flags);
       if (blocked) saveState();
       const tail = blocked ? ' · заблокировано ' + accessCountText(blocked)
@@ -12472,6 +12569,9 @@
             '<div class="modal-hint modal-warn" id="scServerNote" style="margin:-4px 0 12px">Помещения человека — на разных серверах. Учётка живёт на одном: ' +
               'вызовы из помещений на другом сервере на этот клиент не придут — для них добавьте второй SIP-клиент.</div>'
           : '') +
+        // Шаг 17 (А6): учётка клиента занимает купленную в каждом объекте человека
+        (personObjects(p).length ? '<div class="modal-hint" id="scPaid" style="margin:-4px 0 12px">SIP-учётки: ' +
+          escapeHtml(personObjects(p).map(o => '«' + o.name + '» — ' + accountsText(o)).join('; ')) + '.</div>' : '') +
         '<div class="modal-hint" id="scHint">' + escapeHtml(SIP_CLIENT_HINT) + '. Вызов в помещения человека придёт и на него — ' +
           (servers.length ? 'сервер ' + escapeHtml(servers.length > 1 ? 'выбранный выше' : servers[0]) : 'у человека пока нет помещений, звонить на клиент будет неоткуда') + '.</div>' +
         '<div class="modal-error" id="scErr" role="alert"></div>',
@@ -12482,6 +12582,8 @@
         if (denyManage()) return;
         const title = name.value.trim();
         if (!title) { showModalError('scErr', 'Нужно название — например «Zoiper на ноутбуке»: по нему клиент узнают в списке', name); return; }
+        const limit = personObjects(p).map(o => limitError(o, 1)).find(Boolean);
+        if (limit) { showModalError('scErr', limit); return; }
         const sip = issueSip('device');
         if (!sip) { showModalError('scErr', 'Свободных SIP-номеров нет: диапазон ' + sipRangeText('device') + ' исчерпан'); return; }
         const srvEl = document.getElementById('scServerPick');
@@ -12492,6 +12594,14 @@
         afterPeopleChange();
         showOneTimePassword(d, 'SIP-клиент «' + title + '» добавлен · SIP-номер ' + sip);
       });
+    }
+
+    // Объекты, где у человека есть помещения: в каждом его устройство
+    // занимает купленную SIP-учётку (шаг 17)
+    function personObjects(p) {
+      const out = [];
+      membersOfPerson(p.id).forEach(m => { const o = objectOf(m.premiseId); if (o && out.indexOf(o) === -1) out.push(o); });
+      return out;
     }
 
     // Серверы объектов, где у человека есть помещения: на них сервер
@@ -12517,9 +12627,8 @@
     }
 
     // Итог: учётка для ввода в SIP-клиент, пароль — один раз.
-    // Шаг 11 (Н-4): так же — учётки постов консьержа: при создании и при
-    // переносе поста с домом. items — [{ label, sipNumber, password,
-    // server }]; then — что открыть после «Готово» (окно записи панелей)
+    // items — [{ label, sipNumber, password, server }]; then — что открыть
+    // после «Готово»
     function showOneTimePassword(d, text) {
       showOneTimeCreds('Учётка SIP-клиента', text, 'Введите в SIP-клиенте:',
         [{ label: '', sipNumber: d.sipNumber, password: d.password, server: deviceServer(d) }],
@@ -12554,25 +12663,6 @@
       document.getElementById('scDoneBtn').addEventListener('click', function() { closeModal(); });
       document.getElementById('scDoneBtn').focus();
     }
-    const POST_ONCE_TEXT = 'Пароль больше не покажем; если потеряли — «Перевыпустить пароль» в карточке поста.';
-    const postCred = (c) => ({ label: 'Пост «' + c.name + '»', sipNumber: c.sipNumber, password: c.password,
-      server: ((findNode(c.objectId) || {}).meta || {}).server || '' });
-
-    function regenPostPassword(id) {
-      const c = state.concierges.find(x => x.id === id);
-      if (!c) return;
-      openConfirm('Перевыпустить пароль поста?',
-        'Сервер выдаст посту «' + c.name + '» новый пароль, старый перестанет действовать сразу: телефон или планшет поста ' +
-          'не зарегистрируется, пока в нём не введут новый. Новый пароль покажем один раз.',
-        'Перевыпустить', true,
-        function() {
-          c.password = rndPwd();
-          afterAccessChange();
-          showOneTimeCreds('Учётка поста консьержа', 'Пароль поста «' + c.name + '» перевыпущен', 'Введите на телефоне или планшете поста:',
-            [postCred(c)], POST_ONCE_TEXT);
-        });
-    }
-
     function regenDevicePassword(id) {
       const d = findDevice(id);
       if (!isManualDevice(d)) { showToast('Пароль устройства из приложения получает само приложение'); return; }
@@ -12652,8 +12742,8 @@
       renderCard();
     }
 
-    // ===== ДОСТУП: ВЫДАЧА КЛЮЧЕЙ И КОДОВ, ПОСТЫ КОНСЬЕРЖА =====
-    // Поле «где действует» — общее у ключа и поста: все панели объекта,
+    // ===== ДОСТУП: ВЫДАЧА КЛЮЧЕЙ И КОДОВ =====
+    // Поле «где действует» ключа: все панели объекта,
     // панели дома или выбранные (отметками). x — черновик, его правит само
     // поле; onChange — пересчитать предупреждения
     function scopeFieldHtml(prefix, x, label) {
@@ -12917,7 +13007,7 @@
           key = Object.assign({ id: nid('ak'), blocked: false, blockedAt: '' }, fields);
           state.accessKeys.push(key);
         }
-        if (!k && !preset) { saveState(); openAccessItem('key', key.id); } else afterAccessChange();
+        if (!k && !preset) { saveState(); openAccessItem(key.id); } else afterAccessChange();
         const prev = k ? (state.keyGhosts || []).find(g => g.id === key.id && g.gone === 'edited' && keyToken(g) !== keyToken(key)) || null : null;
         // Окно не закрывается молча: в панели ключ попадёт только после
         // записи — итог предлагает записать сразу
@@ -13033,108 +13123,10 @@
         });
     }
 
-    // Пост консьержа: создание и правка — одно окно. Номер учётки выдаёт
-    // сервер из диапазона устройств, в окне он только для чтения
-    function openPostModal(opts) {
-      opts = opts || {};
-      const c = opts.postId ? state.concierges.find(x => x.id === opts.postId) : null;
-      const objects = c ? [findNode(c.objectId)].filter(Boolean) : keyObjects(null);
-      if (!objects.length) { showToast('В объекте нет панелей — вызывать консьержа неоткуда'); return; }
-      const d = c ? JSON.parse(JSON.stringify(c)) : { objectId: objects[0].id, name: '', host: '', callCode: '', button: false,
-        scope: 'object', houseId: '', panelIds: [] };
-      const next = peekSip('device');
-      openModal(c ? 'Пост консьержа «' + c.name + '»' : 'Новый пост консьержа',
-        objectFieldHtml('cObject', objects, d.objectId) +
-        modalInput('cName', 'Название поста', d.name, 'напр. Пост охраны, корпус 1', ' maxlength="80"') +
-        '<div class="modal-field"><label>SIP-номер консьержа</label><div class="modal-hint" id="cSipNote" style="margin:0">' +
-          (c ? 'Выдал сервер: <span class="mono">' + escapeHtml(c.sipNumber) + '</span>.'
-            : next ? 'Номер выдаст сервер: следующий свободный из диапазона учёток ' + sipRangeText('device') +
-              ' — сейчас это <span class="mono">' + next + '</span>.' : 'Свободных номеров в диапазоне ' + sipRangeText('device') + ' нет.') +
-          ' Консьерж — отдельная SIP-учётка на телефоне или планшете поста.</div></div>' +
-        modalInput('cHost', 'Прямой адрес консьержа — IP или имя устройства в сети дома, необязательно', d.host, 'напр. 192.168.10.20',
-          ' autocomplete="off" spellcheck="false"') +
-        '<div class="modal-hint modal-warn" id="cHostWarn" role="status" aria-live="polite" style="margin:-4px 0 12px"></div>' +
-        modalInput('cCode', 'Код вызова консьержа на клавиатуре панели — необязательно', d.callCode, 'напр. 0', ' inputmode="numeric" maxlength="6"') +
-        '<label class="modal-option" style="margin-bottom:12px"><input type="checkbox" id="cButton"' + (d.button ? ' checked' : '') + ' />' +
-          '<span aria-hidden="true" class="material-symbols-outlined opt-icon">radio_button_checked</span>' +
-          '<span class="opt-name">Кнопка консьержа на панели</span></label>' +
-        '<div id="cScopeBox"></div>' +
-        '<div class="modal-hint">Пока связь есть, вызов консьержа идёт через сервер — как вызов помещения по коду. ' +
-          'При обрыве связи панель звонит консьержу напрямую по его адресу. Одна панель вызывает не больше одного поста.</div>' +
-        '<div class="modal-error sticky" id="cErr" role="alert"></div>',
-        ghostBtn('Отмена') + primaryBtn('cOk', c ? 'Сохранить' : 'Создать'),
-        'modal-fixed');
-
-      const host = document.getElementById('cHost');
-      const syncHost = () => {
-        document.getElementById('cHostWarn').textContent = host.value.trim() ? '' : 'Прямой адрес не задан — при обрыве связи панель не сможет вызвать консьержа.';
-      };
-      host.addEventListener('input', syncHost);
-      syncHost();
-      const scopeBox = document.getElementById('cScopeBox');
-      const syncScope = () => bindScopeField(scopeBox, 'c', d, 'Какие панели вызывают пост', function() {});
-      syncScope();
-      const objSel = document.getElementById('cObject');
-      if (objSel) objSel.addEventListener('change', function() {
-        d.objectId = this.value; d.scope = 'object'; d.houseId = ''; d.panelIds = [];
-        syncScope();
-      });
-      document.getElementById('cName').focus();
-
-      const beforePanels = c ? scopePanels(c) : [];
-      document.getElementById('cOk').addEventListener('click', function() {
-        Object.assign(d, {
-          name: document.getElementById('cName').value.trim(), host: host.value.trim(),
-          callCode: document.getElementById('cCode').value.trim(), button: document.getElementById('cButton').checked
-        });
-        const res = postCheck(d, c ? c.id : null);
-        if (res.error) {
-          const field = { name: 'cName', host: 'cHost', code: 'cCode' }[res.field];
-          showModalError('cErr', res.error, field ? document.getElementById(field) : null);
-          return;
-        }
-        if (!c && !peekSip('device')) { showModalError('cErr', 'Свободных SIP-номеров нет: диапазон ' + sipRangeText('device') + ' исчерпан'); return; }
-        const fields = { objectId: d.objectId, name: d.name, host: d.host, callCode: d.callCode, button: d.button,
-          scope: d.scope, houseId: d.houseId, panelIds: d.scope === 'panels' ? d.panelIds.slice() : [] };
-        let post = c;
-        if (post) Object.assign(post, fields);
-        else {
-          post = Object.assign({ id: nid('cg'), sipNumber: issueSip('device'), password: rndPwd() }, fields);
-          state.concierges.push(post);
-        }
-        if (!c) { saveState(); openAccessItem('post', post.id); } else afterAccessChange();
-        // Панели, которые вызывали пост до правки, тоже ждут записи
-        const touched = scopePanels(post).concat(c ? beforePanels.filter(p => findNode(p.id)) : []);
-        const write = () => offerWrite('Пост «' + post.name + '» ' + (c ? 'сохранён' : 'создан · SIP-номер ' + post.sipNumber) +
-          (post.host ? '' : ' · прямой адрес не задан'), touched);
-        // Шаг 11 (Н-4): новый пост — пароль учётки один раз, потом запись
-        if (c) write();
-        else showOneTimeCreds('Учётка поста консьержа', 'Пост «' + post.name + '» создан · SIP-номер ' + post.sipNumber,
-          'Введите на телефоне или планшете поста:', [postCred(post)], POST_ONCE_TEXT, write);
-      });
-    }
-
-    function deletePost(id) {
-      const c = state.concierges.find(x => x.id === id);
-      if (!c) return;
-      const n = scopePanels(c).length;
-      openConfirm('Удалить пост консьержа?',
-        countText(n, 'panel') + ' перестанут вызывать «' + c.name + '»: код и кнопка консьержа на них не будут работать, ' +
-          'при обрыве связи консьержа не вызвать. SIP-учётка ' + c.sipNumber + ' будет удалена на сервере, ' +
-          'панели нужно будет записать заново.',
-        'Удалить', true,
-        function() {
-          const panels = scopePanels(c);
-          state.concierges = state.concierges.filter(x => x.id !== id);
-          afterAccessChange();
-          offerWrite('Пост «' + c.name + '» удалён · SIP-учётка ' + c.sipNumber + ' удалена на сервере', panels);
-        });
-    }
-
-    // Итог окна ключа или поста: в панели они попадут только после записи,
+    // Итог окна ключа: в панели он попадёт только после записи,
     // поэтому сразу — «Записать в N панелей сейчас» или «Позже». Нечего
     // записывать — окно закрывается с тостом, как раньше. Шаг 9: так же
-    // после блокировки, разблокировки и удаления ключа и удаления поста —
+    // после блокировки, разблокировки и удаления ключа —
     // тогда окна уже нет, и оно открывается заново. Панели — списком, по
     // строке на панель: имя и, приглушённо, место; больше 6 — первые 5 и
     // «и ещё N». Окно по высоте содержимого, без пустого места
@@ -13220,7 +13212,7 @@
         // Очередь записи с повтором прототип не моделирует — так и сказано
         '<div class="modal-hint" id="writeOfferText">' + (removing.length
           ? 'Облако само запись не ставит и не повторяет — только по кнопке «Записать» (очередь с повтором прототип не моделирует). '
-          : 'В панели это попадёт только после записи: облако пишет ключи, коды и консьержа, когда панели записывают; ' +
+          : 'В панели это попадёт только после записи: облако пишет ключи и коды, когда панели записывают; ' +
             'до записи панель работает по-старому — и при обрыве связи тоже. Само облако запись не повторяет (в прототипе не моделируется). ') +
           'Ждут записи — ' + escapeHtml(countText(n, 'panel')) + ':</div>' +
         writeListHtml(todo);
@@ -13250,7 +13242,7 @@
       if (lens !== 'access') setLens('access'); else rebuildTree();
     }
 
-    // «Записать во все панели» из карточки ключа или поста — та же запись,
+    // «Записать во все панели» из карточки ключа — та же запись,
     // что кнопкой в карточке панели, для каждой панели, где ещё не записано
     function writeAccessPanels(panels) {
       const todo = panels.filter(p => needsWrite(p));
@@ -13258,7 +13250,7 @@
       writePanels(todo.map(p => p.id));
     }
 
-    // После правки ключей и постов: список вкладки, строка состояния, карточка
+    // После правки ключей: список вкладки, строка состояния, карточка
     function afterAccessChange() {
       saveState();
       if (lens === 'access') rebuildTree(); else updateStatus();
@@ -13267,12 +13259,11 @@
 
     function accessAction(act, id) {
       const key = () => state.accessKeys.find(k => k.id === id);
-      const post = () => state.concierges.find(c => c.id === id);
+      // Ключи и коды — будущая функция: без флага действий с ними нет
+      if (!futureKeysOn()) return;
       if (READ_ACCESS.indexOf(act) === -1 && denyManage()) return;
-      if (act === 'object-keys') openAccessForObject(id, 'keys');
-      else if (act === 'object-posts') openAccessForObject(id, 'posts');
-      else if (act === 'key') openAccessItem('key', id);
-      else if (act === 'post') openAccessItem('post', id);
+      if (act === 'object-keys') openAccessForObject(id);
+      else if (act === 'key') openAccessItem(id);
       else if (act === 'key-edit') openKeyModal({ keyId: id });
       else if (act === 'key-add-person') openKeyModal({ personId: id });
       else if (act === 'key-block') toggleKeyBlock(id);
@@ -13280,12 +13271,7 @@
       else if (act === 'key-write') { if (key()) writeAccessPanels(keyPanelsAll(key())); }
       else if (act === 'ghost') showGhost(id);
       else if (act === 'ghost-write') { const g = ghostById(id); if (g) writeAccessPanels(keyStillIn(g)); }
-      else if (act === 'post-edit') openPostModal({ postId: id });
-      else if (act === 'post-delete') deletePost(id);
-      else if (act === 'post-regen') regenPostPassword(id);
-      else if (act === 'post-write') { if (post()) writeAccessPanels(scopePanels(post())); }
       else if (act === 'filter-panel') openAccessFiltered({ panelId: id });
-      else if (act === 'filter-posts') openAccessFiltered({ panelId: id, view: 'posts' });
       else if (act === 'filter-premise') openAccessFiltered({ premiseId: id });
     }
 
@@ -13519,7 +13505,12 @@
       // какая удаляется и как будет называться итог (из поля названия)
       notes.push('К «' + a.name + '» (' + countText(housesOf(a).length, 'house') + ') добавляется «' + b.name + '» (+' +
         countText(housesOf(b).length, 'house') + ' — ' + housesOf(b).map(houseShort).join('; ') + '). Остаётся объект «' + a.name +
-        '»: в него переходят дома, ключи и посты «' + b.name + '», а запись объекта «' + b.name + '» удаляется.');
+        '»: в него переходят дома' + fk(', ключи и коды') + ' «' + b.name + '», а запись объекта «' + b.name + '» удаляется.');
+      // Шаг 17 (А6): купленные SIP-учётки складываются (допущение прототипа)
+      notes.push('Купленные SIP-учётки — ' + (mergedPaid(a, b) !== ''
+        ? 'складываются: ' + a.meta.sipPaid + ' + ' + b.meta.sipPaid + ' = ' + mergedPaid(a, b)
+        : 'лимит не задан: у ' + [a, b].filter(o => !hasPaid(o)).map(o => '«' + o.name + '»').join(' и ') + ' его нет, у объединённого тоже не будет') +
+        ' (допущение прототипа).');
       const nm = String(name || '').trim();
       notes.push('Объединённый объект — ' + countText(allHouses.length, 'house') + ': ' + allHouses.map(houseShort).join('; ') +
         (nm ? '. Название — «' + nm + '»' + (nm !== a.name && normName(nm) === normName(b.name) ? ', как было у второго объекта' : '') +
@@ -13535,28 +13526,22 @@
         if (clashes.length) blockers.push('Панель «' + panelLabel(x[0]) + '» получит одинаковые коды вызова: ' + clashText(clashes) + '.');
       });
       if (!zonePanels.length) notes.push('Панелей с зоной «весь объект» нет — кого вызывают панели, не изменится.');
-      // Ключи и посты консьержа переходят в объединённый объект. Пост «все
-      // панели объекта» после слияния захватил бы панели второго — а у
-      // панели может быть только один пост
-      // Копии, сделанные при выносе дома (copyOf), при обратном слиянии
-      // сливаются с исходными — с ними не конфликтуют
+      // Ключи и коды переходят в объединённый объект. Копии, сделанные при
+      // выносе дома (copyOf), при обратном слиянии сливаются с исходными —
+      // с ними не конфликтуют. Шаг 16: ключи — будущая функция; без флага их
+      // строки и запреты в предпросмотре не показываются и слияние не
+      // останавливают (на этапе 1 ключей в облаке нет), учёт идёт как раньше
       const twins = mergeTwins(a, b);
       const copies = new Set(twins.map(t => t[1].id));
-      if (twins.length) notes.push('Копии ключей, кодов и постов, перенесённых при выносе дома (' + twins.length + '), сольются с исходными: ' +
-        'останется одна запись на прежних панелях и панелях дома' + (twins.some(t => t[2]) ? '; SIP-учётки копий постов удалятся' : '') + '.');
+      const fkNotes = [];
+      if (twins.length) fkNotes.push('Копии ключей и кодов, перенесённых при выносе дома (' + twins.length + '), сольются с исходными: ' +
+        'останется одна запись на прежних панелях и панелях дома.');
       // Шаг 11 (Н-3): итог пары — строже из двух
-      const strict = twins.filter(t => !t[2] && (!!t[0].blocked !== !!t[1].blocked || (t[0].until || '') !== (t[1].until || '') ||
+      const strict = twins.filter(t => (!!t[0].blocked !== !!t[1].blocked || (t[0].until || '') !== (t[1].until || '') ||
         (t[0].from || '') !== (t[1].from || '')));
-      if (strict.length) notes.push('У ' + strict.length + ' ' + pluralRu(strict.length, 'пары', 'пар', 'пар') + ' ключ и копия расходятся — ' +
+      if (strict.length) fkNotes.push('У ' + strict.length + ' ' + pluralRu(strict.length, 'пары', 'пар', 'пар') + ' ключ и копия расходятся — ' +
         'останется строже: заблокирован хотя бы один — заблокирован итог; срок — меньший из двух (' +
         strict.slice(0, 3).map(t => '«' + keyTitle(t[0]) + '»' + (t[0].blocked || t[1].blocked ? ' — заблокирован' : '')).join(', ') + ').');
-      const postsA = state.concierges.filter(c => c.objectId === a.id && !copies.has(c.id));
-      const postsB = state.concierges.filter(c => c.objectId === b.id && !copies.has(c.id));
-      const wide = postsA.concat(postsB).find(c => c.scope === 'object');
-      if (postsA.length && postsB.length && wide) {
-        blockers.push('Пост консьержа «' + wide.name + '» вызывают все панели объекта: после слияния у части панелей было бы два ' +
-          'поста. Сначала сузьте его до дома или выбранных панелей.');
-      }
       // Ключи и коды двух объектов после слияния — в одном объекте: UID
       // RFID должен остаться уникальным, а одинаковые действующие коды не
       // должны встретиться на общей панели — правила окна выдачи ключа
@@ -13573,14 +13558,13 @@
         const shared = after(x).find(p => py.has(p.id));
         if (shared) keyClash.push('код доступа у «' + holderText(x) + '» и «' + holderText(y) + '» совпадёт на панели «' + panelLabel(shared) + '»');
       }));
-      if (keyClash.length) {
+      if (keyClash.length && futureKeysOn()) {
         blockers.push('Конфликт ключей и кодов доступа: ' + keyClash.slice(0, 3).join('; ') + (keyClash.length > 3 ? ' и ещё ' + (keyClash.length - 3) : '') +
           '. Сначала заблокируйте или замените один из них.');
       }
       const keysB = kB.length;
-      if (keysB || postsB.length) {
-        notes.push('Ключи и коды второго объекта (' + keysB + ') и посты консьержа (' + postsB.length + ') переходят в объединённый.');
-      }
+      if (keysB) fkNotes.push('Ключи и коды второго объекта (' + keysB + ') переходят в объединённый.');
+      if (futureKeysOn()) notes.push.apply(notes, fkNotes);
       return { blockers: blockers, notes: notes };
     }
 
@@ -13668,16 +13652,15 @@
           : 'Копию сделали при выносе дома: это тот же брелок или код. Без неё потерянный ключ продолжит открывать двери другого объекта.') + '</div>';
     }
 
-    // Пары [исходный, копия, пост ли] между двумя объектами
+    // Пары [исходный, копия] ключей между двумя объектами
     function mergeTwins(a, b) {
       const out = [];
-      [[state.accessKeys, false], [state.concierges, true]].forEach(([list, isPost]) => {
-        list.forEach(c => {
-          if (!c.copyOf || (c.objectId !== a.id && c.objectId !== b.id)) return;
-          const orig = list.find(x => x.id === c.copyOf);
-          if (orig && orig.objectId !== c.objectId && (orig.objectId === a.id || orig.objectId === b.id) &&
-            (isPost || (orig.kind === c.kind && orig.value === c.value && sameHolder(orig, c)))) out.push([orig, c, isPost]);
-        });
+      const list = state.accessKeys;
+      list.forEach(c => {
+        if (!c.copyOf || (c.objectId !== a.id && c.objectId !== b.id)) return;
+        const orig = list.find(x => x.id === c.copyOf);
+        if (orig && orig.objectId !== c.objectId && (orig.objectId === a.id || orig.objectId === b.id) &&
+          orig.kind === c.kind && orig.value === c.value && sameHolder(orig, c)) out.push([orig, c]);
       });
       return out;
     }
@@ -13743,21 +13726,21 @@
         closeModal();
         Object.assign(a.meta, contractOf(keep.meta.company, keep.meta.contract,
           { customer: keep.meta.customer || '', contractDate: keep.meta.contractDate || '', contractNote: keep.meta.contractNote || '' }), { auto: false });
+        a.meta.sipPaid = mergedPaid(a, b);
         a.name = name;
         // Копии от выноса дома — обратно в исходные: панели дома снова у них
-        mergeTwins(a, b).forEach(([orig, copy, isPost]) => {
+        mergeTwins(a, b).forEach(([orig, copy]) => {
           if (orig.scope === 'panels') orig.panelIds = Array.from(new Set((orig.panelIds || []).concat(copy.panelIds || [])));
-          if (!isPost) mergeKeyStrict(orig, copy);
+          mergeKeyStrict(orig, copy);
           // Шаг 13 (Н-1 по 40/18): запись копии в панелях — это та же метка;
           // она переходит к исходному. Исходный действует и его зона на
           // панели — запись его; нет (заблокирован, истёк) — ждёт удаления
-          if (!isPost) retagWritten(copy, orig);
-          if (isPost) state.concierges = state.concierges.filter(c => c !== copy);
-          else state.accessKeys = state.accessKeys.filter(k => k !== copy);
+          retagWritten(copy, orig);
+          state.accessKeys = state.accessKeys.filter(k => k !== copy);
         });
         housesOf(b).forEach(h => { h.meta.objectId = a.id; });
         (b.children || []).forEach(p => (a.children = a.children || []).push(p));
-        state.accessKeys.concat(state.concierges).forEach(x => { if (x.objectId === b.id) x.objectId = a.id; });
+        state.accessKeys.forEach(x => { if (x.objectId === b.id) x.objectId = a.id; });
         collectAll('panel').forEach(p => { if (p.meta.zoneId === b.id) p.meta.zoneId = a.id; });
         (state.keyGhosts || []).forEach(g => { if (g.objectId === b.id) g.objectId = a.id; });
         state.objects = state.objects.filter(o => o.id !== b.id);
@@ -13772,7 +13755,7 @@
         // которых там быть не должно (заблокированные, удалённые, вне зоны) —
         // сразу окно записи
         const left = leftoversIn(panelsOf(a));
-        if (left.panels.length) offerWrite(merged + ' — в панелях ещё записаны ключи, которых там быть не должно', left.panels, { removing: left.items });
+        if (futureKeysOn() && left.panels.length) offerWrite(merged + ' — в панелях ещё записаны ключи, которых там быть не должно', left.panels, { removing: left.items });
         else showToast(merged);
       });
     }
@@ -13801,7 +13784,7 @@
 
     // ===== СМЕНА СЕРВЕРА ОБЪЕКТА =====
     // Перенос всех SIP-учёток объекта на другой сервер Kamailio: панели,
-    // устройства жильцов, посты консьержа. Только администратор облака.
+    // устройства жильцов. Только администратор облака.
     // Все панели объекта после этого «нужно записать: сервер» — в них
     // записан прежний сервер; пока их не записали, они на новом сервере не
     // регистрируются. Подтверждение — вводом названия объекта
@@ -13830,8 +13813,7 @@
       // Устройства из приложения получают сервер при входе; SIP-клиенты —
       // только те, что переезжают
       const devices = devicesInScope(objectPeople(obj)).filter(d => !isManualDevice(d)).length + sc.move.length;
-      const posts = state.concierges.filter(c => c.objectId === obj.id);
-      return { panels: panels.length, devices: devices, posts: posts.length, total: panels.length + devices + posts.length,
+      return { panels: panels.length, devices: devices, total: panels.length + devices,
         sipMove: sc.move, sipStay: sc.stay };
     }
 
@@ -13846,10 +13828,9 @@
         modalSelect('svTarget', 'Новый сервер', others.map(x => ({ value: x, label: x })), others[0]) +
         '<div class="modal-field"><label>Что изменится</label><ul class="wz-list" id="svPlan">' +
           '<li>Переедут ' + plan.total + ' ' + pluralRu(plan.total, 'SIP-учётка', 'SIP-учётки', 'SIP-учёток') + ': ' +
-            escapeHtml(countText(plan.panels, 'panel') + ', ' + devicesText(plan.devices) + ' жильцов, ' + plan.posts + ' ' +
-            pluralRu(plan.posts, 'пост', 'поста', 'постов') + ' консьержа') + '.</li>' +
+            escapeHtml(countText(plan.panels, 'panel') + ', ' + devicesText(plan.devices) + ' жильцов') + '.</li>' +
           '<li>Все панели объекта (' + plan.panels + ') станут «нужно записать: сервер»: пока в них не записан новый сервер, они на нём не регистрируются.</li>' +
-          '<li>Приложения жильцов и консьержа получат новый сервер при следующем входе.</li>' +
+          '<li>Приложения жильцов получат новый сервер при следующем входе.</li>' +
           (plan.sipMove.length ? '<li id="svSipMove">SIP-' + (plan.sipMove.length === 1 ? 'клиент переедет' : 'клиенты переедут') + ' вместе с объектом (' +
             plan.sipMove.length + '): ' + escapeHtml(plan.sipMove.map(sipClientLine).join('; ')) +
             '. <b>Сервер в клиенте сам не сменится</b> — в клиенте нужно указать новый сервер; номер и пароль прежние.</li>' : '') +
@@ -13885,11 +13866,13 @@
     //     — «никого по правилу», или явный выбор в окне: весь объект без
     //     этого дома или другой его дом. Вариант с конфликтом кодов не
     //     предлагается, причина названа.
-    //   Ключи, коды и посты консьержа старого объекта, которые действуют на
-    //     панелях дома («весь объект» или выбранные панели), после выноса их
-    //     теряют: окно перечисляет их и спрашивает — перенести с домом
-    //     (копия в новом объекте на панели дома) или оставить (панели дома
-    //     их теряют). Ключи и посты «на этот дом» уходят с домом сами.
+    //   Ключи и коды старого объекта, которые действуют на панелях дома
+    //     («весь объект» или выбранные панели), после выноса их теряют:
+    //     окно перечисляет их и спрашивает — перенести с домом (копия в
+    //     новом объекте на панели дома) или оставить (панели дома их
+    //     теряют). Ключи «на этот дом» уходят с домом сами.
+    //   Шаг 16: ключи — будущая функция. Без флага окно о них молчит, а
+    //     ключи переносятся по умолчанию (как если бы выбор не трогали)
     function splitZoneChoices(p, obj, inside) {
       const stay = (list) => list.filter(x => !inside.has(x.id));
       const added = bindingsOfPanel(p.id).filter(b => b.mode === 'add' && !inside.has(b.premiseId)).map(b => findNode(b.premiseId)).filter(Boolean);
@@ -13913,11 +13896,10 @@
       shrink.forEach(p => notes.push('Зона «весь объект» панели «' + p.name + '» потеряет ' + countText(lose, 'premise') + ' этого дома.'));
       const resetOut = panelsOf(obj).filter(p => !inside.has(p.id) && p.meta.zoneId && inside.has(p.meta.zoneId));
       const housePanels = panelsOf(obj).filter(p => inside.has(p.id));
-      // Ключи и посты, которые теряют панели дома: «весь объект» и выбранные
+      // Ключи, которые теряют панели дома: «весь объект» и выбранные
       // панели. «На этот дом» уходят с домом (pruneAccess)
       const losing = (x) => x.objectId === obj.id && x.scope !== 'house' && housePanels.some(p => covers(x, p));
       const keys = state.accessKeys.filter(losing);
-      const posts = state.concierges.filter(losing);
       const retarget = collect(h, 'panel').filter(p => p.meta.zoneId === obj.id);
       retarget.forEach(p => notes.push('Зона «весь объект» панели «' + p.name + '» сузится до нового объекта — этого дома.'));
       const crossing = state.bindings.filter(b => inside.has(b.panelId) !== inside.has(b.premiseId) &&
@@ -13928,30 +13910,27 @@
       }
       if (!notes.length && !resetOut.length) notes.push('Панелей, чей вызов затронет вынос дома, нет.');
       return { obj: obj, inside: inside, shrink: shrink, resetOut: resetOut, retarget: retarget, crossing: crossing, notes: notes,
-        housePanels: housePanels, keys: keys, posts: posts };
+        housePanels: housePanels, keys: keys };
     }
 
     // Шаг 11 (В.3): ключ жильца этого дома — выдан по помещению дома или у
-    // владельца есть членство в доме; служебный и пост — переносятся
-    function splitAccDefault(x, isPost, inside) {
-      if (isPost) return { copy: true, text: 'пост объекта' };
+    // владельца есть членство в доме; служебный — переносится
+    function splitAccDefault(x, inside) {
       if (!x.holder || x.holder.type !== 'person') return { copy: true, text: 'служебный' };
       const mine = x.holder.premiseId ? inside.has(x.holder.premiseId)
         : membersOfPerson(x.holder.personId).some(m => inside.has(m.premiseId));
       return mine ? { copy: true, text: 'жилец этого дома' } : { copy: false, text: 'жилец другого дома' };
     }
 
-    // Копия ключа или поста для нового объекта: на панелях дома. Ключ —
-    // та же метка или код с теми же сроком, владельцем и блокировкой; пост
-    // — новая SIP-учётка (одна учётка — один объект)
-    function copyAccessToObject(x, fresh, housePanels, isPost) {
+    // Копия ключа для нового объекта: на панелях дома — та же метка или код
+    // с теми же сроком, владельцем и блокировкой
+    function copyAccessToObject(x, fresh, housePanels) {
       const ids = x.scope === 'object' ? [] : housePanels.filter(p => covers(x, p)).map(p => p.id);
       const base = JSON.parse(JSON.stringify(x));
       // copyOf — откуда копия: при обратном слиянии она сольётся с исходным
-      Object.assign(base, { id: nid(isPost ? 'cg' : 'ak'), objectId: fresh.id, scope: x.scope === 'object' ? 'object' : 'panels',
+      Object.assign(base, { id: nid('ak'), objectId: fresh.id, scope: x.scope === 'object' ? 'object' : 'panels',
         houseId: '', panelIds: ids, copyOf: x.id });
-      if (isPost) Object.assign(base, { sipNumber: issueSip('device'), password: rndPwd() });
-      (isPost ? state.concierges : state.accessKeys).push(base);
+      state.accessKeys.push(base);
       return base;
     }
 
@@ -13979,14 +13958,17 @@
       // и действующие служебные — «перенести»; ключи жильцов других домов —
       // «оставить» (в вынесенном доме им делать нечего); истёкшие и
       // заблокированные не переносятся вовсе — копировать нечего
-      const accRow = (x, isPost) => {
+      const accDefault = (x) => {
+        const st = keyState(x);
+        const dead = st === 'blocked' || st === 'expired';
+        const why = splitAccDefault(x, plan.inside);
+        return { st: st, dead: dead, why: why, copy: !dead && why.copy };
+      };
+      const accRow = (x) => {
         const n = plan.housePanels.filter(p => covers(x, p)).length;
-        const st = isPost ? 'active' : keyState(x);
-        const title = isPost ? 'Пост консьержа «' + x.name + '»' : keyTitle(x) + ' — ' + holderText(x) + ' · ' + KEY_STATE_TEXT[st];
+        const { st, dead, why, copy } = accDefault(x);
+        const title = keyTitle(x) + ' — ' + holderText(x) + ' · ' + KEY_STATE_TEXT[st];
         const name = 'spAcc-' + x.id;
-        const dead = !isPost && (st === 'blocked' || st === 'expired');
-        const why = splitAccDefault(x, isPost, plan.inside);
-        const copy = !dead && why.copy;
         // Шаг 12 (Н-1): недействующий ключ не переносится, но если он ещё
         // записан в панелях дома — его оттуда нужно удалить
         const written = dead ? plan.housePanels.filter(p => writtenHas(p, keyToken(x))).length : 0;
@@ -14000,23 +13982,27 @@
           (dead
             ? '<span class="split-stays" data-stays="' + st + '">остаётся в старом объекте: ' + (st === 'blocked' ? 'заблокирован' : 'истёк') + '</span></li>'
             : '<label class="split-opt"><input type="radio" name="' + name + '" value="copy"' + (copy ? ' checked' : '') +
-              ' /> перенести с домом' + (isPost ? ' (новая SIP-учётка)' : '') + '</label>' +
+              ' /> перенести с домом</label>' +
             '<label class="split-opt"><input type="radio" name="' + name + '" value="keep"' + (copy ? '' : ' checked') +
-              ' /> оставить — панели дома ' + (isPost ? 'не будут его вызывать' : 'его потеряют') + '</label></li>');
+              ' /> оставить — панели дома его потеряют</label></li>');
       };
-      const accHtml = plan.keys.length || plan.posts.length
+      const accHtml = !futureKeysOn() ? '' : plan.keys.length
         ? '<div class="modal-field"><label>Доступ, который теряют панели дома</label>' +
-          '<ul class="wz-list split-list" id="splitAccess">' + plan.keys.map(k => accRow(k, false)).concat(plan.posts.map(c => accRow(c, true))).join('') + '</ul>' +
-          '<div class="modal-hint" style="margin:4px 0 0">Ключи, коды и пост консьержа старого объекта после выноса на панелях дома не действуют. ' +
+          '<ul class="wz-list split-list" id="splitAccess">' + plan.keys.map(accRow).join('') + '</ul>' +
+          '<div class="modal-hint" style="margin:4px 0 0">Ключи и коды старого объекта после выноса на панелях дома не действуют. ' +
             '«Перенести» — копия в новом объекте на панелях дома; в старом всё остаётся, копия и исходный связаны: блокировка одного предложит ' +
             'заблокировать и другой. По умолчанию переносятся ключи жильцов этого дома и действующие служебные; ключи жильцов других домов ' +
-            'остаются; истёкшие и заблокированные не переносятся, а если ещё записаны в панелях дома — после выноса окно записи предложит их оттуда удалить. Ключи и посты «на этот дом» уходят с домом сами.</div></div>'
-        : '<div class="modal-hint" id="splitAccess" style="margin:0 0 10px">Ключей, кодов и постов консьержа, которые потеряют панели дома, нет.</div>';
+            'остаются; истёкшие и заблокированные не переносятся, а если ещё записаны в панелях дома — после выноса окно записи предложит их оттуда удалить. Ключи «на этот дом» уходят с домом сами.</div>' +
+          futureNoteHtml() + '</div>'
+        : '<div class="modal-hint" id="splitAccess" style="margin:0 0 10px">Ключей и кодов, которые потеряют панели дома, нет.</div>';
       openModal('Вынести «' + houseShort(h) + '» в отдельный объект',
         '<div class="modal-field"><label>Что изменится</label><div class="modal-hint" id="splitNotes" style="margin:0">' +
           plan.notes.map(t => '• ' + escapeHtml(t)).join('<br />') + (plan.notes.length ? '<br />' : '') +
           '• Новый объект получит тот же сервер ' + escapeHtml(obj.meta.server) +
           '; договор «' + escapeHtml(obj.name) + '» на дом больше не распространяется.</div></div>' +
+        '<div class="modal-hint" id="splitPaid">Купленные SIP-учётки' + (hasPaid(obj) ? ' (' + obj.meta.sipPaid + ')' : '') +
+          ' остаются у «' + escapeHtml(obj.name) + '»; у нового объекта лимит не задан — впишите купленное в его карточке. ' +
+          'Допущение прототипа.</div>' +
         (zoneRows ? '<div id="splitZones">' + zoneRows + '</div>' : '') +
         accHtml +
         '<div class="modal-error" id="splitErr" role="alert"></div>',
@@ -14024,10 +14010,15 @@
       document.getElementById('mOk').addEventListener('click', function() {
         if (denyManage()) return;
         const zones = plan.resetOut.map(p => ({ panel: p, value: (document.getElementById('spZone-' + p.id) || {}).value || '' }));
-        const choice = (x) => { const r = modalBody.querySelector('input[name="spAcc-' + x.id + '"]:checked:not(:disabled)'); return r ? r.value : 'keep'; };
+        // Без флага выбора в окне нет — ключи идут по умолчанию
+        const choice = (x) => {
+          if (!futureKeysOn()) return accDefault(x).copy ? 'copy' : 'keep';
+          const r = modalBody.querySelector('input[name="spAcc-' + x.id + '"]:checked:not(:disabled)'); return r ? r.value : 'keep';
+        };
         const keyCopy = plan.keys.filter(k => choice(k) === 'copy');
-        const postCopy = plan.posts.filter(c => choice(c) === 'copy');
         closeModal();
+        // Шаг 17 (А6): у вынесенного дома лимит не задан — купленные
+        // учётки остаются у исходного объекта (допущение прототипа)
         const fresh = mkObject(houseShort(h), obj.meta.server, contractOf(), true);
         h.meta.objectId = fresh.id;
         plan.retarget.forEach(p => { p.meta.zoneId = fresh.id; });
@@ -14035,8 +14026,7 @@
         const drop = new Set(plan.crossing.map(b => b.id));
         state.bindings = state.bindings.filter(b => !drop.has(b.id));
         reindex();
-        keyCopy.forEach(k => copyAccessToObject(k, fresh, plan.housePanels, false));
-        const newPosts = postCopy.map(c => copyAccessToObject(c, fresh, plan.housePanels, true));
+        keyCopy.forEach(k => copyAccessToObject(k, fresh, plan.housePanels));
         // Шаг 12 (Н-1): в панелях дома записаны ключи старого объекта —
         // недействующие и оставленные нужно оттуда удалить, перенесённые —
         // записать копиями. Окно записи — сразу после выноса
@@ -14047,7 +14037,7 @@
         // отдельного исключения для перенесённых не нужно: окно, список,
         // плитка и панели считают одинаково
         const offerHouseWrite = () => {
-          if (!plan.housePanels.some(needsWrite)) return;
+          if (!futureKeysOn() || !plan.housePanels.some(needsWrite)) return;
           const stillKeys = leftoversIn(plan.housePanels).items;
           offerWrite('Дом вынесен в «' + fresh.name + '» — в панелях дома ещё записан доступ старого объекта', plan.housePanels,
             { removing: stillKeys });
@@ -14055,18 +14045,13 @@
         saveState();
         rebuildTreeKeepingOpen();
         reveal(h.id);
-        const kept = plan.keys.length - keyCopy.length + plan.posts.length - postCopy.length;
+        const kept = plan.keys.length - keyCopy.length;
         showToast('Дом вынесен в отдельный объект «' + fresh.name + '»' +
           (zones.length ? ' · зоны: ' + zones.map(z => '«' + z.panel.name + '» — ' + zoneLabel(z.panel)).join(', ') : '') +
-          (keyCopy.length ? ' · перенесено ключей и кодов: ' + keyCopy.length : '') +
-          (postCopy.length ? ' · постов консьержа: ' + postCopy.length : '') +
-          (kept ? ' · оставлено в старом объекте: ' + kept : '') +
+          fk((keyCopy.length ? ' · перенесено ключей и кодов: ' + keyCopy.length : '') +
+            (kept ? ' · оставлено в старом объекте: ' + kept : '')) +
           (drop.size ? ' · снято исключений: ' + drop.size : ''));
-        // Шаг 11 (Н-4): у перенесённого поста новая SIP-учётка — пароль один раз
-        if (newPosts.length) {
-          showOneTimeCreds('Учётки постов консьержа', 'Пост перенесён с домом в «' + fresh.name + '» — у него новая SIP-учётка',
-            'Введите на телефоне или планшете поста вместо прежней учётки:', newPosts.map(postCred), POST_ONCE_TEXT, offerHouseWrite);
-        } else offerHouseWrite();
+        offerHouseWrite();
       });
     }
 
@@ -14176,8 +14161,6 @@
       });
       orphanObjects(ids).forEach(o => {
         sum += (o.children || []).filter(c => c.type === 'panel').length;
-        // Посты консьержа живут, пока жив объект
-        sum += state.concierges.filter(c => c.objectId === o.id).length;
       });
       return sum;
     }
@@ -14248,7 +14231,8 @@
         : 'Удалено ' + removed.length + ' ' + pluralRu(removed.length, 'объект', 'объекта', 'объектов') + tail;
       // Шаг 14 (Н-2): ключи ушли вместе с объектом, а в панелях других
       // объектов остались их записи — сразу окно записи этих панелей
-      const away = awayPanels.length ? leftoversIn(awayPanels.filter(x => findNode(x.id))) : { panels: [], items: [] };
+      // Шаг 16: без будущих функций о ключах не говорим
+      const away = awayPanels.length && futureKeysOn() ? leftoversIn(awayPanels.filter(x => findNode(x.id))) : { panels: [], items: [] };
       if (p.keyLoss || away.panels.length) {
         // Ключи, которые за время отсчёта удалили сами, уже не нужны
         const keys = p.keyLoss ? p.keyLoss.keys.filter(k => state.accessKeys.indexOf(k) !== -1) : [];
@@ -14306,7 +14290,7 @@
 
     // Выбранный узел мог уехать внутри удалённого поддерева
     function refreshSelectionAfterDelete() {
-      if (['settings', 'person', 'device', 'key', 'post'].indexOf(selectedView) !== -1 ||
+      if (['settings', 'person', 'device', 'key'].indexOf(selectedView) !== -1 ||
         (selectedId && findNode(selectedId))) renderCard();
       else showEmptyCard();
     }
@@ -14336,8 +14320,6 @@
       const goneMembers = state.members.filter(m => gone.has(m.premiseId));
       const goneIds = Array.from(gone).filter(id => { const n = findNode(id); return n && n.type === 'premise'; });
       const keysLost = memberKeys(goneMembers, goneIds).filter(k => !closed.has(k.objectId));
-      const postsGone = state.concierges.filter(c => closed.has(c.objectId));
-      const postsHit = state.concierges.filter(c => !closed.has(c.objectId) && touches(c));
       // Панели вне удаляемого, чья зона — удаляемый узел или узел внутри
       // него: их зона станет «никого», молча расширяться она не будет
       const zoneReset = collectAll('panel').filter(p => !gone.has(p.id) && p.meta.zoneId && gone.has(p.meta.zoneId));
@@ -14387,7 +14369,7 @@
         writtenGoneStale: panels.length ? leftoversIn(panels).items.length : 0,
         houses: count('house'), entrances: count('entrance'), floors: count('floor'), premises: count('premise'),
         panels: panels.length, members: members, subs: countSubscribers(ids), orphans: orphans,
-        keysGone: keysGone.length, keysHit: keysHit.length, keysLost: keysLost, postsGone: postsGone.length, postsHit: postsHit.length,
+        keysGone: keysGone.length, keysHit: keysHit.length, keysLost: keysLost,
         zoneReset: zoneReset, zoneShrink: zoneShrink, contracts: contracts
       };
     }
@@ -14404,10 +14386,11 @@
       put(plan.members, plan.members + ' ' + pluralRu(plan.members, 'членство', 'членства', 'членств') +
         ' жильцов — люди и их устройства останутся');
       put(plan.subs, plan.subs + ' ' + pluralRu(plan.subs, 'SIP-учётка', 'SIP-учётки', 'SIP-учёток') + ' на сервере');
-      put(plan.keysGone, accessCountText(plan.keysGone) + ' — удалятся вместе с объектом');
-      put(plan.keysHit, accessCountText(plan.keysHit) + ' потеряют панели, дом или помещение');
-      put(plan.postsGone, plan.postsGone + ' ' + pluralRu(plan.postsGone, 'пост', 'поста', 'постов') + ' консьержа — удалятся вместе с объектом');
-      put(plan.postsHit, plan.postsHit + ' ' + pluralRu(plan.postsHit, 'пост', 'поста', 'постов') + ' консьержа потеряют панели или дом');
+      // Шаг 16: ключи и коды — только при включённых будущих функциях
+      if (futureKeysOn()) {
+        put(plan.keysGone, accessCountText(plan.keysGone) + ' — удалятся вместе с объектом');
+        put(plan.keysHit, accessCountText(plan.keysHit) + ' потеряют панели, дом или помещение');
+      }
       plan.orphans.forEach(o => out.push('объект «' + o.name + '» — уйдёт вместе с последним домом'));
       return out;
     }
@@ -14423,7 +14406,7 @@
     // панелях других объектов — окно говорит, сколько и где, и что после
     // удаления сразу откроется окно записи этих панелей
     function deleteAwayHtml(plan) {
-      if (!plan.keysAway.length && !plan.keysAwayQuiet) return '';
+      if (!futureKeysOn() || (!plan.keysAway.length && !plan.keysAwayQuiet)) return '';
       const objs = [];
       plan.awayPanels.forEach(p => { const o = objectOf(p.id); if (o && objs.indexOf(o) === -1) objs.push(o); });
       const where = inPanelsText(plan.awayPanels.length) + ' ' + (objs.length === 1 ? 'объекта «' + objs[0].name + '»' : 'других объектов');
@@ -14442,7 +14425,7 @@
     // сбросят; облако эту панель больше не видит и записать не сможет. Как
     // сбрасывают панель, прототип не моделирует
     function deleteWrittenHtml(plan, single, bulkDel) {
-      if (!plan.writtenGone) return '';
+      if (!futureKeysOn() || !plan.writtenGone) return '';
       const one = !bulkDel && single.type === 'panel';
       return '<div class="card-alert" id="delWritten" style="margin:0 0 10px"><span aria-hidden="true" class="material-symbols-outlined">memory</span><div>' +
         escapeHtml((one ? 'В панели записаны ' : 'В удаляемых панелях (' + plan.writtenGonePanels + ') записаны ') + accessCountText(plan.writtenGone) +
@@ -14489,7 +14472,7 @@
           'Объекты с договорами: ' + escapeHtml(plan.contracts.map(c => '«' + c.object.name + '» (договор ' + c.object.meta.contract + ')' +
             (c.closed ? ' — закроется' : ' — уйдёт ' + countText(c.houses, 'house'))).join('; ')) + '.</div></div>' : '') +
         deleteAwayHtml(plan) + deleteWrittenHtml(plan, single, bulkDel) +
-        (plan.keysLost.length ? '<div id="delKeysBox">' + memberKeysHtml(plan.keysLost, 'Ключи и коды жильцов этих помещений') + '</div>' : '') +
+        (plan.keysLost.length && futureKeysOn() ? '<div id="delKeysBox">' + memberKeysHtml(plan.keysLost, 'Ключи и коды жильцов этих помещений') + '</div>' : '') +
         // Шаг 11 (В.9): поле подтверждения — отдельным блоком, с отступом от пояснений выше
         (typed ? '<div id="delConfirmBox" style="margin-top:18px">' + modalInput('delConfirm', 'Чтобы подтвердить, введите ' + prompt, '', word,
           ' autocomplete="off" spellcheck="false" aria-describedby="delHint"') + '</div>' : '') +
@@ -14516,7 +14499,7 @@
             orphanText(ids);
         // Разом уходит произвольно много, поэтому окно здесь длиннее обычного
         scheduleDelete(ids, label, bulkDel ? DELETE_BULK_DELAY_MS : DELETE_DELAY_MS,
-          plan.keysLost.length ? { keys: plan.keysLost, flags: keyFlags } : null);
+          plan.keysLost.length && futureKeysOn() ? { keys: plan.keysLost, flags: keyFlags } : null);
       });
     }
 
@@ -14620,6 +14603,15 @@
         rebuild = true;
       }
 
+      // Шаг 17: трубка или монитор — да или нет
+      if (n.type === 'premise' && key === 'handset') {
+        if (value !== 'yes' && value !== 'no') return { skip: true };
+        n.meta.handset = value === 'yes';
+        return { rebuild: false, note: n.name + (n.meta.handset
+          ? ': трубка или монитор — панель вызывает по своей таблице, на телефоны вызов не уходит. Заведите помещение в таблицу панели'
+          : ': без трубки и монитора — вызов с панели уходит на телефоны через облако') };
+      }
+
       if (n.type === 'premise' && key === 'alsoLevels') {
         const lv = alsoLevelsCheck(n, value);
         if (lv.error) return { error: lv.error };
@@ -14692,7 +14684,8 @@
           // или код прежней модели по умолчанию
           const prev = modelOf(n);
           if (!m.dtmfCode || (prev && m.dtmfCode === prev.dtmf)) {
-            if (m.dtmfCode !== model.dtmf) notes.push('DTMF-код ' + model.dtmf + ' (по модели, ' + DEMO_UNVERIFIED + ')');
+            if (m.dtmfCode !== model.dtmf) notes.push(model.dtmf ? 'DTMF-код ' + model.dtmf + ' (по модели, ' + model.source + ')'
+              : 'DTMF-код по модели не известен — задайте его после проверки на устройстве');
             m.dtmfCode = model.dtmf;
           }
           if (m.relay > model.relays) { m.relay = 1; notes.push('реле 1'); }
@@ -14711,13 +14704,6 @@
         if (clashes.length) {
           n.meta.zoneId = prevZone;
           return { error: 'В новой зоне совпадут коды вызова: ' + clashText(clashes) + '. Зона не изменена.' };
-        }
-        const post = postOf(n);
-        const hit = post && post.callCode ? callees(n).find(p => String(p.meta.callCode || '').trim() === post.callCode) : null;
-        if (hit) {
-          n.meta.zoneId = prevZone;
-          return { error: 'В новой зоне у «' + hit.name + '» код ' + post.callCode + ' — это код вызова консьержа «' + post.name +
-            '». Зона не изменена.' };
         }
         const dead = bindingsOfPanel(id).filter(b => (b.mode === 'exclude') !== inZone(n, b.premiseId));
         if (dead.length) {
@@ -14738,6 +14724,21 @@
           if (dt.error) return { error: 'Дата договора: ' + dt.error.charAt(0).toLowerCase() + dt.error.slice(1) };
           value = dt.iso;
         }
+      }
+
+      // Шаг 17 (А6): купленные SIP-учётки — целое число или пусто (лимит
+      // не задан); меньше занятых — нельзя (допущение прототипа)
+      if (n.type === 'object' && key === 'sipPaid') {
+        const v = String(value == null ? '' : value).trim();
+        if (v === '') value = '';
+        else {
+          if (!/^\d+$/.test(v) || Number(v) > PAID_MAX) return { error: 'Куплено SIP-учёток — целое число от 0 до ' + PAID_MAX + ' или пусто: лимит не задан' };
+          value = Number(v);
+          const used = accountsUsed(n);
+          if (value < used) return { error: 'Занято ' + used + ' SIP-учёток — купленных не может быть меньше. Сначала освободите учётки: удалите панели или устройства' };
+        }
+        n.meta.sipPaid = value;
+        return { rebuild: false, note: value === '' ? 'Лимит SIP-учёток не задан' : 'Куплено SIP-учёток: ' + value + ' · ' + accountsText(n) };
       }
 
       if (n.type === 'object' && key === 'server') {
@@ -14862,7 +14863,7 @@
 
     // Замена панели — сломалась или меняют модель. Остаётся всё, что
     // относится к месту, а не к устройству: место, уровень, зона, исключения,
-    // SIP-номер, ключи и коды, пост консьержа, блокировка. Новое — модель,
+    // SIP-номер, ключи и коды (будущая функция), блокировка. Новое — модель,
     // адрес, доступ за NAT и учётка веб-API; настройки устройства (порт,
     // открытие, камера) — по умолчанию модели. Пароль SIP перевыпускается:
     // старая панель с прежним паролем больше не зарегистрируется. Облако в
@@ -14877,7 +14878,7 @@
       const vendor = VENDORS.indexOf(m.vendor) !== -1 ? m.vendor : VENDORS[0];
       openModal('Заменить панель «' + panelLabel(n) + '»',
         '<div class="modal-hint" style="margin:0 0 12px">Остаются: место (' + escapeHtml(mountLabel(n)) + '), уровень, зона «' + escapeHtml(zoneLabel(n)) +
-          '», исключения, SIP-номер ' + escapeHtml(m.sipNumber || '—') + ', ключи и коды, пост консьержа.</div>' +
+          '», исключения, SIP-номер ' + escapeHtml(m.sipNumber || '—') + fk(', ключи и коды') + '.</div>' +
         modalSelect('rVendor', 'Производитель новой панели', VENDORS.map(v => ({ value: v, label: v })), vendor) +
         '<div id="rModelBox"></div>' +
         modalInput('rHost', 'Адрес новой панели — IP или имя', '', 'напр. 10.0.0.9', ' autocomplete="off" spellcheck="false"') +
@@ -14945,7 +14946,7 @@
       });
     }
 
-    // Сама замена: id узла тот же — исключения, ключи и пост на месте
+    // Сама замена: id узла тот же — исключения и ключи на месте
     function replacePanel(n, o) {
       const m = n.meta;
       const keep = { sipNumber: m.sipNumber, ptype: m.ptype, level: m.level, zoneId: m.zoneId, blocked: m.blocked, transport: m.transport,
@@ -15104,7 +15105,7 @@
       return res;
     }
 
-    // Запись нескольких панелей разом (из карточки ключа или поста): каждая —
+    // Запись нескольких панелей разом (из карточки ключа): каждая —
     // так же, как кнопкой в её карточке; итог — одним уведомлением
     // onDone(done, skipped) — итог для массового действия в таблице парка:
     // skipped — [{ name, reason }]
@@ -15350,10 +15351,10 @@
         : it.caption
           ? '<div class="node-dropdown-caption">' + escapeHtml(it.caption) + '</div>'
           : '<button type="button" class="node-dropdown-item' + (it.danger ? ' danger' : '') + '" data-action="' + it.action + '"' +
-            (it.checked !== undefined ? ' role="menuitemradio" aria-checked="' + it.checked + '"' : ' role="menuitem"') +
+            (it.checked !== undefined ? ' role="' + (it.toggle ? 'menuitemcheckbox' : 'menuitemradio') + '" aria-checked="' + it.checked + '"' : ' role="menuitem"') +
             (locked(it) ? ' aria-disabled="true" title="' + NEED_MANAGE + '"' : '') + '>' +
             '<span aria-hidden="true" class="material-symbols-outlined">' + (it.checked !== undefined
-              ? (it.checked ? 'radio_button_checked' : 'radio_button_unchecked') : it.icon) + '</span>' + escapeHtml(it.text) +
+              ? (it.toggle ? (it.checked ? 'check_box' : 'check_box_outline_blank') : (it.checked ? 'radio_button_checked' : 'radio_button_unchecked')) : it.icon) + '</span>' + escapeHtml(it.text) +
             (locked(it) ? '<span class="sub">нужно sip.manage</span>' : (it.sub ? '<span class="sub">' + escapeHtml(it.sub) + '</span>' : '')) +
           '</button>').join('');
       document.body.appendChild(dropdown);
@@ -15708,12 +15709,15 @@
           { key: 'floor', head: 'этаж', required: true },
           { key: 'number', head: 'номер', required: true },
           { key: 'type', head: 'тип', required: true },
-          { key: 'code', head: 'код', also: ['код вызова'] }
+          { key: 'code', head: 'код', also: ['код вызова'] },
+          // Шаг 17: «да» — трубка или монитор в квартире, пусто или «нет» — нет
+          { key: 'handset', head: 'трубка или монитор', also: ['трубка', 'монитор'] }
         ],
-        sample: (h) => [[h, 'Подъезд 1', '2', '45', 'Квартира', '45'], [h, '', '-1 Паркинг', '12', 'Машиноместо', '']],
+        sample: (h) => [[h, 'Подъезд 1', '2', '45', 'Квартира', '45', 'нет'], [h, '', '-1 Паркинг', '12', 'Машиноместо', '', '']],
         hint: 'Дом — уже заведённый дом объекта: «дом 7А», «Юрловский проезд, дом 7А» или номер «7А». Подъезд и этаж ' +
           'создаются, если их нет. Этаж — уровень числом, у этажа с названием — с названием: «-1 Паркинг». Тип — из справочника ' +
-          'страны: квартира, офис, машиноместо… Код — код вызова на панели, пусто — без кода.'
+          'страны: квартира, офис, машиноместо… Код — код вызова на панели, пусто — без кода. Трубка или монитор — «да», если в ' +
+          'квартире трубка или монитор: панель вызывает её по своей таблице; пусто или «нет» — вызов на телефоны через облако.'
       },
       residents: {
         file: 'жильцы', what: 'членств',
@@ -15824,6 +15828,13 @@
       return { floor: f && f.type === 'floor' ? f : null, entrance: e && e.type === 'entrance' ? e : null };
     }
 
+    // «да» / «нет» / пусто из файла; другое — null (ошибка строки)
+    function handsetFromText(text) {
+      const t = normName(text);
+      if (!t || t === 'нет' || t === '-' || t === '0') return false;
+      if (t === 'да' || t === 'есть' || t === '1' || t === 'трубка' || t === 'монитор') return true;
+      return null;
+    }
     const findTypeText = (code, text) => premiseTypes(code).find(x => normName(x.label) === normName(text) || x.key.toLowerCase() === normName(text)) || null;
     const premiseText = (p) => houseText(houseOf(p.id)) + ' / ' + p.name;
     const roleText = (r) => roleLabel(r).toLowerCase();
@@ -15892,6 +15903,8 @@
       const code = String(r.code || '').trim();
       const fmt = callCodeFormatError(code);
       if (fmt) return err(fmt);
+      const hs = handsetFromText(r.handset);
+      if (hs === null) return err('трубка или монитор — «да», «нет» или пусто, а не «' + String(r.handset).trim() + '»');
       const fl = parseFloorText(r.floor);
       const lvlErr = floorError({ children: [] }, fl ? fl.level : String(r.floor || ''), fl ? fl.title : '', null);
       if (lvlErr) return err('этаж: ' + lvlErr);
@@ -15907,10 +15920,15 @@
           Number(at.floor.meta.level) === fl.level && normName(at.floor.meta.title) === normName(fl.title);
         if (!same) return err('«' + existing.name + '» уже есть: ' + locationText(existing.id) + ' — переносить помещения импортом нельзя');
         const old = String(existing.meta.callCode || '').trim();
-        if (old === code) return { status: 'same', text: 'без изменений' };
-        const res = metaChange(existing, 'callCode', code);
-        if (res.error) return err(res.error);
-        return { status: 'update', text: 'код ' + (old || 'нет') + ' → ' + (code || 'нет') };
+        const oldHs = isHandset(existing);
+        if (old === code && oldHs === hs) return { status: 'same', text: 'без изменений' };
+        if (old !== code) {
+          const res = metaChange(existing, 'callCode', code);
+          if (res.error) return err(res.error);
+        }
+        existing.meta.handset = hs;
+        return { status: 'update', text: [old !== code ? 'код ' + (old || 'нет') + ' → ' + (code || 'нет') : '',
+          oldHs !== hs ? 'трубка или монитор: ' + (oldHs ? 'да' : 'нет') + ' → ' + (hs ? 'да' : 'нет') : ''].filter(Boolean).join(', ') };
       }
       const numErr = premiseNumberError(house, t.key, number, null);
       if (numErr) return err(numErr);
@@ -15940,7 +15958,7 @@
         notes.push('будет создан этаж «' + floorNode.name + '»');
       }
       const node = addTo(floorNode, mk(premiseName({ ptype: t.key, number: number }, P.code), 'premise',
-        { ptype: t.key, number: number, callCode: code, alsoLevels: '' }));
+        { ptype: t.key, number: number, callCode: code, alsoLevels: '', handset: hs }));
       indexNew(node, floorNode);
       return { status: 'add', text: 'добавится', notes: notes };
     }
@@ -16155,7 +16173,7 @@
         out = shown.map(r => findNode(r.id)).filter(Boolean).map(p => {
           const at = premisePlace(p);
           return [houseText(houseOf(p.id)), at.entrance ? at.entrance.name : '', floorText(at.floor), p.meta.number,
-            premiseType(profileOf(p.id).code, p.meta.ptype).label, String(p.meta.callCode || '')];
+            premiseType(profileOf(p.id).code, p.meta.ptype).label, String(p.meta.callCode || ''), isHandset(p) ? 'да' : ''];
         });
       } else {
         const ids = scopePremiseIds();
@@ -16374,6 +16392,10 @@
       // Шаг 12 (Н-3 по 40/17): то же правило, что в карточке и окне новой панели
       const dtmf = String(w.dtmf == null ? (model ? model.dtmf : '') : w.dtmf).trim();
       if (dtmf && !DTMF_RE.test(dtmf)) return fail(4, 'wzDtmf', DTMF_ERROR);
+      // Шаг 17 (А6): панели дома — новые SIP-учётки объекта. Новый объект
+      // лимита не имеет; в существующий — не больше купленного
+      const limit = limitError(obj, (w.entrancePanels ? E : 0) + (w.territory ? 1 : 0));
+      if (limit) return fail(4, w.entrancePanels ? 'wzEntrancePanels' : 'wzTerritory', limit);
       return { cfg: {
         parentId: parent.id, parts: parts, name: name, ref: String(w.ref || '').trim(), objectId: obj ? obj.id : '', objectName: objectName,
         entrances: E, from: from, to: to, entry: entry, per: per, noFlat: noFlat, flats: flats,
@@ -16456,7 +16478,7 @@
       const entranceIds = [];
       let floors = 0;
       const put = (floor, it) => premiseIds.push(addTo(floor, mk(premiseName(it, P.code), 'premise',
-        { ptype: it.ptype, number: it.number, callCode: it.code, alsoLevels: '' })).id);
+        { ptype: it.ptype, number: it.number, callCode: it.code, alsoLevels: '', handset: false })).id);
       lay.entrances.forEach(le => {
         const ent = addTo(house, mk(le.name, 'entrance'));
         entranceIds.push(ent.id);
@@ -16499,9 +16521,9 @@
 
     const premLabel = (p) => '«' + p.name + '» (' + houseShort(houseOf(p.id)) + ')';
 
-    // Конфликты новых помещений с теми, кого вызывают те же панели, и с
-    // кодом консьержа — запрет, как в окне «Новое помещение». Совпадение с
-    // действующим кодом доступа — предупреждение, как в окне выдачи кода
+    // Конфликты новых помещений с теми, кого вызывают те же панели, — запрет,
+    // как в окне «Новое помещение». Совпадение с действующим кодом доступа —
+    // предупреждение, как в окне выдачи кода (только при будущих функциях)
     function newCodeConflicts(objectId, premiseIds) {
       const obj = findNode(objectId);
       const ids = new Set(premiseIds);
@@ -16514,14 +16536,8 @@
           conflicts.push('панель «' + panel.name + '»: код ' + c.code + ' — ' + c.premises.slice(0, 3).map(premLabel).join(', ') +
             (c.premises.length > 3 ? ' и ещё ' + (c.premises.length - 3) : ''));
         });
-        const post = postOf(panel);
-        if (post && post.callCode) {
-          list.filter(p => ids.has(p.id) && String(p.meta.callCode || '').trim() === post.callCode).forEach(p => {
-            conflicts.push('панель «' + panel.name + '»: код ' + post.callCode + ' у ' + premLabel(p) + ' — это код вызова консьержа «' + post.name + '»');
-          });
-        }
       });
-      state.accessKeys.filter(k => k.kind === 'code' && k.objectId === objectId && keyActive(k)).forEach(k => {
+      (futureKeysOn() ? state.accessKeys : []).filter(k => k.kind === 'code' && k.objectId === objectId && keyActive(k)).forEach(k => {
         const hit = panelsOf(obj).filter(p => covers(k, p)).map(p => callees(p).find(x => ids.has(x.id) &&
           String(x.meta.callCode || '').trim() === k.value)).find(Boolean);
         if (hit) warnings.push('код доступа ' + k.value + ' («' + holderText(k) + '») совпадает с кодом вызова ' + premLabel(hit) +
@@ -16648,7 +16664,7 @@
           '</div>' +
           modalInput('wzCommercial', 'Коммерческих помещений на этаже без квартир, в каждом подъезде', wz.commercial, '', ' inputmode="numeric"') +
           modalSelect('wzNonCodes', 'Коды вызова нежилых помещений', [
-            { value: 'none', label: 'Без кода — с панели не вызвать (членство и ключи работают)' },
+            { value: 'none', label: 'Без кода — с панели не вызвать (членство работает' + fk(', ключи тоже') + ')' },
             { value: 'type', label: 'Цифра типа и номер: коммерческие 7…, машиноместа 8…, кладовые 9… (м/м 1 → 801) — схема прототипа, в документах не решено' }], wz.nonCodes) +
           // Шаг 12 (неудобство 8): подсказка — в две строки, почему так — по наведению
           '<div class="modal-hint" id="wzNonCodesHint">Коммерческие — ' + escapeHtml(shopsHint) + '; машиноместа и кладовые — на своём уровне. ' +
@@ -16664,6 +16680,10 @@
             '<label for="wzEntrancePanels">По одной панели на подъезд — дверь подъезда, зона: подъезд</label></div>' +
           '<div class="modal-field modal-check"><input type="checkbox" id="wzTerritory"' + (wz.territory ? ' checked' : '') + ' />' +
             '<label for="wzTerritory">Панель территории — у въезда объекта, зона: весь объект</label></div>' +
+          // Шаг 17 (А6): каждая панель — SIP-учётка объекта
+          '<div class="modal-hint" id="wzPaid" style="margin:-4px 0 12px">Каждая панель занимает SIP-учётку объекта. ' +
+            (wz.objectId && findNode(wz.objectId) ? 'В «' + escapeHtml(findNode(wz.objectId).name) + '»: ' + escapeHtml(accountsText(findNode(wz.objectId))) + '.'
+              : 'У нового объекта лимит не задан — купленное впишите потом в его карточке.') + '</div>' +
           modalSelect('wzVendor', 'Производитель', VENDORS.map(v => ({ value: v, label: v })), wz.vendor) +
           modalSelect('wzModel', 'Модель — из справочника', newModelsOf(wz.vendor).map(x => ({ value: x.id, label: x.label })),
             newModelsOf(wz.vendor).some(x => x.id === wz.modelId) ? wz.modelId : newModelsOf(wz.vendor)[0].id) +
@@ -16671,8 +16691,8 @@
           // Шаг 11 (В.10): DTMF-код панелей — поле мастера, по умолчанию из модели
           // Шаг 12 (неудобство 9): код назван один раз — в подписи поля, с
           // пометкой «демо, не проверено»; Н-3 — ошибка проверки у поля
-          modalInput('wzDtmf', 'DTMF-код открытия в звонке (по модели ' + ((findModel(wz.modelId) || newModelsOf(wz.vendor)[0]).dtmf) + ' — ' +
-            DEMO_UNVERIFIED + ')', wz.dtmf, 'напр. 1#', ' maxlength="8" autocomplete="off" spellcheck="false"') +
+          modalInput('wzDtmf', 'DTMF-код открытия в звонке (по модели: ' + modelDtmfText(findModel(wz.modelId) || newModelsOf(wz.vendor)[0]) + ')',
+            wz.dtmf, 'напр. 1#', ' maxlength="8" autocomplete="off" spellcheck="false"') +
           '<div class="modal-error" id="wzDtmfErr" role="alert" style="margin:-6px 0 8px"></div>' +
           '<div class="modal-hint" id="wzDtmfNote">Второй путь — из админки HTTP-командой' +
             (canUnlock(findModel(wz.modelId), 'http') ? '' : ' — <b>у этой модели его нет</b>') + '. Код один у всех панелей мастера, поправить можно в карточке панели.' +
@@ -17042,8 +17062,7 @@
 
     // Зона задаётся относительно каждой панели: место установки, её дом,
     // её объект или никого. Правка — та же, что в карточке (metaChange):
-    // если в новой зоне совпадут коды вызова или окажется код консьержа,
-    // у этой панели зона не меняется
+    // если в новой зоне совпадут коды вызова, у этой панели зона не меняется
     const BULK_ZONES = [
       { value: 'place', label: 'Место установки панели — подъезд, этаж, дом или территория', pick: (p) => (parentOf(p.id) || {}).id || null },
       { value: 'house', label: 'Дом, где стоит панель', pick: (p) => (houseOf(p.id) || {}).id || null, none: 'панель территории — своего дома у неё нет' },
@@ -17121,7 +17140,7 @@
         modalSelect('bzMode', 'Новая зона — для каждой панели своя', BULK_ZONES.map(z => ({ value: z.value, label: z.label })), 'place') +
         '<div id="bzPreview" role="status" aria-live="polite"></div>' +
         '<div class="modal-hint">Зона — правило «вызывать всех в этом контейнере». Как в карточке панели: если в новой зоне совпадут коды ' +
-          'вызова или окажется код консьержа, у этой панели зона не меняется; исключения, которые больше ничего не меняют, снимаются.</div>',
+          'вызова, у этой панели зона не меняется; исключения, которые больше ничего не меняют, снимаются.</div>',
         ghostBtn('Отмена') + primaryBtn('bzOk', 'Сменить зону'), 'modal-wide');
       const mode = document.getElementById('bzMode');
       const ok = document.getElementById('bzOk');
@@ -17212,7 +17231,7 @@
         '<div class="modal-error" id="bcErr"></div>' +
         '<div id="bcPreview" role="status" aria-live="polite"></div>' +
         '<div class="modal-hint">Код — по цифрам номера: «45» → 45, «2-15» → 15. Префикс дома дописывается слева, номер добивается нулями ' +
-          'до одной длины. Как в карточке помещения: код, который совпадёт с другим помещением на той же панели или с кодом консьержа, ' +
+          'до одной длины. Как в карточке помещения: код, который совпадёт с другим помещением на той же панели, ' +
           'не задаётся — помещение пропустим.</div>',
         ghostBtn('Отмена') + primaryBtn('bcOk', 'Задать коды'), 'modal-wide');
       const scheme = document.getElementById('bcScheme');
@@ -17392,6 +17411,7 @@
       if (!action) return;
       if (action === 'service-export') { showProvisioning(); return; }
       if (action === 'service-reset') { openResetModal(); return; }
+      if (action === 'service-future-keys') { setFutureKeys(!futureKeysOn()); return; }
       if (action.indexOf('role-') === 0) { setRole(action.slice(5)); return; }
       // Без sip.manage — только то, что ничего не меняет
       if (READ_ACTIONS.indexOf(action) === -1 && denyManage()) return;
@@ -17437,7 +17457,7 @@
         return { action: '', text: 'Пригласить жильца — помещение выбирается в окне' };
       }
       if (lens === 'access') {
-        return { action: '', text: accessUi.view === 'posts' ? 'Добавить пост консьержа' : 'Выдать RFID-ключ или код доступа' };
+        return { action: '', text: 'Выдать RFID-ключ или код доступа' };
       }
       if (lens === 'equip') {
         const place = n && n.type === 'panel' ? parentOf(n.id) : n;
@@ -17516,9 +17536,8 @@
     // удаление (subscriber/delete), как раньше заблокированная учётка: иначе
     // на сервере осталась бы действующая учётка потерянного телефона.
     // Устройства людей без помещений не выгружаются — им некуда звонить.
-    // Пост консьержа — отдельная SIP-учётка на телефоне или планшете поста:
-    // выгружается как учётка, на сервер своего объекта. Ключи и коды
-    // доступа в выгрузку не входят — их значения облако пишет только в панели
+    // Ключи и коды доступа в выгрузку не входят (и в будущей функции —
+    // их значения облако пишет только в панели)
     function subscribers() {
       const out = [];
       const seen = new Set();
@@ -17536,7 +17555,7 @@
           if (isManualDevice(d) && deviceServer(d) && deviceServer(d) !== o.meta.server) return;
           seen.add(key);
           out.push({
-            // Шаг 11 (Н-11): пароль SIP-клиента и поста показан один раз —
+            // Шаг 11 (Н-11): пароль SIP-клиента показан один раз —
             // в выгрузке его нет и с «Показать пароли»
             once: isManualDevice(d),
             kind: isManualDevice(d) ? 'SIP-клиент' : 'устройство', name: deviceTitle(d), sipNumber: d.sipNumber, password: d.password || '',
@@ -17545,13 +17564,6 @@
             note: devicePeople(d).map(personName).join(', ')
           });
         })));
-        state.concierges.filter(c => c.objectId === o.id).forEach(c => out.push({
-          once: true,
-          kind: 'консьерж', name: c.name, sipNumber: c.sipNumber, password: c.password || '',
-          server: o.meta.server, realm: state.cfg.realm, blocked: false,
-          state: 'пост консьержа',
-          note: 'вызывают ' + countText(scopePanels(c).length, 'panel') + (c.host ? '' : ', прямой адрес не задан')
-        }));
       });
       return out;
     }
@@ -17577,9 +17589,9 @@
         '# Область выгрузки: ' + (scoped ? 'объект «' + scoped.name + '»' : 'все объекты') + '\n' +
         '# Realm: ' + state.cfg.realm + '\n' +
         (show ? '# Пароли показаны — не пересылайте этот текст\n' : '# Пароли скрыты\n') +
-        '# Пароли SIP-клиентов и постов консьержа не выгружаются и с «Показать пароли»: их показывают один раз, при выдаче\n' +
+        '# Пароли SIP-клиентов не выгружаются и с «Показать пароли»: их показывают один раз, при выдаче\n' +
         '# Учётки жильцов — по устройствам; заблокированные панели и отключённые устройства выгружаются на удаление (subscriber/delete)\n' +
-        '# Посты консьержа — отдельные учётки, как устройства. Ключей и кодов доступа здесь нет: их облако пишет в панели\n' +
+        (futureKeysOn() ? '# Ключей и кодов доступа здесь нет: их облако пишет в панели\n' : '') +
         servers.map(srv => '\n# ===== Сервер ' + srv + ' =====\n\n' +
           list.filter(s => s.server === srv).map(s => command(s, show)).join('\n\n---\n\n')).join('\n');
       const commands = commandsText(false);
@@ -17589,7 +17601,6 @@
       ).join('\n');
 
       const panels = list.filter(s => s.kind === 'панель').length;
-      const posts = list.filter(s => s.kind === 'консьерж').length;
       openModal('Выгрузка SIP-учёток (демо)',
         '<div class="modal-hint" style="margin:0 0 12px">' +
           'Это демо-выгрузка: так выглядели бы команды Kamailio по текущей структуре. ' +
@@ -17598,8 +17609,7 @@
         '<div class="modal-hint" style="margin:0 0 12px">' +
           (scoped ? 'Объект «' + escapeHtml(scoped.name) + '». ' : 'Все объекты. ') +
           'Всего SIP-учёток: <b>' + list.length + '</b> — ' +
-          countText(panels, 'panel') + ', ' + devicesText(list.length - panels - posts) + ' жильцов и ' +
-          posts + ' ' + pluralRu(posts, 'пост', 'поста', 'постов') + ' консьержа' +
+          countText(panels, 'panel') + ' и ' + devicesText(list.length - panels) + ' жильцов' +
           ', серверов: <b>' + servers.length + '</b>' +
           (blocked ? '. Из них заблокировано или отключено: <b>' + blocked + '</b> — они уходят на удаление' : '') + '.</div>' +
         '<div class="modal-field"><label for="provCommands">Команды HTTP API Kamailio по серверам</label>' +
@@ -17690,8 +17700,8 @@
       if (next !== 'access' && selectedView === 'keys') selectedView = null;
       rebuildTree();
       // Настройки установки, список объектов и карточки жильца, устройства,
-      // ключа и поста от линзы не зависят и остаются открытыми
-      if (['settings', 'objects', 'person', 'device', 'key', 'post'].indexOf(selectedView) !== -1) { updateAddButton(); return; }
+      // ключа от линзы не зависят и остаются открытыми
+      if (['settings', 'objects', 'person', 'device', 'key'].indexOf(selectedView) !== -1) { updateAddButton(); return; }
       if (selectedView === 'premises' || selectedView === 'residents' || selectedView === 'keys') { showTable(selectedView); return; }
       // Во вкладках «Жильцы» и «Доступ» открытая карточка узла остаётся:
       // помещение и список его жильцов, панель и её ключи видны рядом
@@ -17779,7 +17789,7 @@
       if (selectedView === 'settings') renderSettings();
       else if (selectedView === 'fleet') showFleet();
       else if (TABLE_NAMES.indexOf(selectedView) !== -1) showTable(selectedView);
-      else if (['person', 'device', 'key', 'post'].indexOf(selectedView) !== -1) renderCard();
+      else if (['person', 'device', 'key'].indexOf(selectedView) !== -1) renderCard();
       else if (cur && inScope(cur.id)) select(selectedId);
       else if (state.scopeId) select(state.scopeId);
       else {
@@ -17796,19 +17806,18 @@
 
     // ===== ОБРАБОТЧИКИ =====
     document.querySelectorAll('.tree-tab').forEach(btn => {
-      btn.addEventListener('click', () => setLens(btn.dataset.tab));
+      // Скрытая вкладка (будущие функции выключены) не открывается
+      btn.addEventListener('click', () => { if (!btn.classList.contains('hidden')) setLens(btn.dataset.tab); });
     });
 
     scopeSelect.addEventListener('change', function() {
       if (this.value === SCOPE_LIST) openObjectsList(); else setScope(this.value);
     });
 
-    // Над списком вкладки «Доступ»: что показать, фильтр статуса, снять отбор
+    // Над списком вкладки «Доступ»: фильтр статуса, снять отбор
     document.getElementById('accessBar').addEventListener('click', function(e) {
-      const view = e.target.closest('[data-access-view]');
       const filter = e.target.closest('[data-access-filter]');
-      if (view) accessUi.view = view.dataset.accessView;
-      else if (filter) accessUi.filter = filter.dataset.accessFilter;
+      if (filter) accessUi.filter = filter.dataset.accessFilter;
       else if (e.target.closest('[data-access-clear]')) { accessUi.panelId = null; accessUi.premiseId = null; }
       else return;
       rebuildTree();
@@ -17836,7 +17845,7 @@
       e.stopPropagation();
       closeCombo();
       if (denyManage()) return;
-      if (lens === 'access') { if (accessUi.view === 'posts') openPostModal(); else openKeyModal(); return; }
+      if (lens === 'access') { openKeyModal(); return; }
       if (lens === 'people') { openMemberModal(null, null, { pick: true }); return; }
       if (lens !== 'equip') { openAddMenu(); return; }
       const t = addTarget();
@@ -17867,7 +17876,6 @@
       if (li.dataset.person) { showPerson(li.dataset.person); return; }
       if (li.dataset.key) { showKey(li.dataset.key); return; }
       if (li.dataset.ghost) { showGhost(li.dataset.ghost); return; }
-      if (li.dataset.post) { showPost(li.dataset.post); return; }
       if (!li.dataset.id) return;
 
       if (e.target.closest('.checkbox-custom')) {
@@ -18155,7 +18163,7 @@
         return;
       }
 
-      // Ключи, коды и посты консьержа: строки, кнопки и ссылки во вкладку «Доступ»
+      // Ключи и коды: строки, кнопки и ссылки во вкладку «Доступ»
       const accBtn = e.target.closest('[data-access]');
       if (accBtn) {
         e.stopPropagation();
@@ -18353,6 +18361,10 @@
       const dropdown = dropdownFromItems([
         { action: 'service-export', icon: 'terminal', text: 'Выгрузка SIP-учёток (демо)' },
         { action: 'service-reset', icon: 'restart_alt', text: 'Сбросить демо-данные', sub: 'исходный набор' },
+        { divider: true },
+        // Шаг 16: ключи и коды — будущая функция, по умолчанию скрыты
+        { action: 'service-future-keys', toggle: true, checked: futureKeysOn(), text: 'Будущие функции: ключи и коды (не этап 1)',
+          sub: FUTURE_KEYS_NOTE.replace('Позже, не этап 1: н', 'Н') },
         { divider: true },
         { caption: 'Смотреть как' }
       ].concat(ROLE_LIST.map(r => ({ action: 'role-' + r.value, text: r.label, sub: r.sub, checked: r.value === roleOf().value })),

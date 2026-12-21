@@ -10,6 +10,7 @@ w.openNode=(t,name)=>{const li=liByName(t,name);if(li)click(li.querySelector(':s
 w.menu=(li,act)=>{click(li.querySelector(':scope > .node-content .btn-more'));const it=$('.node-dropdown.open [data-action="'+act+'"]');if(it)click(it);};
 w.tab=t=>click($('.tree-tab[data-tab="'+t+'"]'));
 w.role=r=>{click($('#demoBtn'));click($('.node-dropdown.open [data-action="role-'+r+'"]'));};
+w.future=()=>{click($('#demoBtn'));click($('.node-dropdown.open [data-action="service-future-keys"]'));};
 w.scope=v=>change($('#scopeSelect'),v);
 w.act=a=>$('#cardSections [data-action="'+a+'"]');
 w.byText=(sel,t)=>$$(sel).find(x=>x.textContent.includes(t));

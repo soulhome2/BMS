@@ -1,0 +1,1 @@
+role('integrator');scope('ob-3544');await wait(100);click(act('add-panel'));await wait(100);click($('#pOk'));await wait(150);$('#modalBody').scrollTop=99999;

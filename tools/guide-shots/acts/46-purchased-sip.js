@@ -1,0 +1,1 @@
+role('integrator');scope('ob-5');const toSec=t=>{const s=$$('#cardSections .detail-section').find(x=>x.textContent.trim().startsWith(t)||(x.querySelector('h3,.section-title')&&x.querySelector('h3,.section-title').textContent.includes(t)));scrollCardTo(s,8);};await wait(100);toSec('SIP');
