@@ -1,0 +1,35 @@
+# BMS — локальные настройки этой машины (вне git)
+
+<!-- Шаблон. Скопируйте: cp CLAUDE.local.md.example CLAUDE.local.md — и заполните пути.
+     CLAUDE.local.md в git не попадает (.gitignore). Порядок — tools/README.md, «Подготовка рабочего места».
+     Ветки и коммиты, на которых сделаны выводы, — в AGENTS.md, «Код для сверки»: переключите клоны на них.
+     Личные репозитории Bitbucket здесь не указываем (AGENTS.md, правило 6): их адрес и доступ — у владельца репозитория BMS. -->
+
+Общие правила проекта — в `AGENTS.md`. Здесь только то, что верно для этой машины.
+
+## Где лежит код для сверки
+
+Репозитории — только для чтения (AGENTS.md, правило 7). Bitbucket: `https://src.axxonsoft.dev/bitbucket/scm/<проект>/<репозиторий>.git`.
+
+| Что | Репозиторий | Ветка или коммит | Где на диске |
+|---|---|---|---|
+| sipmanager, главный | `proj/axxoncloudgo` | `feature/sipmanager_microservice`, `a93399952` | `<путь>` (удобно — отдельное рабочее дерево: `git worktree add`) |
+| sipmanager, отдельный репозиторий | `new/sipmanager` | `master`, `85dc81e` | `<путь>` |
+| Облако (backend и сервисы) | `proj/axxoncloudgo` | `epic/CLOUD-23284-perms-i18n` | `<путь>` |
+| Раздел SIP портала | `proj/axxoncloud-ui` | `feature/im_operator`, `3e9c64cec` | `<путь>/app/components/Sip`, `containers/Sip`, `api/sipmanager.ts` |
+| Меню облака | `new/axxon-web` | `feature/im_operator`, `04ebeb1` | `<путь>/packages/cloud-menu` |
+| Kamailio + RTPEngine | `new/kamailio` | `main`, `3d21855` | `<путь>` |
+| iOS, ядро SIP | `mc/apple-v5` | `dev`, `8b2183c` | `<путь>` |
+| Android SIP lab | `mc/android-intercom` | `master`, `219e934` | `<путь>` |
+| iOS, клиент BMS | v6 — адрес у владельца | `main`, `dcfafa6` | `<путь>` |
+| Документация и тесты v6 | v6qa — адрес у владельца | `main`, `eda7fde` | `<путь>` |
+| Проектные документы BuildingClient | v6qa, папка `UX/` | `ef5e4fb` | `<путь>` |
+
+Нет доступа к какому-то репозиторию — напишите здесь «нет доступа»: выводы, которые на него опираются, агент помечает «не проверено».
+
+## Живой стенд
+
+<!-- Если на машине поднят стенд: адрес облака, как поднят sipmanager, что не работает, что нельзя ломать.
+     Нет стенда — оставьте строку ниже. -->
+
+Стенда на этой машине нет.

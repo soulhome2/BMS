@@ -1,0 +1,4 @@
+# Окончания строк — LF на любой машине: git сам пишет LF в рабочую копию и не пропускает CRLF в коммит.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

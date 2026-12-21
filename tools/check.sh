@@ -6,7 +6,7 @@
 #   tools/check.sh --hook   режим hook Stop для Claude Code (.claude/settings.json): читает JSON со stdin,
 #                           молчит, если в рабочем дереве нет изменений; при провале — код 2 и отчёт в stderr
 #
-# Если установлен CLI OpenSpec — ещё openspec validate --all --strict; нет — проверка пропускается.
+# Ещё openspec validate --all --strict; CLI OpenSpec обязателен: без него — провал (tools/README.md, «Подготовка рабочего места»).
 #
 # Удачный прогон тестов запоминается по содержимому изменённых файлов прототипа
 # (.git/bms-check-tests.ok): пока они не менялись, тесты повторно не запускаются (кроме --all).
@@ -38,7 +38,7 @@ for s in refcheck namecheck wikilinks doccheck; do
   fi
 done
 
-# спецификации и изменения OpenSpec — если CLI установлен; без него проверка пропускается, код не меняется
+# спецификации и изменения OpenSpec; CLI обязателен — без него провал
 if command -v openspec >/dev/null 2>&1; then
   say "Проверка OpenSpec (openspec validate --all --strict)…"
   out="$(openspec validate --all --strict --no-interactive 2>&1)"; rc=$?
@@ -49,7 +49,8 @@ if command -v openspec >/dev/null 2>&1; then
     say "$(printf '%s\n' "$out" | tail -n 1)"
   fi
 else
-  say "openspec не установлен, проверка спецификаций пропущена"
+  fail=1
+  report+="── openspec не установлен: спецификации не проверены. Поставить: npm install -g --prefix ~/.local @fission-ai/openspec@2.3.0 и перезайти, чтобы ~/.local/bin попал в PATH (tools/README.md, «Подготовка рабочего места»)"$'\n'
 fi
 
 proto="prototypes/sip-setup"
